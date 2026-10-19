@@ -1012,6 +1012,12 @@ const LEY_30_26_ART_309_RETENTIONS = [
   ['Honorarios por servicios de personas físicas (Ley 30-26)', 'ISR', 15, 'Art. 309 CT modificado por la Ley 30-26. Pago a cuenta sobre el monto bruto antes de ITBIS. Desde 01/07/2026; sustituye al 10 %.'],
   ['Otras rentas (Ley 30-26)', 'ISR', 15, 'Art. 309 CT modificado por la Ley 30-26. Pago a cuenta. Desde 01/07/2026; verificar el alcance con la DGII.'],
 ];
+// Servicios técnicos y manuales de personas físicas (obreros, maestros de obra, plomeros, electricistas): 3 % del monto bruto,
+// equivalente al 15 % de la renta neta presunta según las fuentes consultadas por el cliente (secundarias; verificar con la DGII o el contador).
+const LEY_30_26_SERVICIOS_TECNICOS = [
+  ['Servicios técnicos y manuales de personas físicas (Ley 30-26)', 'ISR', 3,
+    'Obreros y oficios independientes sin nómina. 3 % sobre el monto antes de ITBIS; se declara en el IR-17. Con comprobante de compras a proveedores informales (B11) se retiene además el 100 % del ITBIS. Los asalariados en nómina se rigen por la escala del IR-3, no por esta retención. Verificar con la DGII o el contador.'],
+];
 // ISC de cigarrillos electrónicos y vapeadores (Ley 30-26, art. 43): ad valorem sobre el precio de venta al por menor.
 const LEY_30_26_TAXES = [
   ['ISC Cigarrillos electrónicos y vapeadores', 'ISC', 55, 0, 'Ley 30-26, art. 43: 55 % sobre el precio de venta al por menor (ad valorem). Verificar con la DGII.'],
@@ -1135,6 +1141,11 @@ export function ensureDefaults(cid) {
     }
     for (const [name, type, percentage, creditable, description] of LEY_30_26_TAXES) {
       if (!get('SELECT 1 FROM taxes WHERE company_id=? AND name=?', cid, name)) insert('taxes', { company_id: cid, name, type, percentage, creditable, description });
+    }
+  });
+  applyCatalogUpdate(cid, 'ley-30-26-servicios-tecnicos-3', () => {
+    for (const [name, type, percentage, description] of LEY_30_26_SERVICIOS_TECNICOS) {
+      if (!get('SELECT 1 FROM retentions WHERE company_id=? AND name=?', cid, name)) insert('retentions', { company_id: cid, name, type, percentage, description });
     }
   });
   applyCatalogUpdate(cid, 'ley-30-26-retenciones', () => {

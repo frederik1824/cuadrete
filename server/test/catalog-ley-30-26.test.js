@@ -64,5 +64,5 @@ test('Ley 30-26: art. 309 (15 %) e ISC de vapeadores (55 %) se cargan una vez, j
   assert.deepEqual({ ...isc }, { type: 'ISC', percentage: 55, creditable: 0 });
   ensureDefaults(cid);
   assert.equal(all("SELECT id FROM taxes WHERE company_id=? AND type='ISC'", cid).length, 1, 'no se duplica al repetir el arranque');
-  assert.equal(all("SELECT id FROM retentions WHERE company_id=? AND name LIKE '%(Ley 30-26)'", cid).length, 3);
+  assert.equal(all("SELECT id FROM retentions WHERE company_id=? AND name LIKE '%(Ley 30-26)' AND name NOT LIKE 'Servicios técnicos%'", cid).length, 3);
 });

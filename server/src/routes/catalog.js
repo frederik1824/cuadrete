@@ -362,6 +362,8 @@ crud('number-templates', 'number_templates',
   });
 
 crud('expense-categories', 'expense_categories', ['name', 'code', 'dgii_type'], {
+  // Orden del formato 606: 01, 02, … 11 (no por antigüedad).
+  list: (req) => all("SELECT * FROM expense_categories WHERE company_id=? ORDER BY CAST(COALESCE(NULLIF(code,''), dgii_type) AS INTEGER), name", req.cid),
   afterSave: (req, id) => {
     const cat = get('SELECT * FROM expense_categories WHERE id=?', id);
     const acc = categoryLedgerAccount(req.cid, cat);
