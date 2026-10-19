@@ -20,7 +20,7 @@ import ModeSwitcher from '../components/ModeSwitcher';
 const TABS = [
   ['empresa', 'Empresa'], ['numeraciones', 'Numeraciones y NCF'], ['impuestos', 'Impuestos'], ['modo', 'Modo de la interfaz'],
   ['categorias-gasto', 'Categorías de gasto'], ['usuarios', 'Usuarios'], ['perfiles', 'Perfiles y permisos'], ['respaldos', 'Respaldos'], ['centros-costo', 'Centros de costo'],
-  ['plantillas', 'Plantillas de impresión'], ['facturacion-electronica', 'Facturación electrónica'], ['retenciones', 'Retenciones'], ['correo', 'Correo y envíos'], ['privacidad', 'Privacidad y datos'],
+  ['plantillas', 'Plantillas de impresión'], ['facturacion-electronica', 'Facturación electrónica'], ['retenciones', 'Retenciones'], ['correo', 'Correo y envíos'], ['privacidad', 'Privacidad: cerrar o eliminar cuenta'],
 ];
 
 const HUB = [
@@ -30,7 +30,7 @@ const HUB = [
     color: '#0284C7',
     bg: '#E0F2FE',
     desc: 'Datos legales, RNC, nombre comercial y preferencias de la interfaz.',
-    links: [['Datos de la empresa', 'empresa'], ['Modo de la interfaz', 'modo'], ['Importar datos', '/configuracion/importar'], ['Primeros pasos', '/primeros-pasos'], ['Usuarios y permisos', 'usuarios'], ['Perfiles y permisos', 'perfiles'], ['Privacidad y datos', 'privacidad'], ['Respaldos', 'respaldos'], ['Centros de costo', 'centros-costo']]
+    links: [['Datos de la empresa', 'empresa'], ['Modo de la interfaz', 'modo'], ['Importar datos', '/configuracion/importar'], ['Primeros pasos', '/primeros-pasos'], ['Usuarios y permisos', 'usuarios'], ['Perfiles y permisos', 'perfiles'], ['Privacidad: cerrar o eliminar cuenta', 'privacidad'], ['Respaldos', 'respaldos'], ['Centros de costo', 'centros-costo']]
   },
   {
     title: 'Facturación y NCF',

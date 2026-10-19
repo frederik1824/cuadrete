@@ -7084,3 +7084,8 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 
 /* Enlace de modo dentro de la fila de estado del pie (visible sin desplazar el menú) */
 .sidebar-footer-status .sidebar-mode-link { margin: 0 0 0 auto; white-space: nowrap; }
+.acct-settings { max-width: 860px; }
+.acct-settings h3 { margin: 0; }
+.acct-danger { border: 1px solid var(--red-border); }
+.acct-danger > div:first-child { color: var(--ink); }
+.acct-danger .btn.danger { background: var(--red); color: var(--surface); border-color: var(--red); }

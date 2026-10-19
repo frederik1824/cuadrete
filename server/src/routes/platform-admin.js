@@ -17,7 +17,7 @@ platformAdmin.post('/mail/test', h(async (req, res) => {
   const previous = mailTestHits.get(key) || 0;
   if (Date.now() - previous < 60 * 1000) throw new HttpError(429, 'Espera un minuto antes de enviar otra prueba.');
   mailTestHits.set(key, Date.now());
-  const result = await sendPlatformMail({ to: req.user.email, subject: 'Prueba de correo CUÁDRATE', text: 'El envío de prueba de correo de Devs_ERP funcionó.' });
+  const result = await sendPlatformMail({ to: req.user.email, subject: 'Prueba de correo CUÁDRATE', template: { title: 'Prueba de correo', paragraphs: ['El envío de correos de la plataforma CUÁDRATE funciona correctamente.'] } });
   if (result?.skipped) throw new HttpError(400, 'El correo no se envió: agrega la dirección del superadministrador a STAGING_MAIL_ALLOWLIST.');
   audit(req, 'platform.mail.test_sent');
   res.json({ ok: true, message: `Correo de prueba enviado a ${req.user.email}.` });

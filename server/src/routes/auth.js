@@ -55,6 +55,15 @@ function verifyTotp(secret, code, lastStep) {
   }
   return null;
 }
+export function verifyAccountMfa(userId, code) {
+  if (!code) return false;
+  const record = get('SELECT * FROM user_mfa WHERE user_id=? AND enabled_at IS NOT NULL', userId);
+  if (!record) return false;
+  const step = verifyTotp(decryptSecret(record.secret_enc), code, record.last_used_step);
+  if (step === null) return false;
+  run('UPDATE user_mfa SET last_used_step=? WHERE user_id=?', step, userId);
+  return true;
+}
 export function requirePlatformAdmin(req, _res, next) {
   if (!isPlatformAdmin(req.user) || !req.mfaVerified) return next(new HttpError(403, 'Acceso reservado al superadministrador con 2FA verificada.'));
   next();
@@ -82,7 +91,12 @@ function issueVerification(userId, email) {
   const token = newToken();
   run("UPDATE users SET email_verification_token_hash=?, email_verification_expires_at=datetime('now','+48 hours') WHERE id=?", hashToken(token), userId);
   const url = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/verificar-correo?token=${encodeURIComponent(token)}`;
-  sendInBackground({ to: email, subject: 'Verifica tu correo de CUÁDRATE', text: `Confirma tu correo: ${url}`, html: `<p>Confirma tu correo electrónico:</p><p><a href="${url}">Verificar correo</a></p>` });
+  sendInBackground({ to: email, subject: 'Verifica tu correo de CUÁDRATE', template: {
+    preheader: 'Falta un paso para activar tu cuenta de CUÁDRATE.',
+    title: 'Confirma tu correo electrónico',
+    paragraphs: ['¡Bienvenido a CUÁDRATE! Solo falta un paso para activar tu cuenta.', 'Confirma que esta dirección de correo es tuya para empezar a facturar, controlar tu inventario y llevar tus cuentas al día.'],
+    button: { label: 'Confirmar mi correo', url },
+    note: 'Por seguridad, este enlace vence en 48 horas. Si no creaste una cuenta en CUÁDRATE, puedes ignorar este correo.' } });
 }
 const sessionExpiry = () => new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
 
@@ -190,7 +204,12 @@ auth.post('/register', h(async (req, res) => {
     return uid;
   });
   const url = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/verificar-correo?token=${encodeURIComponent(verificationToken)}`;
-  sendInBackground({ to: mail, subject: 'Verifica tu correo de CUÁDRATE', text: `Confirma tu correo: ${url}`, html: `<p>Confirma tu correo electrónico:</p><p><a href="${url}">Verificar correo</a></p>` });
+  sendInBackground({ to: mail, subject: 'Verifica tu correo de CUÁDRATE', template: {
+    preheader: 'Falta un paso para activar tu cuenta de CUÁDRATE.',
+    title: 'Confirma tu correo electrónico',
+    paragraphs: ['¡Bienvenido a CUÁDRATE! Solo falta un paso para activar tu cuenta.', 'Confirma que esta dirección de correo es tuya para empezar a facturar, controlar tu inventario y llevar tus cuentas al día.'],
+    button: { label: 'Confirmar mi correo', url },
+    note: 'Por seguridad, este enlace vence en 48 horas. Si no creaste una cuenta en CUÁDRATE, puedes ignorar este correo.' } });
   if (verifiedRequired()) {
     run('DELETE FROM sessions WHERE user_id=?', userId);
     return res.status(201).json({ needs_verification: true, email: mail });
@@ -410,7 +429,12 @@ auth.post('/forgot-password', h((req, res) => {
     const token = newToken();
     insert('password_resets', { user_id: user.id, token_hash: hashToken(token), expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() });
     const url = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/restablecer?token=${encodeURIComponent(token)}`;
-    sendInBackground({ to: user.email, subject: 'Restablece tu contraseña de CUÁDRATE', text: `Restablece tu contraseña: ${url}`, html: `<p>Solicitaste restablecer tu contraseña.</p><p><a href="${url}">Restablecer contraseña</a></p>` });
+    sendInBackground({ to: user.email, subject: 'Restablece tu contraseña de CUÁDRATE', template: {
+      preheader: 'Crea una contraseña nueva para tu cuenta de CUÁDRATE.',
+      title: 'Restablece tu contraseña',
+      paragraphs: ['Recibimos una solicitud para restablecer la contraseña de tu cuenta de CUÁDRATE.'],
+      button: { label: 'Crear una contraseña nueva', url },
+      note: 'Este enlace vence en 1 hora y solo puede usarse una vez. Si no fuiste tú, ignora este correo: tu contraseña actual seguirá funcionando.' } });
   }
   res.json({ ok: true, message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.' });
 }));

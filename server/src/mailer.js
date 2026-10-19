@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { layoutHtml, renderEmail, wrapPlainText } from './email-template.js';
 
 let mailTransportForTests = null;
 
@@ -6,7 +7,7 @@ export function setPlatformMailTransportForTests(send) {
   mailTransportForTests = send;
 }
 
-export async function sendPlatformMail({ to, subject, text, html }) {
+export async function sendPlatformMail({ to, subject, text, html, template }) {
   if (process.env.APP_ENV === 'staging') {
     const allowlist = new Set(String(process.env.STAGING_MAIL_ALLOWLIST || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean));
     const recipients = String(to || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean);
@@ -22,12 +23,19 @@ export async function sendPlatformMail({ to, subject, text, html }) {
   const year = String(process.env.LEGAL_ANIO || new Date().getFullYear());
   const entity = String(process.env.LEGAL_ENTIDAD || 'DEVSDESIGN SRL');
   const copyright = `© ${year} ${entity}. Todos los derechos reservados.`;
-  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const helpUrl = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/ayuda`;
-  const bodyHtml = html || `<p>${escapeHtml(text || '').replaceAll('\n', '<br>')}</p>`;
+  const ctx = { entity, year, helpUrl };
   const footerText = `CUÁDRATE — Tu negocio al día. Un producto de DevsDesign.\n${copyright}\nAyuda: ${helpUrl}`;
-  const footerHtml = `<p style="color:#5a737b;font-size:11px;border-top:1px solid #dee8ea;padding-top:10px;margin-top:20px"><b style="color:#132c35">CUÁDRATE</b> · Tu negocio al día. Un producto de DevsDesign.<br>${escapeHtml(copyright)} · <a href="${escapeHtml(helpUrl)}">Centro de ayuda</a></p>`;
-  const message = { to, subject, text: `${text || ''}\n\n${footerText}`, html: `${bodyHtml}${footerHtml}` };
+  let bodyText = text; let finalHtml;
+  if (template) {
+    const rendered = renderEmail(template, ctx);
+    finalHtml = rendered.html; bodyText = rendered.text;
+  } else if (html) {
+    finalHtml = layoutHtml({ preheader: String(text || '').slice(0, 110), bodyHtml: html, ...ctx });
+  } else {
+    finalHtml = wrapPlainText(text, ctx);
+  }
+  const message = { to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml };
   if (mailTransportForTests) return mailTransportForTests(settings, message);
   if (!settings.host || !settings.from) {
     console.info('[correo de plataforma]', JSON.stringify({ ...message, to }));

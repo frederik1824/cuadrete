@@ -561,7 +561,12 @@ function invitationUrl(token) { return `${String(process.env.APP_URL || 'http://
 function platformMailConfigured() { return Boolean(process.env.PLATFORM_SMTP_HOST && (process.env.PLATFORM_SMTP_FROM || process.env.PLATFORM_SMTP_USER)); }
 function sendInvitation(userId, email, token, resend) {
   const url = invitationUrl(token);
-  sendPlatformMail({ to: email, subject: 'Invitación a CUÁDRATE', text: `Define tu contraseña y activa tu cuenta: ${url}`, html: `<p>Has sido invitado a Devs_ERP.</p><p><a href="${url}">Aceptar invitación</a></p>` }).catch((error) => console.error('[correo de plataforma] no se pudo enviar:', error.message));
+  sendPlatformMail({ to: email, subject: 'Invitación a CUÁDRATE', template: {
+    preheader: 'Crea tu contraseña y activa tu acceso a CUÁDRATE.',
+    title: 'Te invitaron a CUÁDRATE',
+    paragraphs: ['Te invitaron a usar CUÁDRATE con tu empresa.', 'Crea tu contraseña para activar tu acceso.'],
+    button: { label: 'Aceptar invitación', url },
+    note: 'Esta invitación vence en 7 días. Si no esperabas este mensaje, puedes ignorarlo.' } }).catch((error) => console.error('[correo de plataforma] no se pudo enviar:', error.message));
   return { userId, url, resend };
 }
 catalog.post('/users/:id/resend-invitation', requireAdmin, h((req, res) => {
@@ -580,7 +585,12 @@ catalog.post('/users/:id/reset-password', requireAdmin, h((req, res) => {
   const token = newToken();
   tx(() => { run('UPDATE password_resets SET used_at=datetime(\'now\') WHERE user_id=? AND used_at IS NULL', user.id); insert('password_resets', { user_id: user.id, token_hash: hashToken(token), expires_at: new Date(Date.now() + 3600000).toISOString() }); run('DELETE FROM sessions WHERE user_id=?', user.id); teamEvents(req.cid, req.user.id, 'restableció_contraseña', { user_id: user.id }); });
   const url = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/restablecer?token=${encodeURIComponent(token)}`;
-  sendPlatformMail({ to: user.email, subject: 'Restablece tu contraseña de CUÁDRATE', text: `Restablece tu contraseña: ${url}`, html: `<p><a href="${url}">Restablecer contraseña</a></p>` }).catch((error) => console.error('[correo de plataforma] no se pudo enviar:', error.message));
+  sendPlatformMail({ to: user.email, subject: 'Restablece tu contraseña de CUÁDRATE', template: {
+    preheader: 'Un administrador de tu empresa solicitó restablecer tu contraseña.',
+    title: 'Restablece tu contraseña',
+    paragraphs: ['Un administrador de tu empresa solicitó restablecer tu contraseña de CUÁDRATE.'],
+    button: { label: 'Crear una contraseña nueva', url },
+    note: 'Este enlace vence en 1 hora y solo puede usarse una vez.' } }).catch((error) => console.error('[correo de plataforma] no se pudo enviar:', error.message));
   // Sin SMTP de plataforma el correo no sale: el administrador recibe el enlace para entregarlo por otro medio.
   res.json({ ok: true, ...(!platformMailConfigured() ? { reset_url: url } : {}) });
 }));

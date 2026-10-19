@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LegalFooter } from './Legal';
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -33,6 +33,7 @@ function Side() {
 export function Login() {
   const { login, finishLogin } = useAuth();
   const nav = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -71,6 +72,7 @@ export function Login() {
             <h1>{mfaToken ? 'Verificación en dos pasos' : 'Ingresa a tu cuenta'}</h1>
             <p className="muted" style={{ margin: '6px 0 0' }}>{mfaToken ? (mfaSetupRequired ? 'Inicia sesión y activa 2FA para continuar.' : 'Ingresa el código de tu aplicación de autenticación.') : 'Bienvenido de nuevo a CUÁDRATE'}</p>
           </div>
+          {location.state?.notice && <div className="alert success" role="status">{location.state.notice}</div>}
           {error && <div className="alert error">{error}</div>}
           {!mfaToken && <Field label="Correo electrónico">
             <input className="input" type="email" required autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@empresa.com" />

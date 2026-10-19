@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { all, db, get, insert, run, tx } from './db.js';
 import { Router } from 'express';
 import { h, HttpError, verifyPassword } from './lib.js';
-import { audit } from './routes/auth.js';
+import { audit, verifyAccountMfa } from './routes/auth.js';
 import { sendPlatformMail } from './mailer.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../legal');
@@ -155,6 +155,22 @@ account.get('/account/export', h(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="devs-erp-empresa-${req.cid}.json"`);
   res.json(exportCompany(req.cid));
 }));
+account.post('/account/delete', h(async (req, res) => {
+  companyAdmin(req);
+  const key = `delete:${req.user.id}:${Date.now() - (Date.now() % 3600000)}`;
+  const count = accountLimits.get(key) || 0;
+  if (count >= 5) throw new HttpError(429, 'Límite de intentos alcanzado. Intenta de nuevo más tarde.');
+  try { await goodPassword(req, req.body?.password); } catch (error) { if (error.status === 401) accountLimits.set(key, count + 1); throw error; }
+  if (req.body?.confirm !== 'ELIMINAR MI CUENTA') { accountLimits.set(key, count + 1); throw new HttpError(400, 'Escribe ELIMINAR MI CUENTA para confirmar.'); }
+  if (get('SELECT enabled_at FROM user_mfa WHERE user_id=?', req.user.id)?.enabled_at && !verifyAccountMfa(req.user.id, req.body?.mfa_code)) { accountLimits.set(key, count + 1); throw new HttpError(401, 'El código 2FA no es válido.'); }
+  const cid = req.cid;
+  const recipients = all("SELECT email FROM users WHERE company_id=? AND role='admin'", cid).map((row) => row.email).filter(Boolean);
+  try { purgeCompany(cid, req.user.id, 'owner', { requireClosed: false, ownerDelete: true }); }
+  catch (error) { if (/superadministrador/i.test(error.message)) throw new HttpError(400, 'Esta empresa aloja a un superadministrador y no puede eliminarse.'); throw error; }
+  const text = 'Se eliminaron la empresa y sus datos asociados, incluidos usuarios, facturas, clientes, productos, contabilidad, configuración, documentos y adjuntos. Los respaldos pueden conservar copias hasta completar la rotación de respaldos. La conservación de registros contables y fiscales que exija la ley es responsabilidad de la empresa. Podías descargar tus datos antes de solicitar la eliminación.';
+  for (const to of recipients) sendPlatformMail({ to, subject: 'Tu cuenta de CUÁDRATE fue eliminada', text }).catch(() => {});
+  res.json({ ok: true });
+}));
 account.post('/account/close', h(async (req, res) => {
   companyAdmin(req);
   if (req.body?.confirm !== 'CERRAR MI CUENTA') throw new HttpError(400, 'Escribe CERRAR MI CUENTA para confirmar.');
@@ -165,6 +181,7 @@ account.post('/account/close', h(async (req, res) => {
     run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE company_id=? AND role<>'admin')", req.cid);
   });
   audit(req, 'account.closing_started', req.cid, { deletion_due_at: due });
+  sendPlatformMail({ to: req.user.email, subject: 'Tu cuenta de CUÁDRATE fue cerrada', text: `Tu cuenta quedó en solo lectura y está programada para eliminarse el ${due}. Puedes reabrirla antes de esa fecha desde Configuración → Privacidad, como administrador.` }).catch(() => {});
   const recipients = String(process.env.PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim()).filter(Boolean);
   for (const to of recipients) sendPlatformMail({ to, subject: 'Cuenta programada para eliminación', text: `La empresa ${req.cid} cerró su cuenta. Fecha límite: ${due}.` }).catch(() => {});
   res.json({ closing_at: now.toISOString(), deletion_due_at: due });
@@ -177,7 +194,7 @@ account.post('/account/reopen', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-export function purgeCompany(cid, actor = null, action = 'manual') {
+export function purgeCompany(cid, actor = null, action = 'manual', { requireClosed = true, ownerDelete = false } = {}) {
   const company = get('SELECT id, name FROM companies WHERE id=?', cid);
   if (!company) throw new HttpError(404, 'No se encontró la empresa.');
   // Nunca se elimina la empresa de un superadministrador (se perdería el acceso a la plataforma).
@@ -185,9 +202,9 @@ export function purgeCompany(cid, actor = null, action = 'manual') {
   const hostsPlatformAdmin = all('SELECT email FROM users WHERE company_id=?', cid).some((user) => platformEmails.includes(String(user.email).toLowerCase()));
   if (hostsPlatformAdmin) throw new HttpError(400, 'Esta empresa aloja a un superadministrador y no puede eliminarse.');
   const subscription = get('SELECT status, deletion_due_at FROM subscriptions WHERE company_id=?', cid);
-  if (subscription?.status !== 'canceled') throw new HttpError(400, 'Solo pueden eliminarse empresas con la cuenta cerrada (cancelada).');
+  if (requireClosed && subscription?.status !== 'canceled') throw new HttpError(400, 'Solo pueden eliminarse empresas con la cuenta cerrada (cancelada).');
   tx(() => {
-    run('INSERT INTO platform_audit(actor_user_id, action, target_company_id, detail) VALUES(?,?,?,?)', actor, 'company.purged', null, JSON.stringify({ company_id: cid, company: company.name, actor_user_id: actor, trigger: action, purged_at: new Date().toISOString() }));
+    if (!ownerDelete) run('INSERT INTO platform_audit(actor_user_id, action, target_company_id, detail) VALUES(?,?,?,?)', actor, 'company.purged', null, JSON.stringify({ company_id: cid, company: company.name, actor_user_id: actor, trigger: action, purged_at: new Date().toISOString() }));
     run('UPDATE platform_audit SET actor_user_id=NULL WHERE actor_user_id IN (SELECT id FROM users WHERE company_id=?)', cid);
     run('UPDATE platform_audit SET target_company_id=NULL WHERE target_company_id=?', cid);
     const tables = all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'platform_audit'").map((row) => row.name);
@@ -242,6 +259,7 @@ export function purgeCompany(cid, actor = null, action = 'manual') {
     }
     run('DELETE FROM companies WHERE id=?', cid);
   });
+  if (ownerDelete) run('INSERT INTO platform_audit(actor_user_id, action, target_company_id, detail) VALUES(NULL,?,NULL,?)', 'company.deleted_by_owner', JSON.stringify({ company_id: cid, deleted_at: new Date().toISOString() }));
   return true;
 }
 export function pendingDeletion() { return all(`SELECT c.id, c.name, s.closing_at, s.deletion_due_at FROM companies c JOIN subscriptions s ON s.company_id=c.id WHERE s.status='canceled' AND s.deletion_due_at IS NOT NULL AND s.deletion_due_at<=? ORDER BY s.deletion_due_at`, new Date().toISOString()); }
@@ -253,6 +271,10 @@ export function startPurgeScheduler() {
       for (const row of all("SELECT c.id, c.name, s.deletion_due_at FROM companies c JOIN subscriptions s ON s.company_id=c.id WHERE s.status='canceled' AND substr(s.deletion_due_at,1,10)=? AND NOT EXISTS (SELECT 1 FROM account_deletion_notices n WHERE n.company_id=c.id AND n.days_before=?)", date, notice)) {
         for (const to of recipients) sendPlatformMail({ to, subject: `Eliminación de cuenta en ${notice} día(s)`, text: `La empresa ${row.name} (${row.id}) vence el ${row.deletion_due_at}.` }).catch(() => {});
         run('INSERT OR IGNORE INTO account_deletion_notices(company_id, days_before, sent_at) VALUES(?,?,?)', row.id, notice, new Date().toISOString());
+      }
+      for (const row of all("SELECT c.id,s.deletion_due_at FROM companies c JOIN subscriptions s ON s.company_id=c.id WHERE s.status='canceled' AND substr(s.deletion_due_at,1,10)=? AND NOT EXISTS (SELECT 1 FROM account_deletion_notices n WHERE n.company_id=c.id AND n.days_before=?)", date, notice + 1000)) {
+        for (const admin of all("SELECT email FROM users WHERE company_id=? AND role='admin'", row.id)) sendPlatformMail({ to: admin.email, subject: `Tu cuenta se eliminará en ${notice} día(s)`, text: `La cuenta de tu empresa está programada para eliminarse el ${row.deletion_due_at}. Para conservarla, inicia sesión como administrador y reábrela desde Configuración → Privacidad antes de esa fecha.` }).catch(() => {});
+        run('INSERT OR IGNORE INTO account_deletion_notices(company_id, days_before, sent_at) VALUES(?,?,?)', row.id, notice + 1000, new Date().toISOString());
       }
     }
     if (process.env.AUTO_PURGE !== '1') return;

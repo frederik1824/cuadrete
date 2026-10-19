@@ -1,7 +1,7 @@
 import { ChangeEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Upload } from 'lucide-react';
-import { api, getToken } from '../lib/api';
+import { api, getToken, setToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fdate, fdatetime, money } from '../lib/format';
 import { ErrorBox, Field, Loading, useFetch, useToast } from '../components/ui';
@@ -18,20 +18,23 @@ const readAsDataUrl = (file: File) => new Promise<string>((res, rej) => {
 });
 
 export function PrivacyTab() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth(); const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
-  const [password, setPassword] = useState('');
+  const [exportPassword, setExportPassword] = useState('');
+  const [closePassword, setClosePassword] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deletedConfirm, setDeletedConfirm] = useState(''); const [mfaCode, setMfaCode] = useState(''); const [ack, setAck] = useState(false);
   const reload = () => api.get('/account/status').then(setData).catch((err) => setError(err.message));
   useEffect(() => { reload(); }, []);
   if (!data) return <Loading />;
   const request = async (action: 'close' | 'reopen') => {
     setBusy(true); setError(''); setMessage('');
     try {
-      await api.post(`/account/${action}`, action === 'close' ? { password, confirm } : { password });
+      await api.post(`/account/${action}`, action === 'close' ? { password: closePassword, confirm } : { password: closePassword });
       setMessage(action === 'close' ? 'Cuenta cerrada. La fecha límite para reabrir o exportar es visible abajo.' : 'La cuenta fue reabierta.');
       setConfirm(''); await reload();
     } catch (err: any) { setError(err.message); } finally { setBusy(false); }
@@ -39,25 +42,32 @@ export function PrivacyTab() {
   const download = async () => {
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/account/export', { headers: { Authorization: `Bearer ${getToken()}`, 'X-Account-Password': password } });
+      const response = await fetch('/api/account/export', { headers: { Authorization: `Bearer ${getToken()}`, 'X-Account-Password': exportPassword } });
       if (!response.ok) { const body = await response.json(); throw new Error(body.error || 'No se pudo descargar la exportación.'); }
       const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement('a');
       link.href = url; link.download = 'devs-erp-mis-datos.json'; link.click(); URL.revokeObjectURL(url);
     } catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
-  return <section className="card card-pad privacy-data">
+  const deleteAccount = async () => {
+    setBusy(true); setError('');
+    try { await api.post('/account/delete', { password: deletePassword, confirm: deletedConfirm, ...(user?.mfa_enabled ? { mfa_code: mfaCode } : {}) }); setToken(null); logout(); localStorage.clear(); navigate('/login', { state: { notice: 'Tu cuenta y tus datos fueron eliminados.' }, replace: true }); }
+    catch (err: any) { setError(err.message); } finally { setBusy(false); }
+  };
+  const deleteMissing = [
+    !ack && 'marcar la casilla',
+    !deletePassword && 'escribir tu contraseña',
+    deletedConfirm !== 'ELIMINAR MI CUENTA' && 'escribir ELIMINAR MI CUENTA',
+    user?.mfa_enabled && mfaCode.length !== 6 && 'ingresar el código 2FA',
+  ].filter(Boolean);
+  const canDelete = !busy && deleteMissing.length === 0;
+  return <section className="stack acct-settings">
     <ErrorBox error={error} />{message && <div className="alert success" role="status">{message}</div>}
-    <h3>Aceptaciones registradas</h3>
-    {data.acceptances.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Documento</th><th>Versión</th><th>Fecha</th></tr></thead><tbody>{data.acceptances.map((item: any) => <tr key={`${item.slug}-${item.version}`}><td>{LEGAL_TITLES[item.slug] || item.slug}</td><td>{item.version}</td><td>{fdatetime(item.accepted_at)}</td></tr>)}</tbody></table></div> : <p className="muted">Aún no hay aceptaciones registradas.</p>}
-    {data.subscription?.status === 'canceled' && <div className="alert info">Cuenta en solo lectura. Fecha límite de eliminación: {data.subscription.deletion_due_at ? fdate(data.subscription.deletion_due_at) : 'no disponible'}.</div>}
-    {user?.role === 'admin' && <><Field label="Confirma tu contraseña"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
-    <div className="row privacy-actions"><button className="btn" disabled={busy || !password} onClick={download}>Descargar mis datos</button>
-      {data.subscription?.status === 'canceled' ? <button className="btn primary" disabled={busy || !password} onClick={() => request('reopen')}>Reabrir cuenta</button> : <>
-        <Field label="Escribe CERRAR MI CUENTA para confirmar"><input className="input" value={confirm} onChange={(event) => setConfirm(event.target.value)} /></Field>
-        <button className="btn danger" disabled={busy || !password || confirm !== 'CERRAR MI CUENTA'} onClick={() => request('close')}>Cerrar cuenta</button>
-      </>}
-    </div>
-    <p className="muted small">Los respaldos pueden conservar datos hasta completar su rotación, actualmente definida por la política de respaldos.</p></>}
+    {user?.role !== 'admin' ? <div className="card card-pad"><h3>Privacidad y datos</h3><p className="muted">Solo el administrador de la empresa puede cerrar o eliminar la cuenta.</p></div> : <>
+      <div className="card card-pad stack"><div><h3>Descargar mis datos</h3><p className="muted">Descarga una copia de los datos de la empresa. Confirma tu contraseña para generar el archivo.</p></div><Field label="Contraseña"><input className="input" type="password" autoComplete="current-password" value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} /></Field><div><button className="btn" disabled={busy || !exportPassword} onClick={download}>Descargar mis datos</button></div></div>
+      <div className="card card-pad stack"><div><h3>Cerrar cuenta (reversible durante 90 días)</h3><p className="muted">La empresa pasará a solo lectura y se programará su eliminación 90 días después del cierre. Durante ese plazo, un administrador puede reabrirla desde esta sección.</p>{data.subscription?.status === 'canceled' && <div className="alert info">Fecha límite para reabrir: {data.subscription.deletion_due_at ? fdate(data.subscription.deletion_due_at) : 'no disponible'}.</div>}</div><Field label="Contraseña"><input className="input" type="password" autoComplete="current-password" value={closePassword} onChange={(event) => setClosePassword(event.target.value)} /></Field>{data.subscription?.status === 'canceled' ? <button className="btn primary" disabled={busy || !closePassword} onClick={() => request('reopen')}>Reabrir cuenta</button> : <><div className="field"><label htmlFor="acct-close-confirm">Escribe CERRAR MI CUENTA para confirmar</label><input id="acct-close-confirm" className="input" autoComplete="off" value={confirm} onChange={(event) => setConfirm(event.target.value)} /></div><button className="btn danger" disabled={busy || !closePassword || confirm !== 'CERRAR MI CUENTA'} onClick={() => request('close')}>{busy ? 'Procesando…' : 'Cerrar cuenta'}</button></>}</div>
+      <div className="card card-pad stack acct-danger"><div><h3>Eliminar cuenta y datos (permanente)</h3><p>Se eliminarán la empresa, usuarios, facturas, clientes, productos, contabilidad, configuración, documentos y adjuntos. Esta acción no se puede deshacer.</p><p>Descarga tus datos antes de continuar. La ley puede exigir conservar registros contables y fiscales; esa conservación es responsabilidad de la empresa. Los respaldos pueden conservar copias hasta completar la rotación de respaldos.</p></div><Field label="Contraseña"><input className="input" type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} /></Field><label className="check"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> Entiendo que es permanente y que descargué mis datos o no los necesito</label><div className="field"><label htmlFor="acct-delete-confirm">Escribe ELIMINAR MI CUENTA</label><input id="acct-delete-confirm" className="input" autoComplete="off" value={deletedConfirm} onChange={(e) => setDeletedConfirm(e.target.value)} /></div>{user.mfa_enabled && <Field label="Código de verificación 2FA"><input className="input" inputMode="numeric" autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} /></Field>}<div><button className="btn danger" disabled={!canDelete} onClick={deleteAccount}>{busy ? 'Eliminando…' : 'Eliminar mi cuenta definitivamente'}</button>{!canDelete && !busy && <p className="muted small" role="status">Para continuar, {deleteMissing.join(', ')}.</p>}</div></div>
+    </>}
+    <div className="card card-pad"><h3>Aceptaciones registradas</h3>{data.acceptances.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Documento</th><th>Versión</th><th>Fecha</th></tr></thead><tbody>{data.acceptances.map((item: any) => <tr key={`${item.slug}-${item.version}`}><td>{LEGAL_TITLES[item.slug] || item.slug}</td><td>{item.version}</td><td>{fdatetime(item.accepted_at)}</td></tr>)}</tbody></table></div> : <p className="muted">Aún no hay aceptaciones registradas.</p>}</div>
   </section>;
 }
 
