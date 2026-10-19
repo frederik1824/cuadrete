@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, money, PAYMENT_METHODS, round2, today } from '../lib/format';
+import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
 import TaxPicker from '../components/TaxPicker';
 import { Combo, ErrorBox, Field, Loading, PageHeader, useFetch, useToast } from '../components/ui';
@@ -357,14 +357,14 @@ export default function DocForm({ type }: { type: string }) {
           {type === 'invoice' && (
             <Field label="Tipo de ingreso (607)" className="span2">
               <select className="input" value={f.income_type} onChange={(e) => set('income_type', e.target.value)}>
-                {Object.entries(INCOME_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {orderedEntries(INCOME_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
           )}
           {(type === 'bill' || isMinor) && (
             <Field label="Tipo de gasto (606)" className="span2">
               <select className="input" value={f.expense_type} onChange={(e) => set('expense_type', e.target.value)}>
-                {Object.entries(EXPENSE_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {orderedEntries(EXPENSE_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
           )}

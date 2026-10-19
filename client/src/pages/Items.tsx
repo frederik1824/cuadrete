@@ -4,7 +4,7 @@ import TaxPicker from '../components/TaxPicker';
 import { taxIdsOf } from '../lib/docs';
 import { AlertTriangle, Download, History, SlidersHorizontal, Layers, Package, Pencil, Plus, Trash2, Upload, Wrench, UploadCloud, CheckCircle2, Sparkles, FileSpreadsheet } from 'lucide-react';
 import { api, qs } from '../lib/api';
-import { fdate, money, num, today } from '../lib/format';
+import { fdate, money, num, orderedEntries, today } from '../lib/format';
 import { useCan } from '../lib/permissions';
 import { DataColumn, DataTable } from '../components/DataTable';
 import {
@@ -1025,7 +1025,7 @@ export function SimpleCrud({ path, title, sub, fields }: {
                 {f.options ? (
                   <select className="input" value={edit[f.key] || ''} onChange={(e) => setEdit({ ...edit, [f.key]: e.target.value })}>
                     <option value="">—</option>
-                    {Object.entries(f.options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    {orderedEntries(f.options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
                 ) : (
                   <input className="input" value={edit[f.key] || ''} onChange={(e) => setEdit({ ...edit, [f.key]: e.target.value })} />

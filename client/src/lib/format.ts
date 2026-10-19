@@ -88,6 +88,9 @@ export const INCOME_TYPES: Record<string, string> = {
   '06': '06 - Otros ingresos',
 };
 
+/** Pares clave/valor en orden natural (01, 02 … 10, 11). Object.entries pone primero '10' y '11' porque JS ordena antes las claves que parecen enteros. */
+export const orderedEntries = (o: Record<string, string>): [string, string][] => Object.entries(o).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+
 export const EXPENSE_TYPES: Record<string, string> = {
   '01': '01 - Gastos de personal',
   '02': '02 - Gastos por trabajos, suministros y servicios',

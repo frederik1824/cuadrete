@@ -1,7 +1,7 @@
 import { useState, useRef, useId } from 'react';
 import { Upload, CheckCircle2, FileText, Download, Copy, AlertCircle, ArrowRight, Inbox } from 'lucide-react';
 import { api } from '../lib/api';
-import { EXPENSE_TYPES, fdate, money, round2 } from '../lib/format';
+import { EXPENSE_TYPES, fdate, money, orderedEntries, round2 } from '../lib/format';
 import { ErrorBox, Modal, useFetch, useToast } from './ui';
 
 interface EcfInboxModalProps {
@@ -389,7 +389,7 @@ export function EcfInboxModal({ isOpen, onClose, onSuccess }: EcfInboxModalProps
                   onChange={(e) => setExpenseType(e.target.value)}
                   style={{ width: '100%' }}
                 >
-                  {Object.entries(EXPENSE_TYPES).map(([k, v]) => (
+                  {orderedEntries(EXPENSE_TYPES).map(([k, v]) => (
                     <option key={k} value={k}>
                       {k} - {v}
                     </option>
