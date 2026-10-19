@@ -1,0 +1,28 @@
+[Unit]
+Description=Devs_ERP API
+After=network.target
+
+[Service]
+Type=simple
+User=devserp
+Group=devserp
+WorkingDirectory=/opt/devs-erp/server
+EnvironmentFile=/etc/devs-erp.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/index.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+TasksMax=256
+MemoryMax=1G
+LimitNOFILE=65536
+StandardOutput=append:/var/log/devs-erp/api.log
+StandardError=append:/var/log/devs-erp/api.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/devs-erp /var/log/devs-erp
+
+[Install]
+WantedBy=multi-user.target

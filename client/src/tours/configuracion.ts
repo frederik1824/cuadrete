@@ -1,0 +1,62 @@
+import { TourDefinition } from './types';
+
+export const configuracion: TourDefinition = {
+  id: 'configuracion',
+  title: 'Configuración',
+  summary: 'Ubica los datos de empresa, equipo y opciones administrativas.',
+  route: '/configuracion',
+  requires: 'settings',
+  steps: [
+    {
+      id: 'company',
+      target: '[data-tour="settings-company"]',
+      title: 'Datos de la empresa',
+      body: 'El centro muestra la empresa y sus secciones de configuración.',
+      requires: 'settings',
+    },
+    {
+      id: 'logo',
+      target: '[data-tour="settings-identity"]',
+      title: 'Identidad y logo',
+      body: 'En Empresa puedes revisar los datos legales y subir el logo.',
+      route: '/configuracion?tab=empresa',
+      requires: 'settings',
+    },
+    {
+      id: 'users',
+      target: '[data-tour="settings-users"]',
+      title: 'Usuarios',
+      body: 'La sección Usuarios permite administrar el equipo.',
+      route: '/configuracion?tab=usuarios',
+      requires: 'settings',
+      requiresRole: 'admin',
+    },
+    {
+      id: 'profiles',
+      target: '[data-tour="settings-profiles"]',
+      title: 'Perfiles y permisos',
+      body: 'Los perfiles determinan los módulos y niveles de acceso de cada persona.',
+      route: '/configuracion?tab=perfiles',
+      requires: 'settings',
+      requiresRole: 'admin',
+    },
+    {
+      id: 'import',
+      target: '[data-tour="settings-import"]',
+      title: 'Importar datos',
+      body: 'Abre Importar datos para revisar cargas de clientes y proveedores, productos y otros saldos.',
+      route: '/configuracion',
+      requires: 'settings',
+      requiresRole: 'admin',
+    },
+    {
+      id: 'privacy',
+      target: '[data-tour="settings-privacy"]',
+      title: 'Respaldos y privacidad',
+      body: 'Respaldos y Privacidad y datos están disponibles desde las secciones de configuración.',
+      route: '/configuracion',
+      requires: 'settings',
+      requiresRole: 'admin',
+    },
+  ],
+};

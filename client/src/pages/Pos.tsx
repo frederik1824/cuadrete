@@ -1,0 +1,1467 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowDownCircle, ArrowLeft, ArrowUpCircle, Banknote, Check, CheckCircle2, ChevronDown, ChevronUp, FileBarChart,
+  CreditCard, History, Landmark, LogOut, Minus, Package, Plus, Printer, Receipt,
+  Pause, Pencil, Percent, ScanBarcode, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Tag, Trash2, Undo2, UserRound, X,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { fdate, fdatetime, hhmm, money, num, round2 } from '../lib/format';
+import { Combo, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useFetch, useToast } from '../components/ui';
+import { AnimatedMoney } from '../components/AnimatedMoney';
+import { SendDocActions } from '../components/SendDoc';
+import { combinePct, DiscountModal, GlobalDiscount, HeldModal, HeldSale, LineEditModal, PosControlsModal, PosSettings, Promo, PromotionsModal, promoLabel, promoPct, SupervisorAction, SupervisorModal, WeightModal } from '../components/PosExtras';
+
+type Item = {
+  id: number; name: string; reference?: string; barcode?: string; price: number; tax_rate: number; tax_ids: number[];
+  category_id?: number | null; quantity: number; track_inventory: number; allow_negative: number; unit?: string; thumb?: string | null;
+  fractional?: number; is_kit?: number; base_price?: number;
+};
+type CartLine = { item: Item; quantity: number; discount_pct: number; price?: number; note?: string; manual_pct?: number; promo_pct?: number };
+type Pay = { method: 'cash' | 'card' | 'transfer'; amount: string; reference?: string };
+
+const METHOD: Record<string, { label: string; icon: JSX.Element }> = {
+  cash: { label: 'Efectivo', icon: <Banknote size={16} /> },
+  card: { label: 'Tarjeta', icon: <CreditCard size={16} /> },
+  transfer: { label: 'Transferencia', icon: <Receipt size={16} /> },
+};
+
+const dt = fdatetime;
+
+const withTax = (price: number, rate: number) => round2(price * (1 + (rate || 0) / 100));
+const unitPrice = (l: CartLine) => l.price ?? l.item.price;
+const lineNet = (l: CartLine) => round2(round2(l.quantity * unitPrice(l)) * (1 - l.discount_pct / 100));
+const lineTotal = (l: CartLine) => {
+  const sub = lineNet(l);
+  return round2(sub + round2((sub * (l.item.tax_rate || 0)) / 100));
+};
+/** Aplica el descuento global (en % o monto) a cada línea, combinándolo con su propio descuento. */
+const withGlobalDiscount = (cart: CartLine[], g: GlobalDiscount): CartLine[] => {
+  if (!g || g.value <= 0) return cart;
+  const base = round2(cart.reduce((sum, l) => sum + lineNet(l), 0));
+  const gp = g.type === 'pct' ? Math.min(100, g.value) : base > 0 ? Math.min(100, (g.value / base) * 100) : 0;
+  return cart.map((l) => ({ ...l, discount_pct: Math.round((100 - ((100 - l.discount_pct) * (100 - gp)) / 100) * 10000) / 10000 }));
+};
+
+export default function Pos() {
+  const { user } = useAuth();
+  const current = useFetch<any>('/pos/shifts/current');
+  return (
+    <>
+      <h1 className="sr-only">Punto de Venta</h1>
+      {current.loading && !current.data ? <div className="pos-shell"><Loading /></div>
+        : current.error ? <div className="pos-shell"><div className="content"><ErrorBox error={current.error} /></div></div>
+          : !current.data ? <OpenShift isAdmin={user?.role === 'admin'} onOpened={current.reload} />
+            : <Register shift={current.data} reload={current.reload} />}
+    </>
+  );
+}
+
+// ---------- Apertura de turno ----------
+function OpenShift({ isAdmin, onOpened }: { isAdmin: boolean; onOpened: () => void }) {
+  const { data: registers, error } = useFetch<any[]>('/pos/registers');
+  const toast = useToast();
+  const [registerId, setRegisterId] = useState<number | null>(null);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [config, setConfig] = useState(false);
+  const usable = (registers || []).filter((r) => r.active);
+  useEffect(() => { if (!registerId && usable.length) setRegisterId((usable.find((r) => !r.open_shift) || usable[0]).id); }, [registers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = async () => {
+    setBusy(true);
+    try {
+      await api.post('/pos/shifts', { register_id: registerId, opening_amount: Number(amount) || 0 });
+      toast('Turno abierto con éxito');
+      onOpened();
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const quickBases = [0, 500, 1000, 2000, 5000];
+
+  return (
+    <div className="pos-shell">
+      <PosTop />
+      <div className="pos-center">
+        <div className="card pos-open-card">
+          <div className="pos-open-head">
+            <div className="pos-open-icon">
+              <Landmark size={26} />
+            </div>
+            <div>
+              <h2 className="pos-open-title">Apertura de Turno de Caja</h2>
+              <p className="pos-open-subtitle">
+                Selecciona la terminal de cobro y declara el fondo fijo o base inicial de efectivo para comenzar la jornada.
+              </p>
+            </div>
+          </div>
+
+          <ErrorBox error={error} />
+          {!registers ? <Loading /> : !usable.length ? (
+            <Empty title="No hay cajas configuradas" text={isAdmin ? 'Crea una caja para empezar a vender.' : 'Pide a un administrador que configure una caja.'}
+              action={isAdmin ? <button className="btn primary" onClick={() => setConfig(true)}><Plus size={16} /> Crear caja</button> : undefined} />
+          ) : (
+            <div className="stack" style={{ gap: 16 }}>
+              <Field label="Terminal o Caja Asignada">
+                <select className="input" value={registerId ?? ''} onChange={(e) => setRegisterId(Number(e.target.value))}>
+                  {usable.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name}{r.open_shift ? ` (abierta por ${r.open_shift.user_name})` : ''}</option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label="Fondo Fijo Inicial (Base en Efectivo)" hint="Dinero en efectivo con el que abre la gaveta de cobro">
+                <div className="pos-open-input-wrap">
+                  <span className="pos-open-currency-prefix">RD$</span>
+                  <input
+                    className="input pos-open-amount-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={amount}
+                    placeholder="0.00"
+                    autoFocus
+                    onChange={(e) => setAmount(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && open()}
+                  />
+                </div>
+              </Field>
+
+              {/* Botones de sugerencia rápida de base */}
+              <div className="pos-quick-bases">
+                <span className="muted small" style={{ width: '100%', marginBottom: 2 }}>Sugerencias rápidas:</span>
+                {quickBases.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    className={`btn sm ${amount === String(b) ? 'primary' : 'ghost'}`}
+                    onClick={() => setAmount(String(b))}
+                  >
+                    {b === 0 ? 'Sin base (RD$ 0)' : money(b)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="pos-open-actions">
+                <button
+                  className="btn primary pos-open-submit-btn"
+                  disabled={busy || !registerId}
+                  onClick={open}
+                  data-tour="pos-shift"
+                >
+                  <CheckCircle2 size={18} /> Iniciar Turno y Abrir Caja
+                </button>
+                {isAdmin && (
+                  <button className="btn ghost" onClick={() => setConfig(true)}>
+                    <Settings2 size={16} /> Administrar cajas
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {config && <RegistersModal onClose={() => { setConfig(false); window.location.reload(); }} />}
+    </div>
+  );
+}
+
+function PosTop({ children }: { children?: React.ReactNode }) {
+  const { user, company, logout } = useAuth();
+  const nav = useNavigate();
+  const isAdmin = user?.role === 'admin';
+  const roleLabel = isAdmin ? 'Admin' : (user?.role === 'cashier' ? 'Cajero' : 'Usuario');
+
+  return (
+    <header className="pos-top">
+      {user?.role !== 'cashier' && (
+        <Link to="/" className="btn ghost icon sm pos-back-btn" aria-label="Volver al ERP" title="Volver al panel general (ERP)">
+          <ArrowLeft size={18} />
+        </Link>
+      )}
+      <div className="pos-brand-group">
+        <img src="/brand/icon.svg" alt="Devs_ERP" width={26} height={26} className="pos-brand-logo" />
+        <b className="pos-brand-name hide-sm">{company?.name || 'Devs_ERP'}</b>
+      </div>
+
+      <div className="grow" />
+      {children}
+
+      <div className="pos-user-chip">
+        <span className="pos-user-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+        <div className="pos-user-info hide-sm">
+          <span className="pos-user-name">{user?.name}</span>
+          <span className="pos-user-role">{roleLabel}</span>
+        </div>
+      </div>
+
+      {user?.role === 'cashier' && (
+        <button
+          className="btn ghost icon sm"
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+          onClick={() => { logout(); nav('/login'); }}
+        >
+          <LogOut size={18} />
+        </button>
+      )}
+    </header>
+  );
+}
+
+// ---------- Pantalla de venta ----------
+function Register({ shift, reload }: { shift: any; reload: () => void }) {
+  const toast = useToast();
+  const { data: catalog, error } = useFetch<any>(`/pos/catalog?register_id=${shift.register_id}`);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cat, setCat] = useState<number | null>(null);
+  const [q, setQ] = useState('');
+  const [contact, setContact] = useState<any>(null);
+  const [templateId, setTemplateId] = useState<number | null>(null);
+  const [modal, setModal] = useState<null | 'pay' | 'client' | 'sales' | 'cash' | 'close' | 'report'>(null);
+  const [ticketId, setTicketId] = useState<number | null>(null);
+  const [cartExpanded, setCartExpanded] = useState(false);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const settingsQ = useFetch<PosSettings>('/pos/settings');
+  const settings = settingsQ.data;
+  const heldQ = useFetch<HeldSale[]>(`/pos/held?register_id=${shift.register_id}`);
+  const [globalDisc, setGlobalDisc] = useState<GlobalDiscount>(null);
+  const [auths, setAuths] = useState<Partial<Record<SupervisorAction, string>>>({});
+  const [askAuth, setAskAuth] = useState<null | { action: SupervisorAction; detail?: string; next: () => void }>(null);
+  const [editLine, setEditLine] = useState<CartLine | null>(null);
+  const [panel, setPanel] = useState<null | 'discount' | 'held' | 'controls' | 'promos'>(null);
+  const [weightItem, setWeightItem] = useState<Item | null>(null);
+  const promosQ = useFetch<Promo[]>('/pos/promotions');
+  const promos = promosQ.data || [];
+  const [listPrices, setListPrices] = useState<{ name: string; prices: Record<number, number> } | null>(null);
+  const hlTimeoutRef = useRef<any>(null);
+  const scanRef = useRef<HTMLInputElement>(null);
+  const startChargeRef = useRef<() => void>(() => {});
+  const holdRef = useRef<() => void>(() => {});
+
+  const register = shift.register || {};
+  useEffect(() => {
+    if (!catalog) return;
+    setTemplateId(register.template_id || catalog.templates?.find((t: any) => t.is_default)?.id || catalog.templates?.[0]?.id || null);
+  }, [catalog]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const handleKeys = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        scanRef.current?.focus();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        if (cart.length > 0) startChargeRef.current();
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        holdRef.current();
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        setPanel('held');
+      }
+    };
+    window.addEventListener('keydown', handleKeys);
+    return () => window.removeEventListener('keydown', handleKeys);
+  }, [cart.length]);
+
+  // Lista de precios del cliente: cambia el precio de los productos mientras ese cliente esté en la venta
+  const applyList = (it: Item): Item => {
+    const base = it.base_price ?? it.price;
+    const p = listPrices?.prices[it.id];
+    return p !== undefined || it.base_price !== undefined ? { ...it, base_price: base, price: p ?? base } : it;
+  };
+  useEffect(() => {
+    const id = contact?.price_list_id;
+    if (!id) { setListPrices(null); return; }
+    let live = true;
+    api.get<any>(`/pos/price-lists/${id}`).then((r) => { if (live) setListPrices({ name: r.name, prices: r.prices || {} }); }).catch(() => { if (live) setListPrices(null); });
+    return () => { live = false; };
+  }, [contact?.id, contact?.price_list_id]);
+  useEffect(() => { setCart((c) => c.map((l) => ({ ...l, item: applyList(l.item) }))); }, [listPrices]); // eslint-disable-line react-hooks/exhaustive-deps
+  const baseItems: Item[] = catalog?.items || [];
+  const items: Item[] = useMemo(() => baseItems.map(applyList), [baseItems, listPrices]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return items.filter((i) => (!cat || i.category_id === cat)
+      && (!t || i.name.toLowerCase().includes(t) || (i.reference || '').toLowerCase().includes(t) || (i.barcode || '').includes(t)));
+  }, [items, cat, q]);
+
+  // Contar productos por categoría
+  const categoryCounts = useMemo(() => {
+    const counts: Record<number, number> = {};
+    for (const item of items) {
+      if (item.category_id) {
+        counts[item.category_id] = (counts[item.category_id] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [items]);
+
+  const add = (item: Item, qty = 1) => {
+    setCart((c) => {
+      const i = c.findIndex((l) => l.item.id === item.id);
+      item = applyList(item);
+      if (i < 0) return [...c, { item, quantity: qty, discount_pct: 0 }];
+      return c.map((l, idx) => (idx === i ? { ...l, quantity: round2(l.quantity + qty) } : l));
+    });
+    setHighlightId(item.id);
+    if (hlTimeoutRef.current) clearTimeout(hlTimeoutRef.current);
+    hlTimeoutRef.current = setTimeout(() => setHighlightId(null), 600);
+  };
+  /** Productos por peso piden la cantidad (o el monto) antes de agregarse. */
+  const pick = (item: Item) => (item.fractional ? setWeightItem(item) : add(item));
+  const setQty = (id: number, quantity: number) =>
+    setCart((c) => (quantity <= 0 ? c.filter((l) => l.item.id !== id) : c.map((l) => (l.item.id === id ? { ...l, quantity } : l))));
+
+  // Lector de código de barras: escribe el código y Enter
+  const scan = async () => {
+    const code = q.trim();
+    if (!code) return;
+    const local = items.find((i) => i.barcode === code || i.reference === code);
+    try {
+      const it = local || await api.get<Item>(`/pos/items/lookup?code=${encodeURIComponent(code)}`);
+      pick(it);
+      setQ('');
+    } catch {
+      if (shown.length === 1) { pick(shown[0]); setQ(''); } else toast(`No se encontró el código ${code}`, 'error');
+    }
+  };
+
+  const effCart = useMemo(() => withGlobalDiscount(cart, globalDisc).map((l) => {
+    const p = promoPct(promos, l.item, l.quantity);
+    return p > 0 ? { ...l, manual_pct: l.discount_pct, promo_pct: p, discount_pct: combinePct(l.discount_pct, p) } : l;
+  }), [cart, globalDisc, promos]);
+  const total = round2(effCart.reduce((s, l) => s + lineTotal(l), 0));
+  const count = cart.reduce((s, l) => s + l.quantity, 0);
+  const subtotalSum = round2(cart.reduce((s, l) => s + round2(l.quantity * unitPrice(l)), 0));
+  const netSum = round2(effCart.reduce((s, l) => s + lineNet(l), 0));
+  const discountSum = Math.max(0, round2(subtotalSum - netSum));
+  const taxesSum = Math.max(0, round2(total - netSum));
+  const preDiscountNet = round2(cart.reduce((s, l) => s + lineNet(l), 0));
+  const maxPct = settings?.max_discount_pct ?? 10;
+  const canEditPrice = isAdmin || !!settings?.allow_price_edit;
+
+  /** Antes de cobrar: si hay descuentos o precios fuera de lo permitido, pide la autorización de un supervisor. */
+  const startCharge = () => {
+    setCartExpanded(false);
+    const needs: { action: SupervisorAction; detail: string }[] = [];
+    if (!isAdmin) {
+      const worst = Math.max(0, ...effCart.map((l) => l.manual_pct ?? l.discount_pct));
+      if (worst > maxPct + 0.001 && !auths.discount) needs.push({ action: 'discount', detail: `${num(worst, 1)} %` });
+      if (cart.some((l) => l.price !== undefined) && !canEditPrice && !auths.price) needs.push({ action: 'price', detail: 'cambio de precio' });
+    }
+    const run = (i: number) => {
+      if (i >= needs.length) { setAskAuth(null); setModal('pay'); return; }
+      setAskAuth({ ...needs[i], next: () => run(i + 1) });
+    };
+    run(0);
+  };
+  const holdCurrent = async () => {
+    if (!cart.length) return;
+    try {
+      await api.post('/pos/held', {
+        register_id: shift.register_id, label: contact ? contact.name : `Venta ${hhmm(new Date().toISOString())}`,
+        payload: { lines: cart.map((l) => ({ item_id: l.item.id, quantity: l.quantity, discount_pct: l.discount_pct, price: l.price, note: l.note })), contact_id: contact?.id ?? null, contact_name: contact?.name ?? null, global_discount: globalDisc, template_id: templateId },
+      });
+      setCart([]); setContact(null); setGlobalDisc(null); setAuths({}); heldQ.reload();
+      toast('Venta puesta en espera');
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+  const recoverHeld = async (h: HeldSale) => {
+    if (cart.length) await holdCurrent();
+    const lines: CartLine[] = [];
+    for (const l of h.payload.lines || []) {
+      const it = items.find((i) => i.id === l.item_id);
+      if (it) lines.push({ item: it, quantity: l.quantity, discount_pct: l.discount_pct || 0, price: l.price ?? undefined, note: l.note });
+    }
+    if (!lines.length) { toast('Los productos de esa venta ya no están disponibles', 'error'); return; }
+    try { await api.del(`/pos/held/${h.id}`); } catch { /* se ignora: ya no existe */ }
+    setCart(lines); setGlobalDisc(h.payload.global_discount || null); setAuths({});
+    setContact(h.payload.contact_id ? { id: h.payload.contact_id, name: h.payload.contact_name } : null);
+    if (h.payload.template_id) setTemplateId(h.payload.template_id);
+    setPanel(null); heldQ.reload(); scanRef.current?.focus();
+  };
+
+  startChargeRef.current = startCharge; holdRef.current = holdCurrent;
+  const tplObj = catalog?.templates?.find((t: any) => t.id === templateId);
+  const needsRnc = !!tplObj && /^(B01|E31)/.test(tplObj.prefix || '') && (!contact || !contact.identification);
+  const contactLabel = contact ? contact.name : register.default_contact_name || 'Consumidor final';
+  const done = (invoiceId: number) => {
+    setCart([]); setContact(null); setModal(null); setTicketId(invoiceId); setGlobalDisc(null); setAuths({});
+    setTemplateId(register.template_id || templateId);
+    scanRef.current?.focus();
+  };
+
+  return (
+    <div className="pos-shell">
+      <PosTop>
+        <div className="pos-shift-status-pill hide-sm" title={`Turno abierto el ${dt(shift.opened_at)}`}>
+          <span className="pos-live-dot" />
+          <span className="pos-shift-reg-name">{register.name || 'Caja activa'}</span>
+          <span className="pos-shift-time">· Desde {hhmm(shift.opened_at)}</span>
+        </div>
+
+        <button className="btn sm pos-top-action-btn" onClick={() => setModal('sales')}>
+          <History size={16} /> <span className="hide-sm">Ventas</span>
+        </button>
+        <button className="btn sm pos-top-action-btn" onClick={() => setModal('cash')}>
+          <Banknote size={16} /> <span className="hide-sm">Caja</span>
+        </button>
+        <button className="btn sm pos-top-action-btn" onClick={() => setModal('report')} title="Reporte X: resumen del turno sin cerrarlo">
+          <FileBarChart size={16} /> <span className="hide-sm">Reporte X</span>
+        </button>
+        {isAdmin && (
+          <button className="btn sm pos-top-action-btn" onClick={() => setPanel('promos')} title="Promociones automáticas: 2x1, % por categoría">
+            <Tag size={16} /> <span className="hide-sm">Promociones</span>
+          </button>
+        )}
+        {isAdmin && (
+          <button className="btn sm pos-top-action-btn" onClick={() => setPanel('controls')} title="Límites de descuento, PIN de supervisor">
+            <ShieldCheck size={16} /> <span className="hide-sm">Controles</span>
+          </button>
+        )}
+        <button className="btn sm pos-top-action-btn danger-hover" data-tour="pos-close" onClick={() => setModal('close')}>
+          <LogOut size={16} /> <span className="hide-sm">Cerrar turno</span>
+        </button>
+      </PosTop>
+      <ErrorBox error={error} />
+      <div className="pos-body">
+        <section className="pos-products" data-tour="pos-catalog">
+          <div className="search pos-scan">
+            <ScanBarcode size={20} className="pos-scan-icon" />
+            <input
+              ref={scanRef}
+              className="input pos-scan-input"
+              autoFocus
+              aria-label="Escanear código o buscar producto"
+              placeholder="Escanea o busca un producto por nombre, SKU o código de barras (Enter agrega)"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }}
+            />
+            {q ? (
+              <button
+                type="button"
+                className="pos-scan-clear"
+                onClick={() => { setQ(''); scanRef.current?.focus(); }}
+                aria-label="Limpiar búsqueda"
+              >
+                <X size={16} />
+              </button>
+            ) : (
+              <span className="pos-scan-kbd hide-sm" title="Presiona F2 en cualquier momento para escanear">F2</span>
+            )}
+          </div>
+
+          <div className="pos-cats">
+            <button className={`pos-cat ${!cat ? 'on' : ''}`} onClick={() => setCat(null)}>
+              Todos ({items.length})
+            </button>
+            {(catalog?.categories || []).map((c: any) => (
+              <button key={c.id} className={`pos-cat ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>
+                {c.name} {categoryCounts[c.id] ? `(${categoryCounts[c.id]})` : ''}
+              </button>
+            ))}
+          </div>
+
+          {!catalog ? <Loading /> : !shown.length ? (
+            <div className="card card-pad" style={{ padding: 40, textAlign: 'center' }}>
+              <Empty title="Sin productos que coincidan" text={q ? `No encontramos ningún artículo para "${q}". Intenta con otro término o limpia el filtro.` : 'No hay productos en esta categoría.'} />
+            </div>
+          ) : (
+            <div className="pos-grid">
+              {shown.map((i) => {
+                const out = i.track_inventory && i.quantity <= 0;
+                return (
+                  <button
+                    key={i.id}
+                    className={`pos-tile ${out ? 'out' : ''} ${highlightId === i.id ? 'tile-bounce' : ''}`}
+                    onClick={() => pick(i)}
+                    disabled={!!out && !i.allow_negative}
+                    title={i.name}
+                  >
+                    <div className="pos-tile-img-container">
+                      {i.thumb ? (
+                        <img src={i.thumb} alt="" className="pos-tile-img" />
+                      ) : (
+                        <div className="pos-tile-placeholder">
+                          <Package size={26} />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pos-tile-content">
+                      <span className="name">{i.name}</span>
+                      <span className="pos-tile-meta">{i.reference || i.barcode || '—'}</span>
+
+                      <div className="pos-tile-bottom-row">
+                        <div className="price-wrap">
+                          <span className="price">{money(withTax(i.price, i.tax_rate))}</span>
+                          <span className="pos-tax-tag">Imp. incl.</span>
+                        </div>
+
+                        {!!i.track_inventory && (
+                          <span className={`pos-stock-tag ${out ? 'out' : 'in'}`}>
+                            {out ? 'Agotado' : `${num(i.quantity)} ${i.unit || 'ud'}`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <div
+          className={`pos-cart-backdrop ${cartExpanded ? 'open' : ''}`}
+          onClick={() => setCartExpanded(false)}
+        />
+        <aside className={`pos-cart ${cartExpanded ? 'expanded' : ''}`}>
+          <div
+            className="pos-cart-toggle"
+            role="button"
+            tabIndex={0}
+            onClick={() => setCartExpanded(!cartExpanded)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCartExpanded(!cartExpanded); } }}
+            aria-expanded={cartExpanded}
+          >
+            <div className="row" style={{ gap: 8 }}>
+              {cartExpanded ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
+              <span style={{ fontWeight: 600 }}>Carrito ({num(count)})</span>
+            </div>
+            <div className="row" style={{ gap: 10 }}>
+              <span className="muted small">Total:</span>
+              <b style={{ fontSize: 16 }}><AnimatedMoney value={total} /></b>
+            </div>
+          </div>
+
+          <div className="pos-cart-content">
+            <div className="pos-cart-head">
+              <button className="btn ghost sm pos-client-selector-btn" onClick={() => setModal('client')} title="Seleccionar cliente">
+                <UserRound size={16} /> <span className="ellipsis">{contactLabel}</span>
+              </button>
+              <div className="pos-cart-tools">
+                <button className="btn ghost sm" onClick={holdCurrent} disabled={!cart.length} title="Poner esta venta en espera (F6)"><Pause size={15} /> <span className="hide-sm-cart">En espera</span></button>
+                <button className="btn ghost sm" onClick={() => setPanel('held')} title="Recuperar una venta en espera (F7)">
+                  Recuperar{(heldQ.data?.length || 0) > 0 && <span className="badge amber" style={{ marginLeft: 4 }}>{heldQ.data?.length}</span>}
+                </button>
+                <button className="btn ghost sm" onClick={() => setPanel('discount')} disabled={!cart.length} title="Descuento a toda la venta">
+                  <Percent size={15} /> <span className="hide-sm-cart">{globalDisc ? (globalDisc.type === 'pct' ? `${num(globalDisc.value, 1)} %` : money(globalDisc.value)) : 'Descuento'}</span>
+                </button>
+              </div>
+              {catalog?.templates?.length > 1 && (
+                <select className="input sm pos-tpl-select" value={templateId ?? ''} onChange={(e) => setTemplateId(Number(e.target.value))} aria-label="Comprobante Fiscal">
+                  {catalog.templates.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              )}
+              {listPrices && <div className="muted small" style={{ width: '100%' }}>Precios de la lista «{listPrices.name}»</div>}
+              {needsRnc && <div className="neg small" style={{ width: '100%' }}>El crédito fiscal requiere un cliente con RNC o cédula.</div>}
+            </div>
+
+            <div className="pos-lines">
+              {!cart.length ? (
+                <div className="pos-empty-cart">
+                  <div className="pos-empty-cart-icon">
+                    <ShoppingBag size={42} strokeWidth={1.5} />
+                  </div>
+                  <b>Carrito de venta vacío</b>
+                  <p className="muted small">Toca un producto o presiona F2 para escanear su código de barras.</p>
+                </div>
+              ) : (
+                cart.map((l) => (
+                  <div key={l.item.id} className={`pos-line ${highlightId === l.item.id ? 'highlight-add' : ''}`}>
+                    <div className="pos-line-primary">
+                      <div className="pos-line-name" title={l.item.name}>{l.item.name}</div>
+                      <div className="muted small pos-line-rate">
+                        {money(withTax(unitPrice(l), l.item.tax_rate))} c/u{l.price !== undefined ? ' (precio editado)' : ''}{l.discount_pct ? ` · −${num(l.discount_pct)}%` : ''}{l.promo_pct ? ' · promo' : ''}
+                      </div>
+                      {l.note && <div className="muted small" style={{ fontStyle: 'italic' }}>“{l.note}”</div>}
+                    </div>
+
+                    <div className="pos-line-secondary">
+                      <div className="pos-qty">
+                        <button className="btn icon sm pos-qty-btn" aria-label="Disminuir cantidad" onClick={() => setQty(l.item.id, round2(l.quantity - 1))}>
+                          <Minus size={14} />
+                        </button>
+                        <input
+                          className="input sm pos-qty-input"
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={l.quantity}
+                          aria-label="Cantidad"
+                          onChange={(e) => setQty(l.item.id, Number(e.target.value))}
+                        />
+                        <button className="btn icon sm pos-qty-btn" aria-label="Aumentar cantidad" onClick={() => setQty(l.item.id, round2(l.quantity + 1))}>
+                          <Plus size={14} />
+                        </button>
+                      </div>
+
+                      <div className="pos-line-subtotal"><AnimatedMoney value={lineTotal(l)} /></div>
+
+                      <button className="btn ghost icon sm" aria-label="Editar línea" title="Cantidad, precio, descuento y nota" onClick={() => setEditLine(l)}>
+                        <Pencil size={15} />
+                      </button>
+                      <button className="btn ghost icon sm pos-line-remove" aria-label="Quitar producto" onClick={() => setQty(l.item.id, 0)}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {!!cart.length && (
+              <div className="pos-cart-clear-bar">
+                <button className="btn ghost sm danger-hover" onClick={() => setCart([])}>
+                  <X size={14} /> Vaciar carrito
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="pos-total">
+            <div className="pos-totals-breakdown hide-sm-cart">
+              <div className="pos-breakdown-row">
+                <span className="muted">Subtotal ({num(count)} artículos)</span>
+                <span><AnimatedMoney value={subtotalSum} /></span>
+              </div>
+              {discountSum > 0 && (
+                <div className="pos-breakdown-row">
+                  <span className="muted">Descuentos</span>
+                  <span style={{ color: 'var(--green)' }}>− <AnimatedMoney value={discountSum} /></span>
+                </div>
+              )}
+              {taxesSum > 0 && (
+                <div className="pos-breakdown-row">
+                  <span className="muted">Impuestos estimados</span>
+                  <span><AnimatedMoney value={taxesSum} /></span>
+                </div>
+              )}
+            </div>
+
+            <div className="pos-grand-total hide-sm-cart">
+              <span>Total a Pagar</span>
+              <b><AnimatedMoney value={total} /></b>
+            </div>
+
+            <button
+              className="btn primary pos-charge"
+              data-tour="pos-charge"
+              disabled={!cart.length}
+              onClick={startCharge}
+            >
+              <CreditCard size={18} />
+              <span>Cobrar <AnimatedMoney value={total} /></span>
+              <span className="pos-kbd-badge hide-sm">F4</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {modal === 'pay' && (
+        <PayModal total={total} shiftId={shift.id} onClose={() => setModal(null)} onPaid={done}
+          body={{
+            shift_id: shift.id, contact_id: contact?.id || undefined, template_id: templateId || undefined,
+            lines: effCart.map((l) => ({ item_id: l.item.id, quantity: l.quantity, price: unitPrice(l), discount_pct: l.manual_pct ?? l.discount_pct, tax_ids: l.item.tax_ids })),
+            notes: cart.filter((l) => l.note).map((l) => `${l.item.name}: ${l.note}`).join(' · ') || undefined,
+            auth_token: Object.values(auths).filter(Boolean),
+          }} />
+      )}
+      {modal === 'client' && (
+        <ClientModal onClose={() => setModal(null)} onPick={(c) => {
+          setContact(c); setModal(null);
+          if (c?.default_template_id && catalog?.templates?.some((t: any) => t.id === c.default_template_id)) setTemplateId(c.default_template_id);
+        }} />
+      )}
+      {askAuth && (
+        <SupervisorModal action={askAuth.action} detail={askAuth.detail} shiftId={shift.id} onClose={() => setAskAuth(null)}
+          onAuthorized={(t) => { setAuths((a) => ({ ...a, [askAuth.action]: t })); const next = askAuth.next; setAskAuth(null); setTimeout(next, 0); }} />
+      )}
+      {editLine && (
+        <LineEditModal name={editLine.item.name} listPrice={editLine.item.price} taxRate={editLine.item.tax_rate} line={editLine} canEditPrice={canEditPrice} onClose={() => setEditLine(null)}
+          onSave={(v) => { setCart((c) => (v.quantity <= 0 ? c.filter((l) => l.item.id !== editLine.item.id) : c.map((l) => (l.item.id === editLine.item.id ? { ...l, ...v } : l)))); setEditLine(null); }} />
+      )}
+      {panel === 'discount' && <DiscountModal current={globalDisc} base={preDiscountNet} maxPct={maxPct} isAdmin={isAdmin} onClose={() => setPanel(null)} onApply={(d) => { setGlobalDisc(d); setPanel(null); }} />}
+      {panel === 'held' && <HeldModal registerId={shift.register_id} onClose={() => { setPanel(null); heldQ.reload(); }} onRecover={recoverHeld} />}
+      {panel === 'promos' && <PromotionsModal items={baseItems} categories={catalog?.categories || []} onClose={() => setPanel(null)} onChanged={promosQ.reload} />}
+      {weightItem && (
+        <WeightModal name={weightItem.name} unit={weightItem.unit || 'Unidad'} price={withTax(unitPrice({ item: weightItem } as CartLine), weightItem.tax_rate)}
+          onClose={() => { setWeightItem(null); scanRef.current?.focus(); }} onConfirm={(qty) => { add(weightItem, qty); setWeightItem(null); setQ(''); scanRef.current?.focus(); }} />
+      )}
+      {panel === 'controls' && <PosControlsModal onClose={() => { setPanel(null); settingsQ.reload(); }} />}
+      {modal === 'sales' && <SalesModal shift={shift} onClose={() => setModal(null)} onTicket={setTicketId} />}
+      {modal === 'cash' && <CashModal shift={shift} onClose={() => setModal(null)} />}
+      {modal === 'report' && <ShiftXZModal shiftId={shift.id} onClose={() => setModal(null)} />}
+      {modal === 'close' && <CloseModal shiftId={shift.id} onClose={() => setModal(null)} onClosed={reload} />}
+      {ticketId && <TicketModal id={ticketId} onClose={() => { setTicketId(null); scanRef.current?.focus(); }} />}
+    </div>
+  );
+}
+
+// ---------- Cobro ----------
+function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total: number; body: any; shiftId: number; onClose: () => void; onPaid: (id: number) => void }) {
+  const toast = useToast();
+  const { data: credit } = useFetch<any>(body.contact_id ? `/pos/customers/${body.contact_id}/credit` : null);
+  const [useAdv, setUseAdv] = useState(false);
+  const [onCredit, setOnCredit] = useState(false);
+  const [note, setNote] = useState('');
+  const [askPin, setAskPin] = useState(false);
+  const advAvail = credit?.advance_total || 0;
+  const adv = useAdv ? Math.min(advAvail, grandTotal) : 0;
+  const total = Math.max(0, round2(grandTotal - adv));
+  const [pays, setPays] = useState<Pay[]>([{ method: 'cash', amount: '' }]);
+  const [busy, setBusy] = useState(false);
+  const nonCash = round2(pays.filter((p) => p.method !== 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  const cashGiven = round2(pays.filter((p) => p.method === 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  const cashNeeded = Math.max(0, round2(total - nonCash));
+  const paid = round2(nonCash + cashGiven);
+  const missing = Math.max(0, round2(total - paid));
+  const change = Math.max(0, round2(cashGiven - cashNeeded));
+  const valid = (onCredit ? paid <= total + 0.005 && (total === 0 || !!body.contact_id) : missing === 0 && nonCash <= total + 0.005) && (grandTotal > 0);
+
+  const upd = (i: number, p: Partial<Pay>) => setPays((ps) => ps.map((x, idx) => (idx === i ? { ...x, ...p } : x)));
+  const exact = () => setPays([{ method: 'cash', amount: String(total) }]);
+  const quick = [...new Set([total, Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500, Math.ceil(total / 1000) * 1000, 2000])]
+    .filter((v) => v >= total).sort((a, b) => a - b).slice(0, 4);
+
+  const submit = async (token?: string) => {
+    if (!valid) return;
+    setBusy(true);
+    try {
+      // En el pago solo se registra lo aplicado; el sobrante en efectivo es el cambio
+      const payments = pays.filter((p) => Number(p.amount) > 0).map((p) => ({
+        method: p.method, reference: p.reference || undefined,
+        amount: p.method === 'cash' ? round2(Number(p.amount) - (cashGiven > 0 ? change * (Number(p.amount) / cashGiven) : 0)) : Number(p.amount),
+      })).filter((p) => p.amount > 0);
+      const r = await api.post('/pos/sales', {
+        ...body, payments, cash_tendered: cashGiven || undefined, advance_amount: adv || undefined, credit: onCredit || undefined,
+        notes: [body.notes, note.trim()].filter(Boolean).join(' · ') || undefined, auth_token: [...(body.auth_token || []), ...(token ? [token] : [])],
+      });
+      toast(r.balance > 0 ? `Venta ${r.number || ''} a crédito · pendiente ${money(r.balance)}` : `Venta ${r.number || ''} registrada`);
+      onPaid(r.invoice_id);
+    } catch (e: any) {
+      if (e.code === 'supervisor_required' && onCredit) setAskPin(true); else toast(e.message, 'error');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+    {askPin && <SupervisorModal action="credit" detail="supera el límite de crédito" shiftId={shiftId} onClose={() => setAskPin(false)} onAuthorized={(t) => { setAskPin(false); submit(t); }} />}
+    <Modal title={<>Cobro de Venta · <AnimatedMoney value={grandTotal} /></>} onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn primary" disabled={!valid || busy} onClick={() => submit()}>
+          <CheckCircle2 size={16} /> Confirmar venta
+        </button>
+      </>}>
+      <div className="stack" style={{ gap: 16 }}>
+        {credit && (advAvail > 0 || credit.allow_credit) && (
+          <div className="card card-pad stack" style={{ gap: 8, background: 'var(--surface-2)' }}>
+            <div className="muted small">Cliente: <b>{credit.contact.name}</b>{credit.credit_limit > 0 ? ` · Límite de crédito ${money(credit.credit_limit)} · Debe ${money(credit.owed)}` : credit.owed > 0 ? ` · Debe ${money(credit.owed)}` : ''}</div>
+            {advAvail > 0 && (
+              <label className="check"><input type="checkbox" checked={useAdv} onChange={(e) => { setUseAdv(e.target.checked); setPays([{ method: 'cash', amount: '' }]); }} /> Usar crédito a favor del cliente (<b>{money(advAvail)}</b> disponible){useAdv ? ` · se aplican ${money(adv)}` : ''}</label>
+            )}
+            {credit.allow_credit && (
+              <label className="check"><input type="checkbox" checked={onCredit} onChange={(e) => setOnCredit(e.target.checked)} /> Vender a crédito (el saldo queda por cobrar{credit.available_limit != null ? ` · disponible ${money(credit.available_limit)}` : ''})</label>
+            )}
+          </div>
+        )}
+        {pays.map((p, i) => (
+          <div key={i} className="card card-pad pos-pay-row" style={{ background: '#F8FAFC' }}>
+            <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
+              <Field label="Método de pago" className="grow">
+                <select className="input" value={p.method} onChange={(e) => upd(i, { method: e.target.value as Pay['method'] })}>
+                  {Object.entries(METHOD).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+                </select>
+              </Field>
+              <Field label={p.method === 'cash' ? 'Efectivo recibido' : 'Monto pagado'} className="grow">
+                <input className="input" type="number" min="0" step="0.01" inputMode="decimal" autoFocus={i === pays.length - 1}
+                  value={p.amount} placeholder={String(i === 0 ? total : missing)}
+                  onChange={(e) => upd(i, { amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && submit()} />
+              </Field>
+              {p.method !== 'cash' && (
+                <Field label="Referencia / Voucher" className="grow">
+                  <input className="input" placeholder="Ej. 4 últimos dígitos" value={p.reference || ''} onChange={(e) => upd(i, { reference: e.target.value })} />
+                </Field>
+              )}
+              {pays.length > 1 && (
+                <button className="btn ghost icon sm danger-hover" aria-label="Quitar pago" onClick={() => setPays(pays.filter((_, idx) => idx !== i))}>
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+
+        <Field label="Nota de la venta (opcional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. entregar mañana, pedido por teléfono" /></Field>
+        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+          <button className="btn sm" onClick={exact}>Monto exacto ({money(total)})</button>
+          {quick.map((v) => (
+            <button key={v} className="btn sm" onClick={() => setPays([{ method: 'cash', amount: String(v) }])}>
+              {money(v)}
+            </button>
+          ))}
+          <div className="grow" />
+          <button className="btn ghost sm" onClick={() => setPays([...pays, { method: pays.some((p) => p.method === 'card') ? 'transfer' : 'card', amount: missing ? String(missing) : '' }])}>
+            <Plus size={14} /> Pago mixto
+          </button>
+        </div>
+
+        <div className="pos-summary">
+          {adv > 0 && <div><span className="muted">Crédito a favor aplicado</span><b>− {money(adv)}</b></div>}
+          <div><span className="muted">Total a cobrar</span><b><AnimatedMoney value={total} /></b></div>
+          <div><span className="muted">Total pagado</span><b><AnimatedMoney value={paid} /></b></div>
+          {onCredit && missing > 0 && <div className="neg"><span className="muted">Quedará por cobrar al cliente</span><b><AnimatedMoney value={missing} /></b></div>}
+          {!onCredit && missing > 0 && (
+            <div className="neg"><span className="muted">Faltante por cobrar</span><b><AnimatedMoney value={missing} /></b></div>
+          )}
+          {change > 0 && (
+            <div className="pos-change" style={{ background: '#ECFDF5', padding: '10px 14px', borderRadius: 8, color: '#065F46' }}>
+              <span>Cambio a devolver</span><b><AnimatedMoney value={change} /></b>
+            </div>
+          )}
+        </div>
+        {nonCash > total + 0.005 && <div className="alert error">Los pagos con tarjeta o transferencia no pueden superar el total de la venta.</div>}
+      </div>
+    </Modal>
+    </>
+  );
+}
+
+// ---------- Cliente ----------
+function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any | null) => void }) {
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<any[]>([]);
+  const [create, setCreate] = useState<null | { name: string; identification: string; id_type: string }>(null);
+  useEffect(() => {
+    const t = setTimeout(() => api.get(`/pos/contacts?q=${encodeURIComponent(q)}`).then(setRows).catch(() => setRows([])), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const save = async () => {
+    try { onPick(await api.post('/pos/contacts', create)); } catch (e: any) { toast(e.message, 'error'); }
+  };
+  return (
+    <Modal title="Seleccionar Cliente" onClose={onClose}
+      footer={create ? <>
+        <button className="btn" onClick={() => setCreate(null)}>Volver</button>
+        <button className="btn primary" disabled={!create.name} onClick={save}>Guardar cliente</button>
+      </> : undefined}>
+      {create ? (
+        <div className="stack">
+          <Field label="Nombre o razón social"><input className="input" autoFocus value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
+          <div className="grid g2">
+            <Field label="Tipo de documento">
+              <select className="input" value={create.id_type} onChange={(e) => setCreate({ ...create, id_type: e.target.value })}>
+                <option value="RNC">RNC</option><option value="Cedula">Cédula</option><option value="Pasaporte">Pasaporte</option>
+              </select>
+            </Field>
+            <Field label="Número de identificación"><input className="input" value={create.identification} onChange={(e) => setCreate({ ...create, identification: e.target.value })} /></Field>
+          </div>
+        </div>
+      ) : (
+        <div className="stack">
+          <div className="search">
+            <Search size={16} />
+            <input className="input" autoFocus placeholder="Buscar por nombre, RNC o cédula..." value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <div className="pos-list">
+            <button onClick={() => onPick(null)}>
+              <div>
+                <b>Consumidor final</b>
+                <span className="muted small" style={{ display: 'block' }}>Sin comprobante fiscal personalizado</span>
+              </div>
+              <span className="badge gray">Predeterminado</span>
+            </button>
+            {rows.map((c) => (
+              <button key={c.id} onClick={() => onPick(c)}>
+                <div>
+                  <b>{c.name}</b>
+                  <span className="muted small" style={{ display: 'block' }}>{c.identification ? `${c.id_type || 'Doc'}: ${c.identification}` : 'Sin documento registrado'}</span>
+                </div>
+                <span className="badge blue">Seleccionar</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn ghost" onClick={() => setCreate({ name: q, identification: '', id_type: 'RNC' })}>
+            <Plus size={16} /> Crear nuevo cliente
+          </button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ---------- Ventas del turno y devoluciones ----------
+function SalesModal({ shift, onClose, onTicket }: { shift: any; onClose: () => void; onTicket: (id: number) => void }) {
+  const { data, error, reload } = useFetch<any[]>(`/pos/shifts/${shift.id}/sales`);
+  const [ret, setRet] = useState<number | null>(null);
+  if (ret) return <ReturnModal invoiceId={ret} shiftId={shift.id} onClose={() => setRet(null)} onDone={() => { setRet(null); reload(); }} />;
+  return (
+    <Modal title="Historial de Ventas del Turno" size="lg" onClose={onClose}>
+      <ErrorBox error={error} />
+      {!data ? <Loading /> : !data.length ? <Empty title="Aún no hay ventas en este turno" text="Las ventas realizadas en esta sesión aparecerán aquí organizadas cronológicamente." /> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Hora</th><th>Comprobante</th><th>Cliente</th><th className="right">Total</th><th className="right">Devuelto</th><th /></tr></thead>
+            <tbody>
+              {data.map((s) => (
+                <tr key={s.id}>
+                  <td className="nowrap">{hhmm(s.created_at)}</td>
+                  <td className="mono" style={{ fontWeight: 600 }}>{s.number}</td>
+                  <td>{s.contact_name}</td>
+                  <td className="right nowrap" style={{ fontWeight: 600 }}>{money(s.total)}</td>
+                  <td className="right nowrap">{s.returned_total ? money(s.returned_total) : '—'}</td>
+                  <td className="right nowrap">
+                    <button className="btn ghost icon sm" aria-label="Ticket" title="Reimprimir ticket" onClick={() => onTicket(s.id)}><Printer size={15} /></button>
+                    {s.status !== 'void' && round2(s.total - (s.returned_total || 0)) > 0 && (
+                      <button className="btn ghost icon sm danger-hover" aria-label="Devolución" title="Procesar devolución" onClick={() => setRet(s.id)}><Undo2 size={15} /></button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ReturnModal({ invoiceId, shiftId, onClose, onDone }: { invoiceId: number; shiftId: number; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const { data: ticket, error } = useFetch<any>(`/pos/sales/${invoiceId}/ticket`);
+  const [qty, setQty] = useState<Record<number, string>>({});
+  const [method, setMethod] = useState('cash');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lines: any[] = ticket?.lines || [];
+  const left = (l: any) => round2(l.quantity - (l.returned_quantity || 0));
+  const total = round2(lines.reduce((s, l) => {
+    const q = Number(qty[l.id]) || 0;
+    return s + (l.quantity ? (l.total / l.quantity) * q : 0);
+  }, 0));
+  const [askPin, setAskPin] = useState(false);
+  const submit = async (token?: string) => {
+    const sel = lines.filter((l) => Number(qty[l.id]) > 0).map((l) => ({ line_id: l.id, quantity: Number(qty[l.id]) }));
+    if (!sel.length) return toast('Indica la cantidad a devolver.', 'error');
+    setBusy(true);
+    try {
+      const r = await api.post('/pos/returns', { invoice_id: invoiceId, shift_id: shiftId, lines: sel, refund_method: method, reason: reason || undefined, auth_token: token });
+      toast(`Devolución ${r.number || ''} registrada con éxito`);
+      onDone();
+    } catch (e: any) {
+      if (e.code === 'supervisor_required') setAskPin(true); else toast(e.message, 'error');
+    } finally { setBusy(false); }
+  };
+  return (
+    <>
+    {askPin && <SupervisorModal action="return" shiftId={shiftId} onClose={() => setAskPin(false)} onAuthorized={(t) => { setAskPin(false); submit(t); }} />}
+    <Modal title={`Devolución ${ticket?.doc?.number || ''}`} size="lg" onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn danger" disabled={busy || !total} onClick={() => submit()}>Devolver {money(total)}</button>
+      </>}>
+      <ErrorBox error={error} />
+      {!ticket ? <Loading /> : (
+        <div className="stack">
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Producto</th><th className="right">Vendido</th><th className="right">Ya devuelto</th><th className="right">Total</th><th style={{ width: 120 }}>Devolver</th></tr></thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.item_name || l.description}</td>
+                    <td className="right">{num(l.quantity)}</td>
+                    <td className="right">{l.returned_quantity ? num(l.returned_quantity) : '—'}</td>
+                    <td className="right nowrap">{money(l.total)}</td>
+                    <td><input className="input sm" type="number" min="0" max={left(l)} step="any" value={qty[l.id] || ''} disabled={left(l) <= 0}
+                      onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="grid g2">
+            <Field label="Método de reembolso">
+              <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
+                {Object.entries(METHOD).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Motivo de devolución"><input className="input" placeholder="Ej. Producto defectuoso o cambio" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          </div>
+        </div>
+      )}
+    </Modal>
+    </>
+  );
+}
+
+// ---------- Ingresos y retiros de efectivo ----------
+function CashModal({ shift, onClose }: { shift: any; onClose: () => void }) {
+  const toast = useToast();
+  const { data, reload } = useFetch<any>(`/pos/shifts/${shift.id}`);
+  const [type, setType] = useState<'in' | 'out'>('out');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/pos/shifts/${shift.id}/cash-moves`, { type, amount: Number(amount), reason });
+      toast(type === 'in' ? 'Ingreso registrado con éxito' : 'Retiro registrado con éxito');
+      setAmount(''); setReason(''); reload();
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Movimientos de Efectivo en Caja" onClose={onClose}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="seg">
+          <button className={type === 'out' ? 'active' : ''} onClick={() => setType('out')}><ArrowUpCircle size={15} /> Retiro de efectivo</button>
+          <button className={type === 'in' ? 'active' : ''} onClick={() => setType('in')}><ArrowDownCircle size={15} /> Ingreso de efectivo</button>
+        </div>
+        <div className="grid g2">
+          <Field label="Monto (RD$)"><input className="input" type="number" min="0" step="0.01" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Motivo o justificación"><input className="input" value={reason} placeholder={type === 'out' ? 'Ej. Pago de mensajero' : 'Ej. Suministro de cambio'} onChange={(e) => setReason(e.target.value)} /></Field>
+        </div>
+        <button className="btn primary" disabled={busy || !(Number(amount) > 0) || !reason.trim()} onClick={save}>
+          Registrar {type === 'in' ? 'ingreso' : 'retiro'}
+        </button>
+        {data && (
+          <>
+            <div className="pos-summary" style={{ marginTop: 8 }}>
+              <div><span className="muted">Efectivo esperado en caja</span><b><AnimatedMoney value={data.totals?.expected_cash} /></b></div>
+            </div>
+            {!!data.cash_moves?.length && (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Hora</th><th>Tipo y Motivo</th><th className="right">Monto</th></tr></thead>
+                  <tbody>
+                    {data.cash_moves.map((m: any) => (
+                      <tr key={m.id}>
+                        <td className="nowrap">{hhmm(m.created_at)}</td>
+                        <td>{m.type === 'in' ? 'Ingreso' : 'Retiro'} · {m.reason}</td>
+                        <td className={`right nowrap ${m.type === 'out' ? 'neg' : 'pos'}`} style={{ fontWeight: 600 }}>{m.type === 'out' ? '−' : '+'}{money(m.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Cierre de turno (arqueo) ----------
+const DENOMS = [2000, 1000, 500, 200, 100, 50, 25, 10, 5, 1];
+
+function CloseModal({ shiftId, onClose, onClosed }: { shiftId: number; onClose: () => void; onClosed: () => void }) {
+  const toast = useToast();
+  const { confirm, dialog } = useConfirm();
+  const { data, error } = useFetch<any>(`/pos/shifts/${shiftId}`);
+  const [counts, setCounts] = useState<Record<number, string>>({});
+  const [direct, setDirect] = useState('');
+  const [notes, setNotes] = useState('');
+  const [result, setResult] = useState<any>(null);
+  const byDenoms = round2(DENOMS.reduce((s, d) => s + d * (Number(counts[d]) || 0), 0));
+  const counted = direct !== '' ? Number(direct) || 0 : byDenoms;
+  const t = data?.totals || {};
+  const diff = round2(counted - (t.expected_cash || 0));
+
+  const close = async () => {
+    if (diff !== 0 && !(await confirm(`Hay una diferencia de ${money(diff)} entre lo contado y lo esperado en caja. ¿Deseas cerrar el turno de todas formas?`, false))) return;
+    try {
+      setResult(await api.post(`/pos/shifts/${shiftId}/close`, { counted_cash: counted, notes: notes || undefined }));
+      toast('Turno cerrado correctamente');
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+
+  if (result) return <ShiftReport shift={result} onClose={onClosed} />;
+  return (
+    <Modal title="Cierre de Turno y Arqueo de Caja" size="lg" onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn primary" disabled={!data} onClick={close}>Confirmar Cierre de Turno</button>
+      </>}>
+      <ErrorBox error={error} />
+      {!data ? <Loading /> : (
+        <div className="grid g2" style={{ gap: 20 }}>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="section-title">Conteo de Efectivo por Denominación</div>
+            <div className="pos-denoms">
+              {DENOMS.map((d) => (
+                <label key={d}>
+                  <span>{money(d)}</span>
+                  <input className="input sm" type="number" min="0" step="1" value={counts[d] || ''} disabled={direct !== ''}
+                    placeholder="0"
+                    onChange={(e) => setCounts({ ...counts, [d]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            <Field label="O escribe directamente el total contado en caja">
+              <input className="input" type="number" min="0" step="0.01" value={direct} placeholder="Ej. 15000.00" onChange={(e) => setDirect(e.target.value)} />
+            </Field>
+            <Field label="Observaciones o notas del cajero">
+              <input className="input" placeholder="Comentarios sobre el cuadre de caja" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+          </div>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="section-title">Resumen Financiero del Turno</div>
+            <ShiftTotals shift={data} />
+            <div className="pos-summary">
+              <div><span className="muted">Esperado en caja</span><b><AnimatedMoney value={t.expected_cash} /></b></div>
+              <div><span className="muted">Total contado</span><b><AnimatedMoney value={counted} /></b></div>
+              <div className={diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''} style={{ fontSize: 16 }}>
+                <span>{diff < 0 ? 'Diferencia (Faltante)' : diff > 0 ? 'Diferencia (Sobrante)' : 'Cuadre exacto'}</span>
+                <b><AnimatedMoney value={diff} showSign /></b>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {dialog}
+    </Modal>
+  );
+}
+
+function ShiftTotals({ shift }: { shift: any }) {
+  const t = shift.totals || {};
+  const rows: [string, number, string?][] = [
+    ['Base inicial', shift.opening_amount],
+    [`Ventas registradas (${t.sales_count || 0})`, t.sales_total],
+    ['· Efectivo recibido', t.by_method?.cash, 'sub'],
+    ['· Tarjeta de crédito/débito', t.by_method?.card, 'sub'],
+    ['· Transferencia bancaria', t.by_method?.transfer, 'sub'],
+    ['Devoluciones emitidas', -(t.refunds_total || 0)],
+    ['Ingresos de efectivo adicionales', t.cash_in],
+    ['Retiros de efectivo de caja', -(t.cash_out || 0)],
+  ];
+  return (
+    <table className="table">
+      <tbody>
+        {rows.map(([l, v, cls]) => (
+          <tr key={l}><td className={cls ? 'muted' : ''} style={{ paddingLeft: cls ? 16 : 8 }}>{l}</td><td className="right nowrap" style={{ fontWeight: cls ? 400 : 600 }}>{money(v)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ShiftReport({ shift, onClose }: { shift: any; onClose: () => void }) {
+  const diff = Number(shift.difference) || 0;
+  const [full, setFull] = useState(false);
+  if (full) return <ShiftXZModal shiftId={shift.id} onClose={onClose} />;
+  return (
+    <Modal title="Comprobante de Cierre de Turno" onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={() => setFull(true)}><FileBarChart size={16} /> Reporte Z completo</button>
+        <button className="btn" onClick={() => printHtml(shiftReportHtml(shift))}><Printer size={16} /> Imprimir comprobante</button>
+        <button className="btn primary" onClick={onClose}>Listo</button>
+      </>}>
+      <div className="stack" style={{ gap: 14 }}>
+        <div className="muted small" style={{ background: '#F8FAFC', padding: '8px 12px', borderRadius: 6 }}>
+          {shift.register?.name} · {shift.user_name} · {dt(shift.opened_at)} – {hhmm(shift.closed_at)}
+        </div>
+        <ShiftTotals shift={shift} />
+        <div className="pos-summary">
+          <div><span className="muted">Total esperado</span><b>{money(shift.expected_cash)}</b></div>
+          <div><span className="muted">Total contado</span><b>{money(shift.counted_cash)}</b></div>
+          <div className={diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''}>
+            <span>{diff < 0 ? 'Faltante en caja' : diff > 0 ? 'Sobrante en caja' : 'Cuadre perfecto'}</span>
+            <b>{money(diff)}</b>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Reporte X (turno abierto) / Z (turno cerrado) ----------
+const HOUR = (h: number) => `${String(h).padStart(2, '0')}:00`;
+
+function xzHtml(r: any) {
+  const s = r.sales, t = r.totals, sh = r.shift;
+  const row = (l: string, v: unknown, b = false) => `<tr${b ? ' class="b"' : ''}><td>${esc(l)}</td><td class="r">${typeof v === 'number' ? money(v) : esc(v)}</td></tr>`;
+  const auths = (r.authorizations || []).map((a: any) => row(`Autorizaciones: ${SUP_LABEL[a.action] || a.action}`, a.n)).join('');
+  return `<h1>Reporte ${r.kind}</h1><div class="c">${esc(sh.register_name)} · ${esc(sh.user_name)}</div>
+    <div class="c">${esc(dt(sh.opened_at))}${sh.closed_at ? ` – ${esc(hhmm(sh.closed_at))}` : ' (turno abierto)'}</div><hr>
+    <table>${row('Tickets', s.count)}${row('Subtotal', s.subtotal)}${row('Descuentos', -s.discount)}${row('ITBIS / impuestos', s.tax)}${row('Ventas totales', s.total, true)}${row('Ticket promedio', s.average)}${s.voided ? row('Anuladas', s.voided) : ''}</table><hr>
+    <table>${row('Efectivo', t.by_method.cash)}${row('Tarjeta', t.by_method.card)}${row('Transferencia', t.by_method.transfer)}
+    ${s.advance_applied ? row('Crédito a favor usado', s.advance_applied) : ''}${s.credit_count ? row(`A crédito (${s.credit_count})`, s.credit_pending) : ''}</table><hr>
+    <table>${row('Base inicial', sh.opening_amount)}${row('Devoluciones', -t.refunds_total)}${row('Ingresos', t.cash_in)}${row('Retiros', -t.cash_out)}
+    ${row('Efectivo esperado', t.expected_cash, true)}${sh.counted_cash != null ? row('Efectivo contado', sh.counted_cash) + row('Diferencia', sh.difference || 0, true) : ''}</table>
+    ${r.products.length ? `<hr><div class="b">Más vendidos</div><table>${r.products.slice(0, 8).map((p: any) => `<tr><td>${esc(p.name)}</td><td class="r">${num(p.qty)}</td></tr>`).join('')}</table>` : ''}
+    ${auths ? `<hr><table>${auths}</table>` : ''}<br><div class="c">______________________<br>Firma</div>`;
+}
+
+const SUP_LABEL: Record<string, string> = { discount: 'descuento', price: 'precio', return: 'devolución', void: 'anulación', credit: 'crédito' };
+
+function ShiftXZModal({ shiftId, onClose }: { shiftId: number; onClose: () => void }) {
+  const { data: r, error } = useFetch<any>(`/pos/shifts/${shiftId}/report`);
+  const maxHour = Math.max(1, ...(r?.hours || []).map((h: any) => h.total));
+  const kv = (l: string, v: React.ReactNode, strong = false) => (
+    <tr><td className={strong ? '' : 'muted'}>{l}</td><td className="right nowrap" style={{ fontWeight: strong ? 700 : 500 }}>{v}</td></tr>
+  );
+  return (
+    <Modal title={r ? `Reporte ${r.kind} · ${r.kind === 'X' ? 'turno en curso' : 'cierre de turno'}` : 'Reporte de turno'} size="lg" onClose={onClose}
+      footer={<>
+        <button className="btn" disabled={!r} onClick={() => printHtml(xzHtml(r))}><Printer size={16} /> Imprimir 80 mm</button>
+        <button className="btn primary" onClick={onClose}>Cerrar</button>
+      </>}>
+      <ErrorBox error={error} />
+      {!r ? <Loading /> : (
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="muted small">{r.shift.register_name} · {r.shift.user_name} · {dt(r.shift.opened_at)}{r.shift.closed_at ? ` – ${hhmm(r.shift.closed_at)}` : ''}</div>
+          <div className="pos-summary">
+            <div><span className="muted">Ventas</span><b>{money(r.sales.total)}</b></div>
+            <div><span className="muted">Tickets</span><b>{r.sales.count}</b></div>
+            <div><span className="muted">Ticket promedio</span><b>{money(r.sales.average)}</b></div>
+          </div>
+          <div className="grid g2" style={{ gap: 20 }}>
+            <table className="table"><tbody>
+              {kv('Subtotal', money(r.sales.subtotal))}{kv('Descuentos', money(-r.sales.discount))}{kv('ITBIS / impuestos', money(r.sales.tax))}
+              {kv('Efectivo', money(r.totals.by_method.cash))}{kv('Tarjeta', money(r.totals.by_method.card))}{kv('Transferencia', money(r.totals.by_method.transfer))}
+              {!!r.sales.advance_applied && kv('Crédito a favor usado', money(r.sales.advance_applied))}
+              {!!r.sales.credit_count && kv(`Ventas a crédito (${r.sales.credit_count})`, `${money(r.sales.credit_pending)} pendiente`)}
+              {!!r.sales.voided && kv('Ventas anuladas', r.sales.voided)}
+            </tbody></table>
+            <table className="table"><tbody>
+              {kv('Base inicial', money(r.shift.opening_amount))}{kv('Devoluciones', money(-r.totals.refunds_total))}
+              {kv('Ingresos de efectivo', money(r.totals.cash_in))}{kv('Retiros de efectivo', money(-r.totals.cash_out))}
+              {kv('Efectivo esperado', money(r.totals.expected_cash), true)}
+              {r.shift.counted_cash != null && kv('Efectivo contado', money(r.shift.counted_cash))}
+              {r.shift.counted_cash != null && kv('Diferencia', money(r.shift.difference || 0), true)}
+              {(r.authorizations || []).map((a: any) => kv(`Autorizaciones de ${SUP_LABEL[a.action] || a.action}`, a.n))}
+            </tbody></table>
+          </div>
+          {!!r.hours.length && (
+            <div>
+              <div className="section-title">Ventas por hora</div>
+              <div className="stack" style={{ gap: 4, marginTop: 8 }}>
+                {r.hours.map((h: any) => (
+                  <div key={h.hour} style={{ display: 'grid', gridTemplateColumns: '52px 1fr 130px', gap: 10, alignItems: 'center', fontSize: 13 }}>
+                    <span className="muted mono">{HOUR(h.hour)}</span>
+                    <div style={{ background: 'var(--line, #E2E8F0)', borderRadius: 4, height: 10 }}><div style={{ width: `${(h.total / maxHour) * 100}%`, height: '100%', borderRadius: 4, background: 'var(--accent, #14B8A6)' }} /></div>
+                    <span className="right nowrap">{money(h.total)} · {h.n}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!!r.products.length && (
+            <div>
+              <div className="section-title">Productos más vendidos</div>
+              <table className="table"><thead><tr><th>Producto</th><th style={{ textAlign: "right" }}>Cantidad</th><th style={{ textAlign: "right" }}>Total</th></tr></thead>
+                <tbody>{r.products.map((p: any, i: number) => <tr key={i}><td>{p.name}</td><td className="right">{num(p.qty)}</td><td className="right nowrap">{money(p.total)}</td></tr>)}</tbody></table>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ---------- Ticket 80 mm ----------
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+function printHtml(body: string) {
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d = f.contentDocument!;
+  d.open();
+  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ticket</title><style>
+    @page { size: 80mm auto; margin: 3mm; }
+    body { width: 72mm; margin: 0; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #000; }
+    h1 { font-size: 14px; margin: 0; text-align: center; } .c { text-align: center; } .r { text-align: right; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; } table { width: 100%; border-collapse: collapse; }
+    td { vertical-align: top; padding: 1px 0; } .b { font-weight: 700; } .big { font-size: 15px; }
+  </style></head><body>${body}</body></html>`);
+  d.close();
+  setTimeout(() => { f.contentWindow?.focus(); f.contentWindow?.print(); setTimeout(() => f.remove(), 1000); }, 250);
+}
+
+function ticketHtml(t: any) {
+  const c = t.company || {}, d = t.doc || {};
+  const lines = (t.lines || []).map((l: any) =>
+    `<tr><td colspan="2">${esc(l.description)}</td></tr><tr><td>${num(l.quantity)} x ${money(l.price)}</td><td class="r">${money(l.total)}</td></tr>`).join('');
+  const pays = (t.payments || []).map((p: any) => `<tr><td>${esc(METHOD[p.method]?.label || p.method)}</td><td class="r">${money(p.amount)}</td></tr>`).join('');
+  return `<h1>${esc(c.name)}</h1>
+    <div class="c">${c.rnc ? `RNC ${esc(c.rnc)}<br>` : ''}${c.address ? `${esc(c.address)}<br>` : ''}${c.phone ? `Tel. ${esc(c.phone)}` : ''}</div><hr>
+    <div class="c b">${esc(t.ncf_type_label || 'Factura')}</div>
+    <div>NCF: <b>${esc(d.number)}</b>${d.valid_until ? `<br>Válido hasta: ${fdate(d.valid_until)}` : ''}</div>
+    <div>Fecha: ${fdate(d.date)} ${esc(hhmm(d.created_at))}</div>
+    <div>Cliente: ${esc(d.contact_name)}${d.contact_identification ? ` (${esc(d.contact_identification)})` : ''}</div>
+    <div>Caja: ${esc(t.register_name)} · Cajero: ${esc(t.cashier_name)}</div><hr>
+    <table>${lines}</table><hr>
+    <table><tr><td>Subtotal</td><td class="r">${money(d.subtotal)}</td></tr>
+    ${d.discount ? `<tr><td>Descuento</td><td class="r">-${money(d.discount)}</td></tr>` : ''}
+    <tr><td>ITBIS / impuestos</td><td class="r">${money(d.tax)}</td></tr>
+    <tr class="b big"><td>TOTAL</td><td class="r">${money(d.total)}</td></tr></table><hr>
+    <table>${pays}${t.change ? `<tr class="b"><td>Cambio</td><td class="r">${money(t.change)}</td></tr>` : ''}</table><hr>
+    <div class="c">¡Gracias por su compra!</div>`;
+}
+
+function shiftReportHtml(s: any) {
+  const t = s.totals || {};
+  const row = (l: string, v: number) => `<tr><td>${l}</td><td class="r">${money(v)}</td></tr>`;
+  return `<h1>Cierre de caja</h1><div class="c">${esc(s.register?.name)} · ${esc(s.user_name)}</div>
+    <div class="c">${esc(dt(s.opened_at))} – ${esc(hhmm(s.closed_at))}</div><hr>
+    <table>${row('Base inicial', s.opening_amount)}${row(`Ventas (${t.sales_count || 0})`, t.sales_total)}
+    ${row('  Efectivo', t.by_method?.cash)}${row('  Tarjeta', t.by_method?.card)}${row('  Transferencia', t.by_method?.transfer)}
+    ${row('Devoluciones', -(t.refunds_total || 0))}${row('Ingresos', t.cash_in)}${row('Retiros', -(t.cash_out || 0))}</table><hr>
+    <table>${row('Esperado', s.expected_cash)}${row('Contado', s.counted_cash)}<tr class="b"><td>Diferencia</td><td class="r">${money(s.difference)}</td></tr></table>
+    ${s.notes ? `<hr><div>${esc(s.notes)}</div>` : ''}<br><br><div class="c">______________________<br>Firma</div>`;
+}
+
+function TicketModal({ id, onClose }: { id: number; onClose: () => void }) {
+  const { data, error } = useFetch<any>(`/pos/sales/${id}/ticket`);
+  return (
+    <Modal title="Venta registrada" onClose={onClose}
+      footer={<>
+        <button className="btn" disabled={!data} onClick={() => printHtml(ticketHtml(data))}><Printer size={16} /> Imprimir ticket</button>
+        {data?.doc && <SendDocActions type="invoice" pos hideLink doc={{ ...data.doc, doc_type: 'invoice' }} />}
+        <button className="btn primary" autoFocus onClick={onClose}>Nueva venta</button>
+      </>}>
+      <ErrorBox error={error} />
+      {!data ? <Loading /> : (
+        <div className="stack">
+          <div className="pos-summary">
+            <div><span className="muted">{data.ncf_type_label || 'Factura'}</span><b className="mono">{data.doc?.number}</b></div>
+            <div><span className="muted">Total</span><b>{money(data.doc?.total)}</b></div>
+            {!!data.change && <div className="pos-change"><span>Cambio</span><b>{money(data.change)}</b></div>}
+          </div>
+          <div className="pos-ticket-preview" dangerouslySetInnerHTML={{ __html: ticketHtml(data) }} />
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ---------- Configuración de cajas (administrador) ----------
+export function RegistersModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const { data, reload } = useFetch<any[]>('/pos/registers');
+  const { data: accounts } = useFetch<any[]>('/bank-accounts');
+  const { data: warehouses } = useFetch<any[]>('/warehouses');
+  const { data: templates } = useFetch<any[]>('/number-templates');
+  const { data: contacts } = useFetch<any[]>('/contacts');
+  const [edit, setEdit] = useState<any>(null);
+  const invoiceTpl = (templates || []).filter((t) => t.doc_type === 'invoice' && t.active);
+  const save = async () => {
+    try {
+      edit.id ? await api.put(`/pos/registers/${edit.id}`, edit) : await api.post('/pos/registers', edit);
+      toast('Caja guardada'); setEdit(null); reload();
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setEdit({ ...edit, [k]: e.target.value === '' ? null : /_id$/.test(k) ? Number(e.target.value) : e.target.value });
+  const acctSelect = (k: string, empty: string) => (
+    <select className="input" value={edit[k] ?? ''} onChange={set(k)}>
+      <option value="">{empty}</option>
+      {(accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </select>
+  );
+  return (
+    <Modal title="Cajas del punto de venta" size="lg" onClose={onClose}
+      footer={edit ? <>
+        <button className="btn" onClick={() => setEdit(null)}>Volver</button>
+        <button className="btn primary" disabled={!edit.name || !edit.cash_account_id} onClick={save}>Guardar</button>
+      </> : <button className="btn primary" onClick={() => setEdit({ name: '', active: 1 })}><Plus size={16} /> Nueva caja</button>}>
+      {edit ? (
+        <div className="grid g2">
+          <Field label="Nombre"><input className="input" autoFocus value={edit.name || ''} onChange={set('name')} /></Field>
+          <Field label="Almacén"><select className="input" value={edit.warehouse_id ?? ''} onChange={set('warehouse_id')}>
+            <option value="">Almacén principal</option>
+            {(warehouses || []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select></Field>
+          <Field label="Cuenta de efectivo (caja)">{acctSelect('cash_account_id', 'Selecciona…')}</Field>
+          <Field label="Cuenta para tarjeta">{acctSelect('card_account_id', 'Igual que efectivo')}</Field>
+          <Field label="Cuenta para transferencias">{acctSelect('transfer_account_id', 'Igual que efectivo')}</Field>
+          <Field label="Comprobante por defecto"><select className="input" value={edit.template_id ?? ''} onChange={set('template_id')}>
+            <option value="">Predeterminado</option>
+            {invoiceTpl.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select></Field>
+          <Field label="Cliente por defecto" className="span2">
+            <Combo items={contacts || []} value={edit.default_contact_id} label={(c: any) => c.name} meta={(c: any) => c.identification || ''}
+              placeholder="Consumidor final" onChange={(c) => setEdit({ ...edit, default_contact_id: c?.id ?? null })} />
+          </Field>
+          <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> Activa</label>
+        </div>
+      ) : !data ? <Loading /> : !data.length ? <Empty title="Sin cajas" text="Crea la primera caja del punto de venta." /> : (
+        <table className="table">
+          <thead><tr><th>Caja</th><th>Almacén</th><th>Efectivo</th><th>Comprobante</th><th>Estado</th><th /></tr></thead>
+          <tbody>
+            {data.map((r) => (
+              <tr key={r.id}>
+                <td><b>{r.name}</b></td><td>{r.warehouse_name || '—'}</td><td>{r.cash_account_name}</td><td>{r.template_name || '—'}</td>
+                <td>{r.open_shift ? <span className="badge green">Abierta · {r.open_shift.user_name}</span> : r.active ? <span className="badge gray">Cerrada</span> : <span className="badge gray">Inactiva</span>}</td>
+                <td className="right"><button className="btn ghost sm" onClick={() => setEdit(r)}>Editar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Modal>
+  );
+}
+
+// ---------- Historial de turnos (administrador) ----------
+export function PosShifts() {
+  const { data, error } = useFetch<any[]>('/pos/shifts');
+  const [view, setView] = useState<any>(null);
+  const [config, setConfig] = useState(false);
+  const open = async (id: number) => setView(await api.get(`/pos/shifts/${id}`));
+  return (
+    <>
+      <div className="page-head">
+        <div><h1>Punto de venta</h1><div className="sub">Turnos de caja y arqueos</div></div>
+        <div className="row wrap">
+          <button className="btn" onClick={() => setConfig(true)}><Settings2 size={16} /> Cajas</button>
+          <Link className="btn primary" to="/pos"><Receipt size={16} /> Abrir POS</Link>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      <div className="card">
+        {!data ? <Loading /> : !data.length ? <Empty title="Aún no hay turnos" text="Abre el POS para iniciar el primer turno." /> : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Caja</th><th>Cajero</th><th>Apertura</th><th>Cierre</th><th className="right">Ventas</th><th className="right">Diferencia</th><th>Estado</th></tr></thead>
+              <tbody>
+                {data.map((s) => (
+                  <tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => open(s.id)}>
+                    <td>{s.register_name}</td><td>{s.user_name}</td>
+                    <td className="nowrap">{dt(s.opened_at)}</td>
+                    <td className="nowrap">{dt(s.closed_at)}</td>
+                    <td className="right nowrap">{money(s.sales_total)} <span className="muted small">({s.sales_count})</span></td>
+                    <td className={`right nowrap ${Number(s.difference) < 0 ? 'neg' : ''}`}>{s.status === 'closed' ? money(s.difference) : '—'}</td>
+                    <td><span className={`badge ${s.status === 'open' ? 'green' : 'gray'}`}>{s.status === 'open' ? 'Abierto' : 'Cerrado'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {view && (
+        view.status === 'closed' ? <ShiftReport shift={view} onClose={() => setView(null)} /> : (
+          <Modal title={`Turno abierto · ${view.register?.name || ''}`} onClose={() => setView(null)}>
+            <ShiftTotals shift={view} />
+            <div className="muted small">Efectivo esperado: <b>{money(view.totals?.expected_cash)}</b></div>
+          </Modal>
+        )
+      )}
+      {config && <RegistersModal onClose={() => setConfig(false)} />}
+    </>
+  );
+}

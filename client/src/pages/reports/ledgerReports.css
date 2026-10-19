@@ -1,0 +1,60 @@
+.ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ledger-filters label,
+.ledger-filter-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 200px;
+}
+
+.ledger-filter-field {
+  min-width: auto;
+}
+
+.ledger-filter-label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ledger-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ledger-chart {
+  margin-bottom: 16px;
+}
+
+.ledger-chart-inner {
+  width: 100%;
+  height: 280px;
+}
+
+.ledger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media print {
+  .ledger-filters,
+  .ledger-actions {
+    display: none;
+  }
+
+  .ledger-chart {
+    break-inside: avoid;
+  }
+}

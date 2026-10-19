@@ -1,0 +1,43 @@
+import type { ReactNode } from 'react';
+import { BarChart3, BookOpen, CircleDollarSign, FileText, Home, Landmark, Package, Settings, ShoppingCart, Store, Users } from 'lucide-react';
+
+export type NavItem = { to: string; label: string; icon: ReactNode; children?: { to: string; label: string }[] };
+export type NavSection = { domain: string; items: NavItem[] };
+
+// Mantiene deliberadamente el orden y las rutas del menú avanzado original.
+export const ADVANCED_NAV: NavSection[] = [
+  { domain: 'Operaciones', items: [
+    { to: '/', label: 'Tablero principal', icon: <Home size={17} /> },
+    { to: '/ingresos', label: 'Ventas e Ingresos', icon: <CircleDollarSign size={17} />, children: [
+      { to: '/ingresos/facturas', label: 'Facturas de venta' }, { to: '/ingresos/recurrentes', label: 'Facturas recurrentes' }, { to: '/ingresos/pagos', label: 'Pagos recibidos' }, { to: '/ingresos/notas-credito', label: 'Notas de crédito' }, { to: '/ingresos/notas-debito', label: 'Notas de débito' }, { to: '/ingresos/anticipos', label: 'Anticipos de clientes' }, { to: '/ingresos/cotizaciones', label: 'Cotizaciones' }, { to: '/ingresos/conduces', label: 'Conduces' }, { to: '/ingresos/ordenes', label: 'Órdenes de venta' },
+    ] },
+    { to: '/gastos', label: 'Compras y Gastos', icon: <ShoppingCart size={17} />, children: [
+      { to: '/gastos/facturas', label: 'Facturas de proveedores' }, { to: '/gastos/pagos', label: 'Pagos / Gastos' }, { to: '/gastos/anticipos', label: 'Anticipos a proveedores' }, { to: '/gastos/gastos-menores', label: 'Gastos menores' }, { to: '/gastos/pagos-recurrentes', label: 'Pagos recurrentes' }, { to: '/gastos/notas-debito', label: 'Notas de crédito en compras' }, { to: '/gastos/ordenes', label: 'Órdenes de compra' },
+    ] },
+    { to: '/punto-de-venta', label: 'Punto de Venta (POS)', icon: <Store size={17} /> },
+  ] },
+  { domain: 'Catálogo & Terceros', items: [
+    { to: '/contactos', label: 'Clientes', icon: <Users size={17} /> },
+    { to: '/inventario', label: 'Control de Inventario', icon: <Package size={17} />, children: [
+      { to: '/inventario/items', label: 'Productos y servicios' }, { to: '/reportes/valor-inventario', label: 'Valor de inventario' }, { to: '/inventario/ajustes', label: 'Ajustes de inventario' }, { to: '/inventario/listas-precios', label: 'Listas de precios' }, { to: '/inventario/almacenes', label: 'Almacenes' }, { to: '/inventario/categorias', label: 'Categorías' }, { to: '/inventario/atributos', label: 'Atributos' },
+    ] },
+  ] },
+  { domain: 'Finanzas & Contabilidad', items: [
+    { to: '/bancos', label: 'Tesorería y Bancos', icon: <Landmark size={17} /> },
+    { to: '/contabilidad', label: 'Contabilidad General', icon: <BookOpen size={17} />, children: [ { to: '/contabilidad/catalogo', label: 'Catálogo de cuentas' }, { to: '/contabilidad/entradas', label: 'Entradas de diario' }, { to: '/contabilidad/libro-diario', label: 'Libro diario' }, { to: '/contabilidad/periodos', label: 'Períodos contables' }, { to: '/contabilidad/activos-fijos', label: 'Activos fijos' } ] },
+    { to: '/reportes', label: 'Centro de Reportes', icon: <BarChart3 size={17} /> },
+  ] },
+  { domain: 'Sistema', items: [ { to: '/configuracion', label: 'Configuración Global', icon: <Settings size={17} /> }, { to: '/habilitacion-facturacion-electronica', label: 'Habilitación e-CF (Beta)', icon: <FileText size={17} /> } ] },
+];
+
+export const SIMPLE_NAV: NavSection[] = [{ domain: 'Menú', items: [
+  { to: '/', label: 'Inicio', icon: <Home size={17} /> },
+  { to: '/ingresos/facturas', label: 'Ventas', icon: <CircleDollarSign size={17} /> },
+  { to: '/ingresos/pagos', label: 'Cobros', icon: <CircleDollarSign size={17} /> },
+  { to: '/pos', label: 'Caja / Punto de venta', icon: <Store size={17} /> },
+  { to: '/contactos', label: 'Clientes', icon: <Users size={17} /> },
+  { to: '/inventario/items', label: 'Productos', icon: <Package size={17} /> },
+  { to: '/gastos/pagos', label: 'Gastos', icon: <ShoppingCart size={17} /> },
+  { to: '/reportes', label: 'Reportes', icon: <BarChart3 size={17} /> },
+  { to: '/configuracion', label: 'Configuración', icon: <Settings size={17} /> },
+] }];

@@ -1,0 +1,58 @@
+.sales-statement .sales-statement-controls {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.sales-statement .sales-statement-field {
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+}
+
+.sales-statement .sales-statement-field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sales-statement .sales-statement-combo {
+  width: 100%;
+}
+
+.sales-statement .sales-statement-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sales-statement .sales-statement-heading h2,
+.sales-statement .sales-statement-heading h3 {
+  margin: 0 0 6px;
+}
+
+.sales-statement .sales-statement-period {
+  text-align: right;
+}
+
+.sales-statement .sales-statement-client {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sales-statement .sales-statement-paper {
+  overflow: hidden;
+}
+
+@media print {
+  .sales-statement .sales-statement-paper {
+    border: 0;
+    box-shadow: none;
+  }
+}

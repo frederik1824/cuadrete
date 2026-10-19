@@ -1,0 +1,15 @@
+node_modules
+dist
+*.db
+*.db-*
+.DS_Store
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+.playwright/
+.claude/
+server/backups/
+*.db.bak-*
+
+# Secretos de la plataforma (clave 2FA, superadministrador)
+server/.platform.env
+server/.platform.env.*

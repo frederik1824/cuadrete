@@ -1,0 +1,211 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'node:path';
+import fs from 'node:fs';
+import compression from 'compression';
+import { fileURLToPath } from 'node:url';
+import { all, db, tx, ensureDefaults } from './db.js';
+import { ensureLedger } from './ledger.js';
+import { auth, requireAuth } from './routes/auth.js';
+import { catalog } from './routes/catalog.js';
+import { importCenter } from './routes/import-center.js';
+import { sales } from './routes/sales.js';
+import { returns } from './routes/returns.js';
+import { purchases } from './routes/purchases.js';
+import { money } from './routes/money.js';
+import { reports } from './routes/reports.js';
+import { reportsExtra } from './routes/reports-extra.js';
+import { accounting } from './routes/accounting.js';
+import { recurring, runDue } from './routes/recurring.js';
+import { ecf } from './routes/ecf.js';
+import { ecfWizard } from './routes/ecf-wizard.js';
+import { ecfReceiver } from './routes/ecf-receiver.js';
+import { pos } from './routes/pos.js';
+import { posExtra } from './routes/pos-extra.js';
+import { delivery, publicDocs, processReminders } from './routes/delivery.js';
+import { inventoryAdjustments } from './routes/inventory-adjustments.js';
+import { dgii } from './routes/dgii.js';
+import { fixedAssets } from './routes/fixed-assets.js';
+import { profiles } from './routes/profiles.js';
+import { requirePermission } from './permissions.js';
+import { backups, platformBackups } from './routes/backups.js';
+import { startBackupScheduler } from './backup.js';
+import { recordServerError, startAlertsScheduler } from './alerts.js';
+import { recordSchedulerError } from './ops-state.js';
+import { requireActiveSubscription, startUsageCycleScheduler, startSubscriptionNoticeScheduler, subscription } from './subscription.js';
+import { platform, support } from './routes/platform.js';
+import { platformAdmin } from './routes/platform-admin.js';
+import { account, legalAccount, publicLegal, startPurgeScheduler } from './legal.js';
+import { tours } from './routes/tours.js';
+import { notifications } from './routes/notifications.js';
+import { assertProductionConfiguration, migrateSecrets } from './secrets.js';
+
+assertProductionConfiguration();
+migrateSecrets(db);
+
+// Migración: catálogo de cuentas y asientos para empresas existentes
+for (const c of all('SELECT id FROM companies')) tx(() => { ensureDefaults(c.id); ensureLedger(c.id); });
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.disable('x-powered-by');
+const origins = String(process.env.ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+app.set('trust proxy', process.env.TRUST_PROXY === 'loopback' ? 'loopback' : /^\d+$/.test(process.env.TRUST_PROXY || '') ? Number(process.env.TRUST_PROXY) : false);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  const appOrigin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : null;
+  const connect = [...new Set(["'self'", appOrigin].filter(Boolean))].join(' ');
+  res.setHeader('Content-Security-Policy', `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ${connect}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`);
+  if (process.env.NODE_ENV === 'production' && req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+app.use(cors({ origin(origin, callback) {
+  if (!origin || origins.includes(origin)) return callback(null, true);
+  return callback(null, false);
+} }));
+// Límite de peticiones por IP (solo al API; los archivos estáticos no cuentan). Es amplio a propósito:
+// una oficina completa puede salir por una sola IP y cada pantalla dispara varias consultas.
+const requests = new Map();
+const API_LIMIT_PER_MINUTE = 2400;
+const AUTH_LIMIT_PER_MINUTE = 60;
+app.use('/api', (req, res, next) => {
+  const now = Date.now();
+  if (requests.size > 5000) for (const [k, v] of requests) if (now - v.start >= 60_000) requests.delete(k);
+  // Cupo estricto solo para acciones sensibles de cuenta (POST /auth/*); /auth/me y /logout se consultan en cada pantalla.
+  const sensitive = req.method === 'POST' && req.path.startsWith('/auth/');
+  const key = `${sensitive ? 'auth' : 'api'}:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+  const max = key.startsWith('auth:') ? AUTH_LIMIT_PER_MINUTE : API_LIMIT_PER_MINUTE;
+  const entry = requests.get(key);
+  if (!entry || now - entry.start >= 60_000) requests.set(key, { start: now, count: 1 });
+  else if (++entry.count > max) return res.status(429).json({ error: 'Demasiadas solicitudes. Intenta de nuevo más tarde.' });
+  next();
+});
+app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }));
+app.use((req, res, next) => {
+  const largeJson = /^\/api\/(?:items\/\d+\/image|catalog\/items\/(?:\d+)?|company\/logo|import-center\/(?:preview|confirm))/.test(req.path);
+  return express.json({ limit: largeJson ? '5mb' : '200kb' })(req, res, next);
+});
+
+// Compresión gzip de JSON, HTML y estáticos (paquete estándar `compression`; no toca PDF/imágenes ni respuestas < 1 KB).
+// Se apaga con DISABLE_COMPRESSION=1 si el proxy (Caddy/nginx) ya comprime.
+if (process.env.DISABLE_COMPRESSION !== '1') app.use(compression({ threshold: 1024 }));
+
+app.get('/api/health', (_req, res) => {
+  try {
+    const readable = db.prepare('SELECT 1 AS ok').get()?.ok === 1;
+    if (!readable) throw new Error('health probe failed');
+    res.json({ ok: true, version: process.env.npm_package_version || '0.1.0', uptime: Math.floor(process.uptime()), db: 'ok' });
+  } catch {
+    res.status(503).json({ ok: false, version: process.env.npm_package_version || '0.1.0', uptime: Math.floor(process.uptime()), db: 'error' });
+  }
+});
+app.use('/api/auth', auth);
+app.use('/api/public/ecf/:rnc', ecfReceiver);
+app.use('/api/public', publicDocs);
+app.use('/api/public', publicLegal);
+app.get('/api/public/plans', (_req, res) => {
+  res.json(all(`SELECT code, name, max_invoices, max_amount, price_usd, max_users, sort_order
+    FROM plans WHERE active = 1 ORDER BY sort_order, id`));
+});
+app.use('/api', requireAuth);
+app.use('/api', requirePermission);
+app.use('/api', requireActiveSubscription);
+app.use('/api/tours', tours);
+app.use('/api/notifications', notifications);
+app.use('/api/subscription', subscription);
+app.use('/api/platform', platform);
+app.use('/api/platform', platformAdmin);
+app.use('/api', legalAccount);
+app.use('/api', account);
+app.use('/api/platform/backups', platformBackups);
+app.use('/api/support', support);
+app.use('/api/backups', backups);
+app.use('/api/profiles', profiles);
+app.use('/api/pos', pos);
+app.use('/api/pos', posExtra);
+app.use('/api/inventory-adjustments', inventoryAdjustments);
+app.use('/api/dgii', dgii);
+app.use('/api/fixed-assets', fixedAssets);
+app.use('/api', delivery);
+app.use('/api', catalog);
+app.use('/api', importCenter);
+app.use('/api/sales', sales);
+app.use('/api/returns', returns);
+app.use('/api/purchases', purchases);
+app.use('/api', money);
+app.use('/api/reports', reports);
+app.use('/api/reports', reportsExtra);
+app.use('/api/accounting', accounting);
+app.use('/api/recurring', recurring);
+app.use('/api/ecf/wizard', ecfWizard);
+app.use('/api/ecf', ecf);
+
+app.use('/api', (_req, _res, next) => {
+  const e = new Error('Ruta no encontrada.');
+  e.status = 404;
+  next(e);
+});
+
+// En producción servimos el frontend compilado
+const dist = path.join(__dirname, '..', '..', 'client', 'dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist, { setHeaders(res, filePath) {
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (path.basename(filePath) === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+  } }));
+  app.get(/^(?!\/api).*/, (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile('index.html', { root: dist }); });
+}
+
+app.use((err, _req, res, _next) => {
+  const status = err.status || 500;
+  if (status >= 500) { console.error(err); recordServerError(status); }
+  res.status(status).json({ error: status >= 500 ? 'Error interno del servidor.' : err.message, ...(err.code ? { code: err.code } : {}) });
+});
+
+export { app };
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  startBackupScheduler();
+  startAlertsScheduler();
+  startUsageCycleScheduler();
+  startSubscriptionNoticeScheduler();
+  startPurgeScheduler();
+  const PORT = process.env.PORT || 4000;
+  const server = app.listen(PORT, () => console.log(`Devs_ERP API escuchando en http://localhost:${PORT}`));
+  let shuttingDown = false;
+  process.on('SIGTERM', () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const timeout = setTimeout(() => { db.close(); process.exit(1); }, 10000);
+    timeout.unref();
+    server.close(() => { clearTimeout(timeout); db.exec('PRAGMA optimize'); db.close(); process.exit(0); });
+  });
+}
+
+// Facturas y pagos recurrentes: al iniciar y cada hora
+if (isMain) {
+  const tick = () => { try { const n = runDue(); if (n) console.log(`Recurrentes: ${n} documento(s) generado(s)`); } catch (e) { recordSchedulerError(); console.error(e); } };
+  tick();
+  setInterval(tick, 60 * 60 * 1000).unref();
+
+  const reminderTick = async () => {
+    const companies = all(`SELECT id FROM companies WHERE COALESCE(json_extract(mail_settings, '$.reminders_enabled'), 0)=1`);
+    for (const company of companies) {
+      try {
+        const result = await processReminders(company.id);
+        if (result.sent) console.log(`Recordatorios de pago: ${result.sent} correo(s) enviado(s) para empresa ${company.id}`);
+      } catch (e) {
+        recordSchedulerError();
+        console.error(`Error al procesar recordatorios de pago para empresa ${company.id}:`, e);
+      }
+    }
+  };
+  const reminderStart = setTimeout(() => {
+    reminderTick().catch((e) => { recordSchedulerError(); console.error('Error al iniciar recordatorios de pago:', e); });
+    setInterval(() => reminderTick().catch((e) => { recordSchedulerError(); console.error('Error en recordatorios de pago:', e); }), 60 * 60 * 1000).unref();
+  }, 60 * 1000);
+  reminderStart.unref();
+}

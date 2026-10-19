@@ -1,0 +1,68 @@
+import { TourDefinition } from './types';
+
+export const facturacion: TourDefinition = {
+  id: 'facturacion',
+  title: 'Facturación',
+  summary: 'Recorre la lista y el formulario de facturas de venta.',
+  route: '/ingresos/facturas',
+  requires: 'sales',
+  steps: [
+    {
+      id: 'list',
+      target: '[data-tour="docs-list"]',
+      title: 'Facturas de venta',
+      body: 'La lista permite buscar documentos por número, NCF o cliente y revisar sus filtros.',
+      requires: 'sales',
+    },
+    {
+      id: 'new',
+      target: '[data-tour="doc-new"]',
+      title: 'Nueva factura',
+      body: 'Usa Nueva factura para abrir el formulario de venta.',
+      route: '/ingresos/facturas',
+      requires: 'sales',
+      requiresWrite: 'sales',
+    },
+    {
+      id: 'customer',
+      target: '[data-tour="doc-contact"]',
+      title: 'Cliente',
+      body: 'Busca un cliente existente o crea uno nuevo desde el selector.',
+      route: '/ingresos/facturas/nueva',
+      requires: 'sales',
+    },
+    {
+      id: 'lines',
+      target: '[data-tour="doc-lines"]',
+      title: 'Ítems',
+      body: 'Agrega los productos o servicios y revisa cantidades e importes.',
+      route: '/ingresos/facturas/nueva',
+      requires: 'sales',
+    },
+    {
+      id: 'ncf',
+      target: '[data-tour="doc-ncf"]',
+      title: 'Comprobante fiscal',
+      body: 'Selecciona el tipo de comprobante disponible en las numeraciones configuradas.',
+      route: '/ingresos/facturas/nueva',
+      requires: 'sales',
+    },
+    {
+      id: 'save',
+      target: '[data-tour="doc-save"]',
+      title: 'Guardar',
+      body: 'Guarda la factura; el formulario ofrece Guardar borrador y Guardar factura.',
+      route: '/ingresos/facturas/nueva',
+      requires: 'sales',
+      requiresWrite: 'sales',
+    },
+    {
+      id: 'send',
+      target: '[data-tour="doc-payment"]',
+      title: 'Registrar cobro',
+      body: 'Al abrir la factura guardada puedes registrar un cobro; también tienes acciones para enviar o imprimir el documento.',
+      requires: 'sales',
+      requiresWrite: 'sales',
+    },
+  ],
+};

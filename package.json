@@ -1,0 +1,16 @@
+{
+  "name": "devs-erp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Devs_ERP - sistema de facturación, inventario, gastos y contabilidad para PyMEs (República Dominicana)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n api,web -c cyan,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "NODE_ENV=production npm --prefix server start"
+  },
+  "devDependencies": {
+    "@playwright/cli": "^0.1.22",
+    "concurrently": "^9.1.2"
+  }
+}

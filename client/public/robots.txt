@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /precios
+Allow: /terminos
+Allow: /privacidad
+Allow: /cookies
+Allow: /tratamiento-datos
+Allow: /uso-aceptable
+Allow: /pagos-reembolsos
+Allow: /sla
+Disallow: /api
+
+Sitemap: https://TU-DOMINIO/sitemap.xml

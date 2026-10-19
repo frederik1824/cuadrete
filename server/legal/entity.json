@@ -1,0 +1,19 @@
+{
+  "ENTIDAD": "DEVSDESIGN SRL",
+  "RNC": "132-87806-1",
+  "PRODUCTO": "Devs_ERP",
+  "ANIO": "2026",
+  "DIRECCION": "Autopista San Isidro, Plaza ECO, Local 3001, Santo Domingo",
+  "CORREO_LEGAL": "legal@devsdesign.org",
+  "CORREO_SEGURIDAD": "legal@devsdesign.org",
+  "CIUDAD_JURISDICCION": "Santo Domingo",
+  "LISTA_PROVEEDORES": "BanaHosting (alojamiento de la plataforma); Hostinguer (administración de los respaldos, que se realizan en el propio alojamiento); JeletBackups",
+  "DIAS_RESPALDOS": "35",
+  "DIAS_REEMBOLSO": "15",
+  "COMPROBANTE_SERVICIO": "a solicitud del cliente a través de la plataforma. Cuando el cliente cuente con RNC, se emitirá el comprobante fiscal que corresponda conforme a la normativa de la DGII; si no cuenta con RNC, se emitirá el comprobante o recibo que la normativa permita",
+  "SLA_DISPONIBILIDAD": "24 horas al día, 7 días a la semana",
+  "HORARIO_SOPORTE": "lunes a viernes de 8:00 a. m. a 5:00 p. m.",
+  "TIEMPO_RESPUESTA": null,
+  "COMPENSACION_SLA": null,
+  "SLA_PORCENTAJE": null
+}

@@ -1,0 +1,2 @@
+Contact: mailto:legal@devsdesign.org
+Preferred-Languages: es, en

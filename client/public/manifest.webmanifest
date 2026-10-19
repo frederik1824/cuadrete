@@ -1,0 +1,17 @@
+{
+  "name": "CUÁDRATE ERP",
+  "short_name": "CUÁDRATE",
+  "description": "Tu negocio al día. ERP para empresas dominicanas, desarrollado por DevsDesign.",
+  "lang": "es-DO",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F9FA",
+  "theme_color": "#132C35",
+  "icons": [
+    { "src": "/brand/cuadrate/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/cuadrate/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/cuadrate/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/cuadrate/app-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

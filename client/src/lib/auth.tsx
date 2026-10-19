@@ -1,0 +1,64 @@
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { api, getToken, setToken } from './api';
+
+export type ModuleKey = 'sales' | 'purchases' | 'contacts' | 'inventory' | 'banks' | 'accounting' | 'reports' | 'settings' | 'pos' | 'fixed_assets' | 'ecf';
+export type User = { id: number; name: string; email: string; role: string; company_id: number; email_verified_at?: string | null; legal_pending?: { slug: string; title: string; version: string }[]; platform_admin?: boolean; mfa_enabled?: boolean; mfa_verified?: boolean; permissions: Record<ModuleKey, 'none' | 'read' | 'write'>; profile: { id: number | null; name: string } };
+export type Company = { id: number; name: string; logo?: string | null; rnc?: string; address?: string; city?: string; phone?: string; email?: string; currency: string; invoice_terms?: string; trade_name?: string; website?: string; regime?: string; ui_mode?: 'simple' | 'advanced'; ui_mode_pending?: number };
+
+type Ctx = {
+  user: User | null;
+  company: Company | null;
+  ready: boolean;
+  login: (email: string, password: string) => Promise<any>;
+  finishLogin: (data: { token: string; user: User; company: Company }) => void;
+  /** Devuelve true si la cuenta quedó pendiente de verificar el correo (no hay sesión todavía). */
+  register: (data: Record<string, unknown>) => Promise<boolean>;
+  logout: () => void;
+  setCompany: (c: Company) => void;
+  updateUser: (changes: Partial<User>) => void;
+};
+
+const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
+export const useAuth = () => useContext(AuthCtx);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!getToken()) { setReady(true); return; }
+    api.get('/auth/me')
+      .then((d) => { setUser(d.user); setCompany(d.company); })
+      .catch(() => setToken(null))
+      .finally(() => setReady(true));
+  }, []);
+
+  const accept = (d: { token: string; user: User; company: Company }) => {
+    setToken(d.token);
+    setUser(d.user);
+    setCompany(d.company);
+  };
+
+  return (
+    <AuthCtx.Provider value={{
+      user, company, ready, setCompany, updateUser: (changes) => setUser((current) => current ? { ...current, ...changes } : current),
+      login: async (email, password) => { const result = await api.post('/auth/login', { email, password }); if (result.token) accept(result); return result; },
+      finishLogin: accept,
+      register: async (data) => {
+        const result = await api.post('/auth/register', data);
+        if (result.needs_verification) return true;
+        accept(result);
+        return false;
+      },
+      logout: () => {
+        api.post('/auth/logout').catch(() => {});
+        setToken(null);
+        setUser(null);
+        setCompany(null);
+      },
+    }}>
+      {children}
+    </AuthCtx.Provider>
+  );
+}

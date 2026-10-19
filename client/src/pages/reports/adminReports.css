@@ -1,0 +1,32 @@
+.admin-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-chart {
+  height: 280px;
+  margin-bottom: 18px;
+}
+
+.admin-table-gap {
+  margin-top: 18px;
+}
+
+.table tr.admin-void td {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+@media print {
+  .admin-filter,
+  .no-print {
+    display: none !important;
+  }
+
+  .admin-chart {
+    break-inside: avoid;
+  }
+}
