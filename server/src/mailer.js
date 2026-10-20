@@ -3,8 +3,63 @@ import { layoutHtml, renderEmail, wrapPlainText } from './email-template.js';
 
 let mailTransportForTests = null;
 
+// Error de entrega con un motivo legible para el superadministrador. El mensaje de `hint` nunca incluye credenciales;
+// `detail` es la respuesta del servidor de correo (recortada) y solo se muestra en pantallas de plataforma.
+export class MailDeliveryError extends Error {
+  constructor(hint, detail = '') {
+    super('No se pudo enviar el correo.');
+    this.name = 'MailDeliveryError';
+    this.status = 502;
+    this.hint = hint;
+    this.detail = detail;
+  }
+
+  get adminMessage() {
+    return this.detail ? `${this.hint} Respuesta del servidor: ${this.detail}` : this.hint;
+  }
+}
+
+const CONNECTION_CODES = ['ECONNECTION', 'ECONNREFUSED', 'ETIMEDOUT', 'ESOCKET', 'ENOTFOUND', 'EDNS', 'EHOSTUNREACH'];
+
+export function classifyMailError(error) {
+  const code = String(error?.code || '');
+  const responseCode = Number(error?.responseCode || 0);
+  const response = String(error?.response || error?.message || '').replace(/\s+/g, ' ').slice(0, 160);
+  if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
+    return new MailDeliveryError('El servidor de correo rechazó el usuario o la clave. '
+      + 'Revisa PLATFORM_SMTP_USER y PLATFORM_SMTP_PASS (con Resend, la clave es la API key).', response);
+  }
+  if (CONNECTION_CODES.includes(code)) {
+    return new MailDeliveryError('No se pudo conectar con el servidor de correo. '
+      + 'Revisa PLATFORM_SMTP_HOST y PLATFORM_SMTP_PORT (465 usa TLS directo, 587 usa STARTTLS).', response);
+  }
+  if (code === 'ETLS' || /wrong version number|ssl|tls/i.test(String(error?.message || ''))) {
+    return new MailDeliveryError('Falló la conexión segura (TLS) con el servidor de correo. '
+      + 'Revisa que el puerto coincida: 465 usa TLS directo y 587 usa STARTTLS.', response);
+  }
+  if (code === 'EENVELOPE' || [550, 551, 553, 554].includes(responseCode) || /domain|verif|sender|from/i.test(response)) {
+    return new MailDeliveryError('El servidor de correo rechazó el remitente o el destinatario. '
+      + 'Verifica que el dominio de PLATFORM_SMTP_FROM esté verificado en tu proveedor de correo.', response);
+  }
+  return new MailDeliveryError('El servidor de correo no aceptó el mensaje. Revisa los logs del servidor.', response);
+}
+
+function logMailFailure(error) {
+  // Sin credenciales ni direcciones: solo el tipo de fallo y la respuesta del servidor.
+  console.error('[correo de plataforma] fallo de envío', JSON.stringify({
+    code: error?.code || null, command: error?.command || null, responseCode: error?.responseCode || null,
+    response: String(error?.response || error?.message || '').slice(0, 200),
+  }));
+}
+
 export function setPlatformMailTransportForTests(send) {
   mailTransportForTests = send;
+}
+
+function failDelivery(error) {
+  if (error instanceof MailDeliveryError) return error;
+  logMailFailure(error);
+  return classifyMailError(error);
 }
 
 export async function sendPlatformMail({ to, subject, text, html, template }) {
@@ -36,7 +91,9 @@ export async function sendPlatformMail({ to, subject, text, html, template }) {
     finalHtml = wrapPlainText(text, ctx);
   }
   const message = { to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml };
-  if (mailTransportForTests) return mailTransportForTests(settings, message);
+  if (mailTransportForTests) {
+    try { return await mailTransportForTests(settings, message); } catch (error) { throw failDelivery(error); }
+  }
   if (!settings.host || !settings.from) {
     console.info('[correo de plataforma]', JSON.stringify({ ...message, to }));
     return;
@@ -50,5 +107,9 @@ export async function sendPlatformMail({ to, subject, text, html, template }) {
     greetingTimeout: 15000,
     socketTimeout: 30000,
   });
-  await transport.sendMail({ from: settings.from, ...message });
+  try {
+    await transport.sendMail({ from: settings.from, ...message });
+  } catch (error) {
+    throw failDelivery(error);
+  }
 }

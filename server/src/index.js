@@ -6,6 +6,7 @@ import compression from 'compression';
 import { fileURLToPath } from 'node:url';
 import { all, db, tx, ensureDefaults } from './db.js';
 import { ensureLedger } from './ledger.js';
+import { HttpError } from './lib.js';
 import { auth, requireAuth } from './routes/auth.js';
 import { catalog } from './routes/catalog.js';
 import { importCenter } from './routes/import-center.js';
@@ -176,7 +177,10 @@ if (fs.existsSync(dist)) {
 app.use((err, _req, res, _next) => {
   const status = err.status || 500;
   if (status >= 500) { console.error(err); recordServerError(status); }
-  res.status(status).json({ error: status >= 500 ? 'Error interno del servidor.' : err.message, ...(err.code ? { code: err.code } : {}) });
+  // Los HttpError se construyen con un mensaje pensado para la persona usuaria (incluidos 502/503); los errores
+  // inesperados (TypeError, fallos de base de datos, etc.) nunca exponen su mensaje.
+  const exposable = err instanceof HttpError || status < 500;
+  res.status(status).json({ error: exposable ? err.message : 'Error interno del servidor.', ...(err.code ? { code: err.code } : {}) });
 });
 
 export { app };

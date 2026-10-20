@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { all, get, insert, run } from '../db.js';
 import { h, HttpError } from '../lib.js';
-import { sendPlatformMail } from '../mailer.js';
+import { MailDeliveryError, sendPlatformMail } from '../mailer.js';
 import { audit, requirePlatformAdmin } from './auth.js';
 import {
   CLOSE_STATUSES,
@@ -142,8 +142,9 @@ platformRetention.post('/companies/:id/send', h(async (req, res) => {
         unsubscribe: { url: optOutUrl(company.id) },
       },
     });
-  } catch {
-    throw new HttpError(502, 'No se pudo enviar el correo. No se registró el contacto.');
+  } catch (error) {
+    const reason = error instanceof MailDeliveryError ? ` ${error.adminMessage}` : '';
+    throw new HttpError(502, `No se pudo enviar el correo. No se registró el contacto.${reason}`);
   }
   if (result?.skipped) throw new HttpError(409, 'Envío omitido: el destinatario no está permitido en este entorno.');
 

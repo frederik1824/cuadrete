@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
 import { h, HttpError } from '../lib.js';
-import { audit, requirePlatformAdmin } from './auth.js';
+import { audit, limit, requirePlatformAdmin } from './auth.js';
 import { recordActivity } from '../analytics/events.js';
 import { cycleForDate, evaluateSubscription, getUsage } from '../subscription.js';
 import { pendingDeletion, purgeCompany } from '../legal.js';
-import { sendPlatformMail } from '../mailer.js';
+import { MailDeliveryError, sendPlatformMail } from '../mailer.js';
 import { platformHealth } from '../alerts.js';
 
 export const platformAdmin = Router();
@@ -17,9 +17,19 @@ platformAdmin.post('/mail/test', h(async (req, res) => {
   limit(`platform-mail-test:${key}`, 3, 60 * 60 * 1000, res);
   const previous = mailTestHits.get(key) || 0;
   if (Date.now() - previous < 60 * 1000) throw new HttpError(429, 'Espera un minuto antes de enviar otra prueba.');
-  mailTestHits.set(key, Date.now());
-  const result = await sendPlatformMail({ to: req.user.email, subject: 'Prueba de correo CUÁDRATE', template: { title: 'Prueba de correo', paragraphs: ['El envío de correos de la plataforma CUÁDRATE funciona correctamente.'] } });
+  let result;
+  try {
+    result = await sendPlatformMail({
+      to: req.user.email,
+      subject: 'Prueba de correo CUÁDRATE',
+      template: { title: 'Prueba de correo', paragraphs: ['El envío de correos de la plataforma CUÁDRATE funciona correctamente.'] },
+    });
+  } catch (error) {
+    if (error instanceof MailDeliveryError) throw new HttpError(502, error.adminMessage);
+    throw error;
+  }
   if (result?.skipped) throw new HttpError(400, 'El correo no se envió: agrega la dirección del superadministrador a STAGING_MAIL_ALLOWLIST.');
+  mailTestHits.set(key, Date.now());
   audit(req, 'platform.mail.test_sent');
   res.json({ ok: true, message: `Correo de prueba enviado a ${req.user.email}.` });
 }));

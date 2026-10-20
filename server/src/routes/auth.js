@@ -72,7 +72,7 @@ export function requirePlatformAdmin(req, _res, next) {
 export function audit(req, action, targetCompanyId = null, detail = {}) {
   run('INSERT INTO platform_audit(actor_user_id,action,target_company_id,detail,ip) VALUES(?,?,?,?,?)', req.user?.id || null, action, targetCompanyId, JSON.stringify(detail), req.ip || null);
 }
-function limit(key, max, windowMs, res) {
+export function limit(key, max, windowMs, res) {
   const now = Date.now();
   if (attempts.size > 5000) for (const [k, hits] of attempts) if (!hits.some((at) => now - at < windowMs)) attempts.delete(k);
   const rows = (attempts.get(key) || []).filter((at) => now - at < windowMs);
