@@ -351,7 +351,29 @@ export async function salesDocPdf(cid, d) {
 
   const totalsBoxHeight = (totalsRows.length + retentions.length) * 17 + 42 + (d.balance > 0 && d.paid > 0 ? 18 : 0);
 
-  if (y + totalsBoxHeight > doc.page.height - 60) {
+  // La tarjeta de notas y términos crece con su contenido (antes tenía la altura del cuadro de totales y el texto
+  // largo se salía de ella). Solo si no cabe ni en una página completa se recorta el último bloque con «…».
+  const termsText = d.terms || company.invoice_terms;
+  const noteBlocks = [
+    d.void_reason && { label: 'MOTIVO DE ANULACIÓN', text: d.void_reason, color: '#dc2626', bold: true, size: 8 },
+    d.notes && { label: 'NOTAS', text: d.notes, color: '#475569', size: 8 },
+    termsText && { label: 'TÉRMINOS Y CONDICIONES', text: termsText, color: '#475569', size: 8 },
+    d.footer && { label: null, text: d.footer, color: muted, size: 7.5 },
+  ].filter(Boolean);
+  const notesTextWidth = notesWidth - 24;
+  const noteFont = (block) => (block.bold ? 'Helvetica-Bold' : 'Helvetica');
+  const blockHeight = (block, maxLines) => {
+    doc.font(noteFont(block)).fontSize(block.size);
+    const lineHeight = doc.currentLineHeight(true);
+    const full = doc.heightOfString(block.text, { width: notesTextWidth });
+    const height = maxLines ? Math.min(full, lineHeight * maxLines) : full;
+    return (block.label ? 12 : 0) + height + 8;
+  };
+  const notesNaturalHeight = noteBlocks.length ? 10 + noteBlocks.reduce((sum, block) => sum + blockHeight(block), 0) + 2 : 0;
+  const pageUsable = doc.page.height - 60 - 36;
+  const notesBoxH = noteBlocks.length ? Math.max(totalsBoxHeight, 70, Math.min(notesNaturalHeight, pageUsable)) : 0;
+
+  if (y + Math.max(totalsBoxHeight, notesBoxH) > doc.page.height - 60) {
     doc.addPage();
     y = 36;
   }
@@ -401,43 +423,29 @@ export async function salesDocPdf(cid, d) {
 
   // Notas, términos y condiciones
   const ny = y;
-  const termsText = d.terms || company.invoice_terms;
-  if (termsText || d.notes || d.void_reason || d.footer) {
-    const notesBoxH = Math.max(totalsBoxHeight, 70);
+  if (noteBlocks.length) {
     doc.roundedRect(L, ny, notesWidth, notesBoxH, 6).fillAndStroke(cardBg, borderCol);
 
     let nContentY = ny + 10;
-    if (d.void_reason) {
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#dc2626')
-        .text('MOTIVO DE ANULACIÓN', L + 12, nContentY, { characterSpacing: 0.5 });
-      nContentY += 12;
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#dc2626')
-        .text(d.void_reason, L + 12, nContentY, { width: notesWidth - 24 });
+    const bottomLimit = ny + notesBoxH - 8;
+    for (const block of noteBlocks) {
+      if (block.label) {
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor(block.color === '#dc2626' ? block.color : brandColor)
+          .text(block.label, L + 12, nContentY, { characterSpacing: 0.5 });
+        nContentY += 12;
+      }
+      doc.font(noteFont(block)).fontSize(block.size).fillColor(block.color);
+      const lineHeight = doc.currentLineHeight(true);
+      const fits = Math.floor((bottomLimit - nContentY) / lineHeight);
+      const needed = Math.ceil(doc.heightOfString(block.text, { width: notesTextWidth }) / lineHeight);
+      const options = { width: notesTextWidth };
+      if (needed > fits) { options.height = Math.max(lineHeight, fits * lineHeight); options.ellipsis = true; }
+      doc.text(block.text, L + 12, nContentY, options);
       nContentY = doc.y + 8;
-    }
-    if (d.notes) {
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(brandColor)
-        .text('NOTAS', L + 12, nContentY, { characterSpacing: 0.5 });
-      nContentY += 12;
-      doc.font('Helvetica').fontSize(8).fillColor('#475569')
-        .text(d.notes, L + 12, nContentY, { width: notesWidth - 24, maxLines: 2 });
-      nContentY = doc.y + 8;
-    }
-    if (termsText) {
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(brandColor)
-        .text('TÉRMINOS Y CONDICIONES', L + 12, nContentY, { characterSpacing: 0.5 });
-      nContentY += 12;
-      doc.font('Helvetica').fontSize(8).fillColor('#475569')
-        .text(termsText, L + 12, nContentY, { width: notesWidth - 24, maxLines: 3 });
-      nContentY = doc.y + 6;
-    }
-    if (d.footer) {
-      doc.font('Helvetica').fontSize(7.5).fillColor(muted)
-        .text(d.footer, L + 12, nContentY, { width: notesWidth - 24 });
     }
   }
 
-  y = Math.max(ty, ny + totalsBoxHeight) + 14;
+  y = Math.max(ty, ny + totalsBoxHeight, noteBlocks.length ? ny + notesBoxH : 0) + 14;
 
   // ==========================================
   // 5. TIMBRE ELECTRÓNICO (e-CF) Y FIRMAS
