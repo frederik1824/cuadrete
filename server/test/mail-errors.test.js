@@ -82,3 +82,22 @@ test('el correo de prueba de plataforma muestra el motivo real en lugar de «Err
   await sendPlatformMail({ to: 'a@b.test', subject: 'Hola', text: 'Texto' });
   assert.equal(sent.length, 2);
 });
+
+test('el logotipo viaja dentro del correo como adjunto en línea (no depende de imágenes remotas)', async (t) => {
+  t.after(() => setPlatformMailTransportForTests(null));
+  const { LOGO_CID } = await import('../src/email-template.js');
+  const sent = [];
+  setPlatformMailTransportForTests(async (_settings, message) => { sent.push(message); return {}; });
+  await sendPlatformMail({ to: 'a@b.test', subject: 'Con plantilla', template: { title: 'Hola', paragraphs: ['Texto'] } });
+  await sendPlatformMail({ to: 'a@b.test', subject: 'Texto plano', text: 'Solo texto' });
+  assert.equal(sent.length, 2);
+  for (const message of sent) {
+    assert.match(message.html, new RegExp(`<img src="cid:${LOGO_CID.replace(/[.@]/g, '\\$&')}"`));
+    assert.doesNotMatch(message.html, /icon-192|\/brand\//, 'sin URL remota del logotipo');
+    const [logo] = message.attachments;
+    assert.equal(logo.cid, LOGO_CID);
+    assert.equal(logo.contentDisposition, 'inline');
+    assert.equal(logo.content.subarray(1, 4).toString(), 'PNG');
+    assert.ok(logo.content.length < 20_000, 'el logotipo pesa poco');
+  }
+});

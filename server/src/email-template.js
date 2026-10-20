@@ -2,6 +2,10 @@
 // y una versión de texto plano equivalente. Sin imágenes obligatorias: el nombre se escribe como texto y el logotipo es opcional.
 
 const COLOR = { petrol: '#132c35', turquoise: '#36d5be', bg: '#f6f9fa', ink: '#19323a', muted: '#5a737b', line: '#dee8ea', white: '#ffffff' };
+// El logotipo viaja dentro del correo (adjunto en línea con este identificador) para que se vea aunque el cliente
+// de correo bloquee las imágenes remotas. El archivo se adjunta en mailer.js.
+export const LOGO_CID = 'cuadrate-logo@cuadrate.cloud';
+
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -31,7 +35,7 @@ export function layoutHtml({ preheader = '', bodyHtml, entity, year, helpUrl }) 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">
     <tr><td style="background:${COLOR.petrol};border-radius:14px 14px 0 0;padding:22px 28px;border-bottom:4px solid ${COLOR.turquoise}">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td style="vertical-align:middle;padding-right:12px"><img src="${escapeHtml(base)}/brand/cuadrate/icon-192.png" width="40" height="40" alt="" style="display:block;border:0;border-radius:9px"></td>
+        <td style="vertical-align:middle;padding-right:12px"><img src="cid:${LOGO_CID}" width="40" height="40" alt="CUÁDRATE" style="display:block;border:0;border-radius:9px;color:#ffffff;font-size:12px"></td>
         <td style="vertical-align:middle"><div style="font-family:${FONT};font-size:22px;font-weight:800;letter-spacing:.3px;color:${COLOR.white}">CUÁDRATE</div>
           <div style="font-family:${FONT};font-size:13px;color:#a8c0c5">Tu negocio al día.</div></td>
       </tr></table>

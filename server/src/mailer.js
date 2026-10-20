@@ -1,5 +1,12 @@
 import nodemailer from 'nodemailer';
-import { layoutHtml, renderEmail, wrapPlainText } from './email-template.js';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { LOGO_CID, layoutHtml, renderEmail, wrapPlainText } from './email-template.js';
+
+const LOGO_PNG = fs.readFileSync(fileURLToPath(new URL('./assets/email-logo.png', import.meta.url)));
+const logoAttachment = () => ({
+  filename: 'cuadrate.png', content: LOGO_PNG, cid: LOGO_CID, contentType: 'image/png', contentDisposition: 'inline',
+});
 
 let mailTransportForTests = null;
 
@@ -90,12 +97,15 @@ export async function sendPlatformMail({ to, subject, text, html, template }) {
   } else {
     finalHtml = wrapPlainText(text, ctx);
   }
-  const message = { to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml };
+  const message = {
+    to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml, attachments: [logoAttachment()],
+  };
   if (mailTransportForTests) {
     try { return await mailTransportForTests(settings, message); } catch (error) { throw failDelivery(error); }
   }
   if (!settings.host || !settings.from) {
-    console.info('[correo de plataforma]', JSON.stringify({ ...message, to }));
+    const { attachments, ...printable } = message;
+    console.info('[correo de plataforma]', JSON.stringify({ ...printable, to, attachments: attachments.map((item) => item.filename) }));
     return;
   }
   const transport = nodemailer.createTransport({
