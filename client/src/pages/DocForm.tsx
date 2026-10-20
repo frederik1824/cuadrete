@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
-import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
+import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, fdate, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
 import TaxPicker from '../components/TaxPicker';
 import { Combo, ErrorBox, Field, Loading, PageHeader, useFetch, useToast } from '../components/ui';
@@ -74,6 +74,22 @@ export default function DocForm({ type }: { type: string }) {
       price: l.price, discount_pct: l.discount_pct, tax_id: l.tax_id, tax_ids: taxIdsOf(l),
       remission_line_id: l.remission_line_id || null,
     }));
+
+  // Al elegir la factura afectada en una nota de crédito se cargan sus líneas (editables) para acreditarla completa
+  // o solo una parte. Solo se hace si el usuario aún no escribió líneas propias.
+  const [prefilledFor, setPrefilledFor] = useState<number | null>(null);
+  const linesAreBlank = lines.every((l) => !l.item_id && !l.description && !Number(l.price));
+  useEffect(() => {
+    if (id || type !== 'credit_note' || !f.related_id || f.related_id === prefilledFor || !linesAreBlank) return;
+    let live = true;
+    api.get(`${apiBase('invoice')}/${f.related_id}`).then((d) => {
+      if (!live || !d?.lines?.length) return;
+      setLines(fromDocLines(d));
+      setPrefilledFor(d.id);
+    }).catch(() => { /* el usuario puede escribir las líneas a mano */ });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.related_id]);
 
   // Cargar documento existente o documento de origen (conversión)
   useEffect(() => {
@@ -349,9 +365,28 @@ export default function DocForm({ type }: { type: string }) {
                   <option value={f.related_id}>{f.related_number || `#${f.related_id}`}</option>
                 )}
                 {(relatedDocs || []).map((d) => (
-                  <option key={d.id} value={d.id}>{d.ncf || d.number} · {type === 'sales_debit_note' ? `total ${money(d.total)}` : `saldo ${money(d.balance)}`}</option>
+                  <option key={d.id} value={d.id}>
+                    {d.ncf || d.number} · {fdate(d.date)} · {type === 'sales_debit_note' ? `total ${money(d.total)}` : `saldo ${money(d.balance)}`}
+                  </option>
                 ))}
               </select>
+              {f.contact_id && relatedDocs && relatedDocs.length === 0 && (
+                <div className="muted small" role="status">
+                  {type === 'credit_note'
+                    ? 'Este cliente no tiene facturas con saldo pendiente. Si la factura ya fue cobrada, usa «Devolución» desde la propia factura.'
+                    : type === 'debit_note' ? 'Este proveedor no tiene facturas con saldo pendiente.' : 'Este cliente no tiene facturas emitidas.'}
+                </div>
+              )}
+              {type === 'sales_debit_note' && f.related_id && (
+                <div className="muted small" role="status">
+                  La nota de débito agrega un cargo a esta factura: escribe las líneas del cargo (intereses, ajuste de precio, flete).
+                </div>
+              )}
+              {type === 'credit_note' && f.related_id && prefilledFor === f.related_id && (
+                <div className="muted small" role="status">
+                  Se cargaron las líneas de la factura. Ajusta las cantidades o elimina líneas para acreditar solo una parte.
+                </div>
+              )}
             </Field>
           )}
           {type === 'invoice' && (
