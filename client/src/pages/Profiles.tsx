@@ -135,7 +135,7 @@ export default function Profiles() {
                       </span>
                     </td>
                     <td>
-                      <span className="badge" style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', color: 'var(--slate-700)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span className="badge" style={{ background: 'var(--surface-2)', border: '1px solid #E2E8F0', color: 'var(--slate-700)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Users size={12} color="#64748B" /> {assignedUsersCount} {assignedUsersCount === 1 ? 'usuario' : 'usuarios'}
                       </span>
                     </td>

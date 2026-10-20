@@ -237,7 +237,7 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
         </div></MoreOptions>}
 
         {isKit && !isSimple && (
-          <div className="card card-pad stack" style={{ background: '#fafbfc' }}>
+          <div className="card card-pad stack" style={{ background: 'var(--surface-2)' }}>
             <b>Componentes del combo</b>
             <table className="table doc-lines">
               <thead><tr><th>Producto o servicio</th><th className="num" style={{ width: 120 }}>Cantidad</th><th className="num">Costo</th><th /></tr></thead>
@@ -261,7 +261,7 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
         )}
 
         {f.type === 'product' && !item?.has_variants && !withVariants && (
-          <div className="card card-pad stack" style={{ background: '#fafbfc' }}>
+          <div className="card card-pad stack" style={{ background: 'var(--surface-2)' }}>
             {!isSimple && !item && (
               <label className="check"><input type="checkbox" checked={withVariants} onChange={(e) => setWithVariants(e.target.checked)} /> Producto con variantes (ej. color, talla)</label>
             )}
@@ -309,7 +309,7 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
           </div>
         )}
         {!isSimple && item?.has_variants && detail?.variants && (
-          <div className="card card-pad" style={{ background: '#fafbfc' }}>
+          <div className="card card-pad" style={{ background: 'var(--surface-2)' }}>
             <b>Variantes</b>
             <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>{detail.variants.map((v: any) => <span key={v.id} className="badge gray">{v.variant_label} · {num(v.quantity)}</span>)}</div>
           </div>
@@ -554,7 +554,7 @@ export function ItemsList() {
 
           {!importSummary ? (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: '#F8FAFC', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, background: 'var(--surface-2)', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
                 <div style={{ fontSize: 13, color: 'var(--slate-600)' }}>
                   Descarga la plantilla con las columnas oficiales: <span className="mono font-semibold">nombre, sku, precio, costo, itbis, etc.</span>
                 </div>

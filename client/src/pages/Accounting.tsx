@@ -451,7 +451,7 @@ export function LedgerIncomeStatement() {
         <div className="card" style={{ maxWidth: 820 }}>
           <StatementTable accounts={d.accounts} types={['income']} maxDepth={6} />
           <StatementTable accounts={d.accounts} types={['cost']} maxDepth={6} />
-          <table className="table"><tbody><tr style={{ background: '#fafbfc' }}><td style={{ fontWeight: 700 }}>Utilidad bruta</td><td className="num" style={{ fontWeight: 700 }}>{money(d.gross)}</td></tr></tbody></table>
+          <table className="table"><tbody><tr style={{ background: 'var(--surface-2)' }}><td style={{ fontWeight: 700 }}>Utilidad bruta</td><td className="num" style={{ fontWeight: 700 }}>{money(d.gross)}</td></tr></tbody></table>
           <StatementTable accounts={d.accounts} types={['expense']} maxDepth={6} />
           <table className="table"><tfoot><tr><td style={{ fontSize: 16 }}>Utilidad neta</td><td className="num" style={{ fontSize: 16, color: d.net < 0 ? 'var(--red)' : 'var(--green)' }}>{money(d.net)}</td></tr></tfoot></table>
         </div>

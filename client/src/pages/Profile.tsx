@@ -278,7 +278,7 @@ export default function Profile() {
                     className="input"
                     value={user?.email || ''}
                     readOnly
-                    style={{ background: '#F8FAFC', color: 'var(--slate-600)', cursor: 'not-allowed', paddingRight: 36 }}
+                    style={{ background: 'var(--surface-2)', color: 'var(--slate-600)', cursor: 'not-allowed', paddingRight: 36 }}
                   />
                   <div style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center' }}>
                     <Lock size={15} color="var(--slate-400)" />
@@ -296,7 +296,7 @@ export default function Profile() {
                   className="input"
                   value={company?.name || 'CUÁDRATE'}
                   readOnly
-                  style={{ background: '#F8FAFC', color: 'var(--slate-600)', cursor: 'not-allowed' }}
+                  style={{ background: 'var(--surface-2)', color: 'var(--slate-600)', cursor: 'not-allowed' }}
                 />
               </Field>
 
@@ -305,7 +305,7 @@ export default function Profile() {
                   className="input"
                   value={roleLabel}
                   readOnly
-                  style={{ background: '#F8FAFC', color: 'var(--slate-600)', cursor: 'not-allowed' }}
+                  style={{ background: 'var(--surface-2)', color: 'var(--slate-600)', cursor: 'not-allowed' }}
                 />
               </Field>
             </div>
@@ -476,7 +476,7 @@ export default function Profile() {
           <section className="card card-pad stack profile-content-card">
             <div className="row between wrap" style={{ gap: 14, alignItems: 'center' }}>
               <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
-                <div className="profile-icon-box" style={{ background: '#F1F5F9', color: '#475569' }}>
+                <div className="profile-icon-box" style={{ background: 'var(--surface-2)', color: '#475569' }}>
                   <Laptop size={22} />
                 </div>
                 <div>
@@ -574,7 +574,7 @@ export default function Profile() {
             })}
           </div>
 
-          <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, background: '#F8FAFC', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
+          <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, background: 'var(--surface-2)', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
             <ShieldCheck size={16} color="var(--brand)" />
             <span>
               Para modificar o solicitar permisos adicionales en algún módulo, consulta con el Administrador de tu empresa desde el módulo de <Link to="/configuracion?tab=perfiles">Configuración &gt; Perfiles y permisos</Link>.

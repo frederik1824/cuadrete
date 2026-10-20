@@ -319,7 +319,7 @@ function CompanyTab() {
       {/* Tarjeta 2: Contacto y Ubicación */}
       <section className="card card-pad stack company-section-card">
         <div className="company-section-header">
-          <div className="company-section-icon" style={{ background: '#F1F5F9', color: 'var(--slate-700)' }}>
+          <div className="company-section-icon" style={{ background: 'var(--surface-2)', color: 'var(--slate-700)' }}>
             <MapPin size={20} />
           </div>
           <div>
@@ -1224,7 +1224,7 @@ function UsersTab() {
             </Field>
 
             {!edit.id && (
-              <div className="stack" style={{ gap: 10, background: '#F8FAFC', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--line)' }}>
+              <div className="stack" style={{ gap: 10, background: 'var(--surface-2)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--line)' }}>
                 <label className="check" style={{ fontWeight: 600 }}>
                   <input
                     type="checkbox"
@@ -1280,7 +1280,7 @@ function UsersTab() {
                 aria-label="Enlace de invitación"
                 readOnly
                 value={inviteUrl}
-                style={{ fontSize: 12, background: '#F8FAFC' }}
+                style={{ fontSize: 12, background: 'var(--surface-2)' }}
               />
             </div>
           </div>

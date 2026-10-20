@@ -8,6 +8,7 @@ import { ensureLedger } from '../ledger.js';
 import { resolvePermissions, resolveProfile } from '../permissions.js';
 import { ensureCompanySubscription } from '../subscription.js';
 import { assertFinalLegal, legalDocuments, mandatoryLegal } from '../legal.js';
+import { notifyPlatformOfSignup } from '../signup-alerts.js';
 import { recordActivity } from '../analytics/events.js';
 
 export const auth = Router();
@@ -216,6 +217,7 @@ auth.post('/register', h(async (req, res) => {
     paragraphs: ['¡Bienvenido a CUÁDRATE! Solo falta un paso para activar tu cuenta.', 'Confirma que esta dirección de correo es tuya para empezar a facturar, controlar tu inventario y llevar tus cuentas al día.'],
     button: { label: 'Confirmar mi correo', url },
     note: 'Por seguridad, este enlace vence en 48 horas. Si no creaste una cuenta en CUÁDRATE, puedes ignorar este correo.' } });
+  notifyPlatformOfSignup({ companyName: company_name, rnc, contactName: name, contactEmail: mail });
   if (verifiedRequired()) {
     run('DELETE FROM sessions WHERE user_id=?', userId);
     return res.status(201).json({ needs_verification: true, email: mail });

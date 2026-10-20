@@ -217,7 +217,7 @@ function ReportsExecutiveAnalytics() {
                 />
                 <Tooltip
                   contentStyle={{
-                    background: '#ffffff',
+                    background: 'var(--card)',
                     border: '1px solid var(--line)',
                     borderRadius: 'var(--radius-md)',
                     boxShadow: 'var(--shadow-lg)',
@@ -303,7 +303,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -387,7 +387,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -463,7 +463,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -541,7 +541,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -620,7 +620,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -692,7 +692,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               />
               <Tooltip
                 contentStyle={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   border: '1px solid var(--line)',
                   borderRadius: 'var(--radius-md)',
                   boxShadow: 'var(--shadow-lg)',
@@ -1004,7 +1004,7 @@ function ItbisSummary() {
                   />
                   <Tooltip
                     contentStyle={{
-                      background: '#ffffff',
+                      background: 'var(--card)',
                       border: '1px solid var(--line)',
                       borderRadius: 'var(--radius-md)',
                       boxShadow: 'var(--shadow-lg)',

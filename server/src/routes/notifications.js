@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { all, get, run } from '../db.js';
 import { reviewEligibility } from '../reviews.js';
+import { signupNotification } from '../signup-alerts.js';
+import { isPlatformAdmin } from './auth.js';
 
 export const notifications = Router();
 
@@ -21,6 +23,11 @@ notifications.get('/', (req, res) => {
     created_at: new Date().toISOString(),
     priority: 4,
   });
+
+  if (isPlatformAdmin(req.user) && req.mfaVerified) {
+    const signups = signupNotification();
+    if (signups) items.push(signups);
+  }
 
   // 1. Suscripción y Período de gracia
   const sub = get(`

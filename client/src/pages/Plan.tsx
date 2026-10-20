@@ -308,7 +308,7 @@ export default function PlanPage() {
             <button
               type="button"
               className="btn sm"
-              style={{ background: '#fff', color: 'var(--ink)' }}
+              style={{ background: 'var(--card)', color: 'var(--ink)' }}
               onClick={() => {
                 const req = plans.find((p) => p.code === summary.required_plan?.code);
                 if (req) scrollToPayment(req);
@@ -735,7 +735,7 @@ export default function PlanPage() {
                 </div>
 
                 {methods.suggested_reference && (
-                  <div className="plan-bank-data-row" style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
+                  <div className="plan-bank-data-row" style={{ background: 'var(--surface-2)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
                     <div>
                       <span className="plan-bank-label">Referencia sugerida</span>
                       <div className="plan-bank-value mono" style={{ fontSize: 13 }}>{methods.suggested_reference}</div>

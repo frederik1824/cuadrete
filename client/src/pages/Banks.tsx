@@ -312,7 +312,7 @@ export function BankDetail() {
 
           {!statementRows ? (
             <>
-              <div style={{ background: '#F8FAFC', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 18px', fontSize: 13, color: 'var(--slate-600)', lineHeight: 1.5 }}>
+              <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 18px', fontSize: 13, color: 'var(--slate-600)', lineHeight: 1.5 }}>
                 <strong style={{ color: 'var(--slate-900)' }}>Formatos soportados:</strong> Archivo <span className="mono font-semibold">.CSV</span> con columnas de <strong>Fecha</strong> (ej: <code>AAAA-MM-DD</code> o <code>DD/MM/AAAA</code>), <strong>Descripción/Referencia</strong> y <strong>Monto</strong> (números positivos para depósitos/cobros y negativos para cargos/retiros). Se detectan automáticamente delimitadores por coma, punto y coma o tabulador.
               </div>
 
@@ -397,7 +397,7 @@ export function BankDetail() {
 
               <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)' }}>
                 <table className="table">
-                  <thead style={{ position: 'sticky', top: 0, background: '#ffffff', zIndex: 2 }}>
+                  <thead style={{ position: 'sticky', top: 0, background: 'var(--card)', zIndex: 2 }}>
                     <tr>
                       <th style={{ width: 100 }}>Fecha</th>
                       <th>Detalle en Extracto Bancario</th>

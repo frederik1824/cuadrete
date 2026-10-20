@@ -201,7 +201,7 @@ export default function ImportCenter() {
               <div className="small muted">Descarga el reporte detallado para corregir los registros con inconvenientes.</div>
             </div>
           </div>
-          <button className="btn sm" type="button" onClick={downloadErrors} style={{ borderColor: '#F59E0B', color: '#92400E', background: '#FFFFFF' }}>
+          <button className="btn sm" type="button" onClick={downloadErrors} style={{ borderColor: '#F59E0B', color: '#92400E', background: 'var(--card)' }}>
             <Download size={14} /> Descargar informe de errores CSV
           </button>
         </div>
@@ -356,7 +356,7 @@ export default function ImportCenter() {
               <span className={preview.invalid ? 'badge red' : 'badge gray'} style={{ padding: '6px 12px', fontSize: 13, gap: 6 }}>
                 {preview.invalid > 0 && <AlertTriangle size={15} />} {preview.invalid} con errores
               </span>
-              <span className="badge" style={{ padding: '6px 12px', fontSize: 13, background: '#F1F5F9', border: '1px solid #CBD5E1', color: 'var(--slate-700)' }}>
+              <span className="badge" style={{ padding: '6px 12px', fontSize: 13, background: 'var(--surface-2)', border: '1px solid #CBD5E1', color: 'var(--slate-700)' }}>
                 {preview.rows} filas en total
               </span>
             </div>
@@ -384,7 +384,7 @@ export default function ImportCenter() {
           </div>
 
           {/* Tabla de Mapeo de Columnas */}
-          <details className="import-mapping" style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 18px', background: '#F8FAFC' }}>
+          <details className="import-mapping" style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '14px 18px', background: 'var(--surface-2)' }}>
             <summary style={{ cursor: 'pointer', fontWeight: 650, color: 'var(--slate-800)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <SlidersHorizontal size={16} /> Ajustar mapeo de columnas (opcional)
             </summary>
@@ -393,7 +393,7 @@ export default function ImportCenter() {
             </p>
             <div className="grid g3" style={{ gap: 12 }}>
               {preview.columns.map((column: string) => (
-                <label className="stack" key={column} style={{ gap: 4, background: '#FFFFFF', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid #E2E8F0' }}>
+                <label className="stack" key={column} style={{ gap: 4, background: 'var(--card)', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid #E2E8F0' }}>
                   <span className="small font-semibold" style={{ color: 'var(--slate-700)' }}>{fieldLabel(column)}</span>
                   <select
                     className="input"
