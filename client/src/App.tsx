@@ -48,6 +48,10 @@ const ImportCenter = lazy(() => import('./pages/ImportCenter'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const Landing = lazy(() => import('./pages/Landing'));
 const ModeSelect = lazy(() => import('./pages/ModeSelect'));
+const Reviews = lazy(() => import('./pages/Reviews'));
+const PlatformReviews = lazy(() => import('./pages/Reviews').then((module) => ({ default: module.PlatformReviews })));
+const PlatformIntelligence = lazy(() => import('./pages/PlatformIntelligence'));
+const CompanyHealth = lazy(() => import('./pages/CompanyHealth'));
 
 function DashboardEntry() {
   const { company } = useAuth();
@@ -100,15 +104,19 @@ export default function App() {
         <Route path="plataforma/soporte" element={user?.platform_admin && user.mfa_verified ? <PlatformInbox /> : <NoAccess />} />
         <Route path="plataforma/bitacora" element={user?.platform_admin && user.mfa_verified ? <PlatformAudit /> : <NoAccess />} />
         <Route path="plataforma" element={user?.platform_admin && user.mfa_verified ? <PlatformOverview /> : <NoAccess />} />
+        <Route path="plataforma/inteligencia" element={user?.platform_admin && user.mfa_verified ? <PlatformIntelligence /> : <NoAccess />} />
+        <Route path="plataforma/inteligencia/empresas/:id" element={user?.platform_admin && user.mfa_verified ? <CompanyHealth /> : <NoAccess />} />
         <Route path="plataforma/clientes" element={user?.platform_admin && user.mfa_verified ? <PlatformCompanies /> : <NoAccess />} />
         <Route path="plataforma/clientes/:id" element={user?.platform_admin && user.mfa_verified ? <PlatformCompanyDetail /> : <NoAccess />} />
         <Route path="plataforma/pagos" element={user?.platform_admin && user.mfa_verified ? <PlatformPayments /> : <NoAccess />} />
         <Route path="plataforma/planes" element={user?.platform_admin && user.mfa_verified ? <PlatformPlans /> : <NoAccess />} />
         <Route path="plataforma/cobros" element={user?.platform_admin && user.mfa_verified ? <PlatformBilling /> : <NoAccess />} />
         <Route path="plataforma/respaldos" element={user?.platform_admin && user.mfa_verified ? <PlatformBackups /> : <NoAccess />} />
+        <Route path="plataforma/resenas" element={user?.platform_admin && user.mfa_verified ? <PlatformReviews /> : <NoAccess />} />
         <Route index element={<DashboardEntry />} />
         <Route path="plan" element={<PlanPage />} />
         <Route path="perfil" element={<Profile />} />
+        <Route path="resena" element={<Reviews />} />
         <Route path="guias" element={<TourCenter />} />
         <Route path="configuracion/importar" element={<ImportCenter />} />
         <Route path="primeros-pasos" element={<Onboarding />} />

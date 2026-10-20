@@ -333,18 +333,30 @@ CREATE INDEX IF NOT EXISTS idx_inv_mov ON inventory_movements(company_id, item_i
 `);
 
 let txDepth = 0;
+let commitHooks = [];
+export function afterCommit(callback) {
+  if (txDepth === 0) callback();
+  else commitHooks.push(callback);
+}
 /** Transacción reentrante: las anidadas usan SAVEPOINT. */
 export function tx(fn) {
   const sp = `sp${txDepth}`;
+  const hookStart = commitHooks.length;
   db.exec(txDepth === 0 ? 'BEGIN' : `SAVEPOINT ${sp}`);
   txDepth++;
   try {
     const r = fn();
     txDepth--;
     db.exec(txDepth === 0 ? 'COMMIT' : `RELEASE ${sp}`);
+    if (txDepth === 0) {
+      const hooks = commitHooks;
+      commitHooks = [];
+      for (const hook of hooks) { try { hook(); } catch { /* Los callbacks auxiliares no afectan la transacción confirmada. */ } }
+    }
     return r;
   } catch (e) {
     txDepth--;
+    commitHooks.splice(hookStart);
     db.exec(txDepth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
     throw e;
   }
@@ -583,6 +595,31 @@ CREATE TABLE IF NOT EXISTS user_notifications_read (
   notification_id TEXT NOT NULL,
   read_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, notification_id)
+);
+CREATE TABLE IF NOT EXISTS reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  body TEXT NOT NULL CHECK(length(body) BETWEEN 20 AND 600),
+  display_name TEXT NOT NULL,
+  display_role TEXT,
+  show_company INTEGER NOT NULL DEFAULT 0 CHECK(show_company IN (0,1)),
+  company_label TEXT,
+  consent_public INTEGER NOT NULL DEFAULT 1 CHECK(consent_public=1),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','hidden')),
+  admin_note TEXT,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_status_created ON reviews(status, created_at DESC);
+CREATE TABLE IF NOT EXISTS review_prompts (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK(state IN ('snoozed','dismissed')),
+  until TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `);
 addColumn('payment_reports', 'platform_payment_id', 'INTEGER REFERENCES platform_payments(id)');
@@ -1082,6 +1119,43 @@ CREATE INDEX IF NOT EXISTS idx_inventory_item_warehouse ON inventory_movements(c
 CREATE INDEX IF NOT EXISTS idx_payments_contact_status ON payments(company_id, contact_id, status, date);
 CREATE INDEX IF NOT EXISTS idx_payment_allocations_payment ON payment_allocations(payment_id);
 CREATE INDEX IF NOT EXISTS idx_bank_transactions_account ON bank_transactions(company_id, account_id, date);
+CREATE TABLE IF NOT EXISTS activity_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL, module TEXT, user_id INTEGER, occurred_at TEXT NOT NULL,
+  dedupe_key TEXT, meta TEXT CHECK(meta IS NULL OR length(CAST(meta AS BLOB)) <= 500),
+  UNIQUE(company_id, dedupe_key)
+);
+CREATE TABLE IF NOT EXISTS analytics_meta (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL);
+INSERT OR IGNORE INTO analytics_meta(company_id,key,value) VALUES(NULL,'instrumented_since',date('now','-4 hours'));
+CREATE INDEX IF NOT EXISTS idx_activity_events_company_date ON activity_events(company_id, occurred_at);
+CREATE TABLE IF NOT EXISTS company_activity_daily (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE, day TEXT NOT NULL,
+  ops_count INTEGER NOT NULL DEFAULT 0, significant_ops INTEGER NOT NULL DEFAULT 0, modules_mask INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(company_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_activity_daily_day ON company_activity_daily(day, company_id);
+CREATE TABLE IF NOT EXISTS company_health (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id) ON DELETE CASCADE, lifecycle_stage TEXT,
+  activity_state TEXT, registered_at TEXT, configured_at TEXT, activated_at TEXT, first_significant_at TEXT,
+  last_significant_at TEXT, last_user_login_at TEXT, active_days_30 INTEGER NOT NULL DEFAULT 0,
+  median_gap_days REAL, trend TEXT, computed_at TEXT, reasons TEXT
+);
+CREATE TABLE IF NOT EXISTS retention_settings (
+  id INTEGER PRIMARY KEY CHECK(id=1), thresholds TEXT NOT NULL, cadence_factor REAL NOT NULL DEFAULT 2.5,
+  recurring_min_active_days INTEGER NOT NULL DEFAULT 4, eval_frequency_hours INTEGER NOT NULL DEFAULT 24,
+  max_contacts_per_90_days INTEGER NOT NULL DEFAULT 2, auto_send_enabled INTEGER NOT NULL DEFAULT 0,
+  suspension_review_enabled INTEGER NOT NULL DEFAULT 0, storage_policy TEXT NOT NULL DEFAULT '',
+  updated_by INTEGER, updated_at TEXT
+);
+INSERT OR IGNORE INTO retention_settings(id,thresholds) VALUES(1,'{"follow_up":7,"at_risk":15,"inactive":30,"prolonged_inactive":60}');
+CREATE TABLE IF NOT EXISTS retention_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', due_at TEXT, note TEXT, created_by INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_retention_tasks_state ON retention_tasks(company_id,status,due_at);
+CREATE TABLE IF NOT EXISTS retention_templates (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, key TEXT NOT NULL UNIQUE, subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS retention_contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE, template_key TEXT NOT NULL, sent_at TEXT NOT NULL, sent_by INTEGER, channel TEXT);
+CREATE INDEX IF NOT EXISTS idx_retention_contacts_company_date ON retention_contacts(company_id,sent_at);
+CREATE TABLE IF NOT EXISTS company_comm_prefs (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id) ON DELETE CASCADE, marketing_opt_out INTEGER NOT NULL DEFAULT 0, opted_out_at TEXT);
+CREATE TABLE IF NOT EXISTS resource_usage_daily (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE, day TEXT NOT NULL, rows_total INTEGER, docs_total INTEGER, attachments_bytes INTEGER, db_bytes_estimated INTEGER, ops_30d INTEGER, UNIQUE(company_id,day));
+CREATE INDEX IF NOT EXISTS idx_resource_daily_company_day ON resource_usage_daily(company_id,day);
 ANALYZE;
 PRAGMA optimize;
 `);

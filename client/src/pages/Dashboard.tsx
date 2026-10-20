@@ -1,3 +1,4 @@
+import { StartGuideSteps, useStartGuide } from '../components/StartGuide';
 import { useEffect, useState } from 'react';
 import { HealthRings, ShareDonut, TrendTile } from '../components/DashboardVisuals';
 import { ReturnModal } from '../components/ReturnModal';
@@ -133,6 +134,7 @@ export default function Dashboard() {
   const [period, setPeriod] = useState('month');
   const [chartTab, setChartTab] = useState<'daily' | 'sixMonths'>('daily');
   const [onboarding, setOnboarding] = useState<any>(null);
+  const guide = useStartGuide();
   const [dismissedNotices, setDismissedNotices] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('devs_erp_dashboard_notices') || '[]'); } catch { return []; }
   });
@@ -153,7 +155,7 @@ export default function Dashboard() {
   const inProgressDefinition = TOUR_CATALOG.find((item) => item.id === inProgressTour?.id);
   const noticeCandidates = [
     ...(inProgressTour && inProgressDefinition && tours?.activeId !== inProgressTour.id ? [{ key: `tour:${inProgressTour.id}`, type: 'tour' as const }] : []),
-    ...(onboarding && !onboarding.completed && !onboarding.dismissed ? [{ key: 'setup', type: 'setup' as const }] : []),
+    ...(onboarding && !onboarding.completed && !onboarding.dismissed && !guide?.completed ? [{ key: 'setup', type: 'setup' as const }] : []),
   ].filter((item) => !dismissedNotices.includes(item.key));
   const currentNotice = noticeCandidates.length ? noticeCandidates[noticeIndex % noticeCandidates.length] : null;
   const dismissNotice = (key: string) => {
@@ -383,21 +385,23 @@ export default function Dashboard() {
       )}
 
       {/* Primeros Pasos / Onboarding (Diseño Responsivo Sin Colisión) */}
-      {currentNotice?.type === 'setup' && onboarding && !onboarding.completed && !onboarding.dismissed && (
+      {currentNotice?.type === 'setup' && onboarding && !onboarding.completed && !onboarding.dismissed && !guide?.completed && (
         <section className="card dash-onboarding-banner" aria-label="Lista de primeros pasos" data-tour="first-steps">
           <div className="dash-onboarding-left">
             <div className="dash-onboarding-icon">
               <Sparkles size={18} />
             </div>
             <div className="dash-onboarding-text">
-              <h2>Primeros pasos en CUÁDRATE</h2>
-              <p>Completa la configuración esencial de tu empresa (datos fiscales, secuencias NCF y catálogo) para comenzar a registrar operaciones.</p>
+              <h2>{guide ? 'Empieza en 3 pasos' : 'Primeros pasos en CUÁDRATE'}</h2>
+              {guide
+                ? <StartGuideSteps guide={guide} />
+                : <p>Completa la configuración esencial de tu empresa (datos fiscales, secuencias NCF y catálogo) para comenzar a registrar operaciones.</p>}
             </div>
           </div>
           <div className="dash-onboarding-actions">
             {noticeCandidates.length > 1 && <button className="dash-notice-more" type="button" onClick={() => setNoticeIndex((noticeIndex + 1) % noticeCandidates.length)}>+{noticeCandidates.length - 1} más</button>}
             <Link className="btn primary sm" to="/primeros-pasos">
-              <span>Continuar configuración</span>
+              <span>{guide ? 'Ver todos los primeros pasos' : 'Continuar configuración'}</span>
               <ArrowRight size={14} />
             </Link>
             <button

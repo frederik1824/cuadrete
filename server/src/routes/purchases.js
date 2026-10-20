@@ -7,6 +7,7 @@ import {
 import { assertPeriodOpen, post } from '../ledger.js';
 import { defaultWarehouse } from '../db.js';
 import { createPayment } from './money.js';
+import { recordActivity, touchActivity } from '../analytics/events.js';
 import { parsePaging, setPageHeaders } from '../pagination.js';
 
 export const purchases = Router();
@@ -175,11 +176,15 @@ export function createPurchaseDoc(cid, userId, type, b) {
     if (b.source_id && type === 'bill')
       run(`UPDATE purchase_docs SET status='closed', related_id=? WHERE id=? AND company_id=? AND doc_type='purchase_order'`, docId, b.source_id, req.cid);
     post(req.cid, 'purchase', docId);
+    if (['bill', 'minor_expense'].includes(type)) {
+      touchActivity(cid, 'purchases', { significant: true });
+      recordActivity(cid, 'first_purchase', { module: 'purchases', userId, dedupeKey: 'milestone:first_purchase' });
+    }
     if (type === 'minor_expense') {
       const d = get('SELECT * FROM purchase_docs WHERE id=?', docId);
       createPayment(cid, userId, 'out', {
         account_id: b.account_id, contact_id: contact.id, date, method: b.method || 'cash', cost_center_id: b.cost_center_id,
-        allocations: [{ doc_id: docId, amount: round2(d.total - d.paid) }], notes: `Gasto menor ${number}`,
+        allocations: [{ doc_id: docId, amount: round2(d.total - d.paid) }], notes: `Gasto menor ${number}`, skipAnalyticsCount: true,
       });
     }
     return docId;

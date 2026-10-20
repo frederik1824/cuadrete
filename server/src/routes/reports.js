@@ -1,8 +1,19 @@
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, today, round2, lineTaxes } from '../lib.js';
+import { recordActivity, touchActivity } from '../analytics/events.js';
 
 export const reports = Router();
+
+reports.use((req, _res, next) => {
+  try {
+    if (req.method === 'GET' && !['/dashboard', '/summary'].includes(req.path) && Number.isSafeInteger(Number(req.cid))) {
+      recordActivity(req.cid, 'first_report', { module: 'reports', userId: req.user?.id || null, dedupeKey: 'milestone:first_report' });
+      touchActivity(req.cid, 'reports', { significant: false });
+    }
+  } catch { console.warn('[analytics] report touch failed'); }
+  next();
+});
 
 const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString().slice(0, 10);
 const range = (q) => ({

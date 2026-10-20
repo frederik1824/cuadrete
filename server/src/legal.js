@@ -204,6 +204,7 @@ export function purgeCompany(cid, actor = null, action = 'manual', { requireClos
   const subscription = get('SELECT status, deletion_due_at FROM subscriptions WHERE company_id=?', cid);
   if (requireClosed && subscription?.status !== 'canceled') throw new HttpError(400, 'Solo pueden eliminarse empresas con la cuenta cerrada (cancelada).');
   tx(() => {
+    run('DELETE FROM reviews WHERE company_id=? OR user_id IN (SELECT id FROM users WHERE company_id=?)', cid, cid);
     if (!ownerDelete) run('INSERT INTO platform_audit(actor_user_id, action, target_company_id, detail) VALUES(?,?,?,?)', actor, 'company.purged', null, JSON.stringify({ company_id: cid, company: company.name, actor_user_id: actor, trigger: action, purged_at: new Date().toISOString() }));
     run('UPDATE platform_audit SET actor_user_id=NULL WHERE actor_user_id IN (SELECT id FROM users WHERE company_id=?)', cid);
     run('UPDATE platform_audit SET target_company_id=NULL WHERE target_company_id=?', cid);

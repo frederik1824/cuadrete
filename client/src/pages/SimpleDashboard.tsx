@@ -1,3 +1,4 @@
+import { StartGuideCard } from '../components/StartGuide';
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { Boxes, CirclePlus, ContactRound, CreditCard, PackagePlus, Receipt, Store } from 'lucide-react';
@@ -58,6 +59,8 @@ export default function SimpleDashboard() {
 
   return <main className="sd-page">
     <header className="sd-heading"><div><p className="sd-date">{dateLabel}</p><h1>Hola, {firstName}</h1><p>Así va tu negocio.</p></div></header>
+
+    <StartGuideCard />
 
     <section className="sd-kpis" aria-label="Resumen del negocio">
       <article className="card sd-kpi"><span>Vendido hoy</span><strong>{money(todaySales)}</strong></article>

@@ -19,6 +19,7 @@ const RULES = [
   [/\b(el\s+mejor\s+erp|n[úu]mero\s+uno|#1\s+en)\b/i, 'superlativo comparativo'],
   [/inspirad[oa]\s+en\s+\w+/i, 'referencia a imitación de un tercero'],
 ];
+const STATIC_REVIEW_ARRAY = /\[[\s\S]{0,3000}?\]/g;
 
 function* files(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -33,9 +34,18 @@ test('el contenido público no incluye reseñas, competidores, marcas ni avales 
   const found = [];
   const list = [...scanDirs.flatMap((d) => [...files(path.join(root, d))]), ...scanFiles.map((f) => path.join(root, f))];
   for (const file of list) {
-    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    const source = fs.readFileSync(file, 'utf8');
+    const staticArrays = source.matchAll(STATIC_REVIEW_ARRAY);
+    for (const [array] of staticArrays) {
+      if (/\{[^{}]{0,1000}\b(?:quote|rating|initials)\s*:[^{}]{0,1000}\b(?:quote|rating|initials)\s*:/i.test(array)) {
+        found.push(`${path.relative(root, file)} → reseñas estáticas con citas`);
+      }
+    }
+    const lines = source.split('\n');
     lines.forEach((line, i) => {
-      for (const [re, why] of RULES) if (re.test(line)) found.push(`${path.relative(root, file)}:${i + 1} → ${why}: ${line.trim().slice(0, 90)}`);
+      for (const [re, why] of RULES) {
+        if (re.test(line)) found.push(`${path.relative(root, file)}:${i + 1} → ${why}: ${line.trim().slice(0, 90)}`);
+      }
     });
   }
   assert.deepEqual(found, [], `Se encontró contenido de riesgo:\n${found.join('\n')}`);

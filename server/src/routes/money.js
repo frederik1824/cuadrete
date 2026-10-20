@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
 import {
   h, HttpError, resolveTemplate, takeNumber, recalcSalesDoc, recalcPurchaseDoc, addMovement, today, round2,
@@ -181,11 +182,13 @@ export function createPayment(cid, userId, dir, b) {
       const number = takeNumber(cid, template, date);
       const id = insert('payments', { company_id: cid, direction: dir, number, contact_id: contact.id,
         account_id: account.id, date, method: b.method || 'cash', amount, notes: b.notes || null,
-        created_by: userId, kind: 'advance' });
+        created_by: userId, kind: 'advance', shift_id: b.shift_id || null });
       insert('bank_transactions', { company_id: cid, account_id: account.id, date, amount: dir === 'in' ? amount : -amount,
         description: `${dir === 'in' ? 'Anticipo recibido' : 'Anticipo a proveedor'} ${number} - ${contact.name}`,
         ref_type: dir === 'in' ? 'payment_in' : 'payment_out', ref_id: id });
       post(cid, 'payment', id);
+      touchActivity(cid, 'payments', { significant: true, countOp: !b.shift_id && !b.skipAnalyticsCount });
+      recordActivity(cid, 'first_payment', { module: 'payments', userId, dedupeKey: 'milestone:first_payment' });
       return id;
     }
     if (!b.account_id) throw new HttpError(400, 'Selecciona la cuenta bancaria o caja del pago.');
@@ -245,6 +248,8 @@ export function createPayment(cid, userId, dir, b) {
       if (r.purchase_doc_id) recalcPurchaseDoc(r.purchase_doc_id);
     }
     post(cid, 'payment', pid);
+    touchActivity(cid, 'payments', { significant: true, countOp: !b.shift_id && !b.skipAnalyticsCount });
+    recordActivity(cid, 'first_payment', { module: 'payments', userId, dedupeKey: 'milestone:first_payment' });
     return pid;
   });
 }

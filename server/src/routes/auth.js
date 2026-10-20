@@ -8,6 +8,7 @@ import { ensureLedger } from '../ledger.js';
 import { resolvePermissions, resolveProfile } from '../permissions.js';
 import { ensureCompanySubscription } from '../subscription.js';
 import { assertFinalLegal, legalDocuments, mandatoryLegal } from '../legal.js';
+import { recordActivity } from '../analytics/events.js';
 
 export const auth = Router();
 
@@ -169,6 +170,8 @@ auth.post('/accept-invitation', h(async (req, res) => {
     run('UPDATE users SET password_hash=?,active=1,email_verified_at=datetime(\'now\') WHERE id=?', passwordHash, invitation.user_id);
     run("UPDATE user_invitations SET used_at=datetime('now') WHERE id=?", invitation.id);
   });
+  const acceptedUser = get('SELECT company_id FROM users WHERE id=?', invitation.user_id);
+  recordActivity(acceptedUser.company_id, 'user_registered', { module: 'settings', userId: invitation.user_id, dedupeKey: `user_registered:${invitation.user_id}` });
   res.json({ ok: true, message: 'Tu cuenta está activa. Ya puedes iniciar sesión.' });
 }));
 
@@ -203,6 +206,9 @@ auth.post('/register', h(async (req, res) => {
     insert('sessions', { token: hashToken(token), token_hash: hashToken(token), user_id: uid, expires_at: sessionExpiry() });
     return uid;
   });
+  const registeredUser = get('SELECT company_id FROM users WHERE id=?', userId);
+  recordActivity(registeredUser.company_id, 'registered', { module: 'settings', dedupeKey: 'milestone:registered' });
+  recordActivity(registeredUser.company_id, 'user_registered', { module: 'settings', userId, dedupeKey: `user_registered:${userId}` });
   const url = `${String(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/verificar-correo?token=${encodeURIComponent(verificationToken)}`;
   sendInBackground({ to: mail, subject: 'Verifica tu correo de CUÁDRATE', template: {
     preheader: 'Falta un paso para activar tu cuenta de CUÁDRATE.',
@@ -240,6 +246,7 @@ auth.post('/login', h(async (req, res) => {
   }
   const token = newToken();
   insert('sessions', { token: hashToken(token), token_hash: hashToken(token), user_id: user.id, expires_at: sessionExpiry() });
+  recordActivity(user.company_id, 'first_login', { module: 'settings', userId: user.id, dedupeKey: `first_login:${user.id}` });
   res.json({ token, ...sessionPayload(user.id, false, true) });
 }));
 
@@ -259,6 +266,8 @@ function completeMfaLogin(req, userId) {
   const configured = get('SELECT enabled_at FROM user_mfa WHERE user_id=?', userId)?.enabled_at;
   insert('sessions', { token: hashToken(token), token_hash: hashToken(token), user_id: userId, expires_at: sessionExpiry(), mfa_verified_at: configured ? new Date().toISOString() : null });
   req.user = get('SELECT id, email FROM users WHERE id=?', userId);
+  const companyId = get('SELECT company_id FROM users WHERE id=?', userId)?.company_id;
+  recordActivity(companyId, 'first_login', { module: 'settings', userId, dedupeKey: `first_login:${userId}` });
   if (isPlatformAdmin(req.user)) audit(req, 'platform.login_verified');
   return { token, ...sessionPayload(userId, Boolean(configured), true) };
 }

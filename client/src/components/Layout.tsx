@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, BookOpen, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sun, User } from 'lucide-react';
+import { BarChart3, BookOpen, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Star, Sun, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { DOC_LABELS, fdate } from '../lib/format';
@@ -293,7 +293,20 @@ export default function Layout() {
                   )}
                 </div>
               ))}
-              {sec.domain === 'Sistema' && user?.platform_admin && user.mfa_verified && <div className="platform-side-links"><div className="nav-domain">Plataforma</div><NavLink to="/plataforma"><span className="nav-ico"><BarChart3 size={17}/></span><span className="txt">Resumen</span></NavLink><NavLink to="/plataforma/clientes"><span className="nav-ico"><User size={17}/></span><span className="txt">Clientes</span></NavLink><NavLink to="/plataforma/pagos"><span className="nav-ico"><CircleDollarSign size={17}/></span><span className="txt">Pagos</span></NavLink><NavLink to="/plataforma/planes"><span className="nav-ico"><Settings size={17}/></span><span className="txt">Planes</span></NavLink><NavLink to="/plataforma/respaldos"><span className="nav-ico"><Database size={17}/></span><span className="txt">Respaldos</span></NavLink><NavLink to="/plataforma/soporte"><span className="nav-ico"><User size={17}/></span><span className="txt">Soporte</span></NavLink><NavLink to="/plataforma/bitacora"><span className="nav-ico"><FileText size={17}/></span><span className="txt">Bitácora</span></NavLink></div>}
+              {sec.domain === 'Sistema' && user?.platform_admin && user.mfa_verified && (
+                <div className="platform-side-links">
+                  <div className="nav-domain">Plataforma</div>
+                  <NavLink to="/plataforma"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Resumen</span></NavLink>
+                  <NavLink to="/plataforma/clientes"><span className="nav-ico"><User size={17} /></span><span className="txt">Clientes</span></NavLink>
+                  <NavLink to="/plataforma/pagos"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Pagos</span></NavLink>
+                  <NavLink to="/plataforma/planes"><span className="nav-ico"><Settings size={17} /></span><span className="txt">Planes</span></NavLink>
+                  <NavLink to="/plataforma/inteligencia"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Inteligencia de clientes</span></NavLink>
+                  <NavLink to="/plataforma/resenas"><span className="nav-ico"><Star size={17} /></span><span className="txt">Reseñas</span></NavLink>
+                  <NavLink to="/plataforma/respaldos"><span className="nav-ico"><Database size={17} /></span><span className="txt">Respaldos</span></NavLink>
+                  <NavLink to="/plataforma/soporte"><span className="nav-ico"><User size={17} /></span><span className="txt">Soporte</span></NavLink>
+                  <NavLink to="/plataforma/bitacora"><span className="nav-ico"><FileText size={17} /></span><span className="txt">Bitácora</span></NavLink>
+                </div>
+              )}
               {sIdx < visibleSections.length - 1 && mini && <div className="sep" />}
             </div>
           ))}
@@ -382,6 +395,7 @@ export default function Layout() {
                 <Link to="/perfil"><User size={15} color="var(--slate-500)" /> Mi perfil</Link>
                 <Link to="/plan" onClick={() => setUserMenu(false)}><CircleDollarSign size={15} color="var(--slate-500)" /> Mi plan</Link>
                 <Link to="/seguridad/2fa"><User size={15} color="var(--slate-500)" /> Verificación en dos pasos</Link>
+                {user?.role === 'admin' && <Link to="/resena"><Star size={15} color="var(--slate-500)" /> Mi reseña</Link>}
                 <Link to="/ayuda"><User size={15} color="var(--slate-500)" /> Ayuda y soporte</Link>
                 <div className="theme-picker" role="group" aria-label="Tema de color">
                   <span>Tema</span>

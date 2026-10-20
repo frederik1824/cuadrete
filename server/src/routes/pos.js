@@ -310,7 +310,7 @@ pos.post('/sales', h((req, res) => {
 
   const id = tx(() => {
     const docId = createSalesDoc(req.cid, req.user.id, 'invoice', {
-      contact_id: contact.id, template_id: templateId, warehouse_id: r.warehouse_id, lines: applyPromotions(req.cid, manualLines), notes: b.notes,
+      contact_id: contact.id, template_id: templateId, warehouse_id: r.warehouse_id, shift_id: s.id, lines: applyPromotions(req.cid, manualLines), notes: b.notes,
       payment_method: credit ? 'credit' : 'cash', due_date: credit ? addDays(today(), contact.payment_term_days || 30) : today(),
     });
     run('UPDATE sales_docs SET shift_id=?, cash_tendered=? WHERE id=?', s.id, tendered, docId);

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { get, all, run, insert } from './db.js';
+import { recordActivity, touchActivity } from './analytics/events.js';
 
 export class HttpError extends Error {
   constructor(status, message, code) {
@@ -158,6 +159,7 @@ const MOVE_LABEL = { sale: 'Venta', remission: 'Conduce', credit_note: 'Devoluci
  * - Entradas de compra/ajuste recalculan el costo promedio ponderado.
  */
 export function addMovement(cid, { item_id, date, quantity, unit_cost = 0, ref_type, ref_id, note, warehouse_id }, depth = 0) {
+  if (!Number.isFinite(Number(quantity)) || Number(quantity) === 0) return;
   const item = get('SELECT * FROM items WHERE id=? AND company_id=?', item_id, cid);
   if (!item) return;
   const wh = warehouse_id || get('SELECT id FROM warehouses WHERE company_id=? AND is_default=1', cid)?.id;
@@ -187,6 +189,9 @@ export function addMovement(cid, { item_id, date, quantity, unit_cost = 0, ref_t
     ref_type, ref_id, note: note || MOVE_LABEL[ref_type] || null,
   });
   recalcItemQty(item_id);
+  const ownInventoryOperation = ['adjustment', 'transfer'].includes(ref_type);
+  touchActivity(cid, 'inventory', { significant: ownInventoryOperation, countOp: ownInventoryOperation });
+  if (ownInventoryOperation) recordActivity(cid, 'first_inventory', { module: 'inventory', dedupeKey: 'milestone:first_inventory' });
 }
 
 export function removeMovements(cid, refType, refId) {

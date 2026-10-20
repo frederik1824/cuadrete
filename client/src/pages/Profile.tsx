@@ -162,6 +162,8 @@ export default function Profile() {
         </div>
       </div>
 
+      {isAdmin && <p><Link to="/resena">Mi reseña</Link></p>}
+
       <ErrorBox error={error} />
 
       {/* 2. Tarjeta Hero de Identidad de Cuenta */}

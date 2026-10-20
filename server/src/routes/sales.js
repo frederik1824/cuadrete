@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
 import {
   h, HttpError, computeLines, resolveTemplate, takeNumber, addMovement, removeMovements,
@@ -240,6 +241,12 @@ export function createSalesDoc(cid, userId, type, b) {
     if (type === 'invoice' || type === 'sales_debit_note') recalcSalesDoc(docId);
     if (type === 'credit_note') run(`UPDATE sales_docs SET status='closed' WHERE id=?`, docId);
     post(cid, 'sales', docId);
+    if (type === 'invoice' && status !== 'draft') {
+      const isPos = Boolean(b.shift_id);
+      touchActivity(cid, isPos ? 'pos' : 'sales', { significant: true });
+      recordActivity(cid, 'first_sale', { module: isPos ? 'pos' : 'sales', userId, dedupeKey: 'milestone:first_sale' });
+      if (isPos) recordActivity(cid, 'first_pos_sale', { module: 'pos', userId, dedupeKey: 'milestone:first_pos_sale' });
+    }
     return docId;
   });
 }

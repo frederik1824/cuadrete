@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
 import { h, HttpError } from '../lib.js';
 import { audit, requirePlatformAdmin } from './auth.js';
+import { recordActivity } from '../analytics/events.js';
 import { cycleForDate, evaluateSubscription, getUsage } from '../subscription.js';
 import { pendingDeletion, purgeCompany } from '../legal.js';
 import { sendPlatformMail } from '../mailer.js';
@@ -149,6 +150,7 @@ function companyRow(id) {
 
 function recordPlatformPayment({ companyId, planId, amount, paidAt, method, reference, note, actorId, now }) {
   const subscription = companyRow(companyId);
+  const nextCode = get('SELECT code FROM plans WHERE id=?', planId)?.code;
   const periodStartDate = subscription.paid_until && Date.parse(subscription.paid_until) > Date.parse(now)
     ? new Date(subscription.paid_until)
     : new Date(now);
@@ -164,6 +166,7 @@ function recordPlatformPayment({ companyId, planId, amount, paidAt, method, refe
       status=CASE WHEN status IN ('suspended','canceled') THEN status ELSE 'active' END,
       grace_until=NULL,exceeded_at=NULL,updated_at=? WHERE company_id=?`,
   planId, `${periodEnd}T23:59:59.999Z`, now, companyId);
+  if (subscription.plan_code !== nextCode) recordActivity(companyId, 'plan_changed', { module: 'settings', meta: { from_plan_code: subscription.plan_code || null, to_plan_code: nextCode || null }, dedupeKey: `plan_changed:${now}` });
   return { paymentId, receiptNumber, periodStart, periodEnd };
 }
 
@@ -368,6 +371,7 @@ platformAdmin.put('/companies/:id/subscription', h((req, res) => {
   run(`UPDATE subscriptions SET plan_id = ?, status = COALESCE(?, status), grace_until = ?,
       notes = ?, updated_at = ? WHERE company_id = ?`,
   plan.id, status ?? null, graceValue, noteValue, new Date().toISOString(), id);
+  if (old.plan_id !== plan.id) recordActivity(id, 'plan_changed', { module: 'settings', meta: { from_plan_code: old.plan_code || null, to_plan_code: get('SELECT code FROM plans WHERE id=?', plan.id)?.code || null }, dedupeKey: `plan_changed:${new Date().toISOString()}` });
   audit(req, 'platform.subscription.updated', id, {
     plan_id: plan.id,
     status: status ?? old.status,

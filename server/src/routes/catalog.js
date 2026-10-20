@@ -9,6 +9,7 @@ import { assertValidIdentification, normalizeIdentification } from '../dgii.js';
 import { parsePaging, setPageHeaders } from '../pagination.js';
 import { assertUserSeatAvailable } from '../subscription.js';
 import { imageUsage, normalizeProductImage } from '../images.js';
+import { recordActivity, recordConfiguredIfReady } from '../analytics/events.js';
 
 export const catalog = Router();
 
@@ -42,6 +43,16 @@ function crud(path, table, fields, { list, required = ['name'], inUse, adminOnly
     const id = tx(() => {
       const newId = insert(table, { ...data, company_id: req.cid });
       afterSave?.(req, newId);
+      if (table === 'items') {
+        recordActivity(req.cid, 'first_item', { module: 'settings', userId: req.user.id, dedupeKey: 'milestone:first_item' });
+        recordConfiguredIfReady(req.cid, req.user.id);
+      } else if (table === 'contacts') {
+        const contact = get('SELECT is_client,name,system_key FROM contacts WHERE id=? AND company_id=?', newId, req.cid);
+        if (contact?.is_client && !contact.system_key && contact.name !== 'Consumidor final') {
+          recordActivity(req.cid, 'first_contact', { module: 'settings', userId: req.user.id, dedupeKey: 'milestone:first_contact' });
+          recordConfiguredIfReady(req.cid, req.user.id);
+        }
+      }
       return newId;
     });
     res.status(201).json(get(`SELECT * FROM ${table} WHERE id=?`, id));
@@ -401,14 +412,17 @@ catalog.get('/company', h((req, res) => res.json(get('SELECT id,name,trade_name,
 catalog.put('/company/ui-mode', requireAdmin, h((req, res) => {
   const mode = req.body?.mode;
   if (mode !== 'simple' && mode !== 'advanced') throw new HttpError(400, 'El modo debe ser simple o advanced.');
+  const previousMode = get('SELECT ui_mode FROM companies WHERE id=?', req.cid)?.ui_mode;
   run('UPDATE companies SET ui_mode=?,ui_mode_pending=0 WHERE id=?', mode, req.cid);
   teamEvents(req.cid, req.user.id, 'cambió_modo_interfaz', { ui_mode: mode });
+  if (previousMode !== mode) recordActivity(req.cid, 'mode_changed', { module: 'settings', userId: req.user.id, dedupeKey: `mode_changed:${new Date().toISOString()}`, meta: { to: mode } });
   res.json(get('SELECT ui_mode,ui_mode_pending FROM companies WHERE id=?', req.cid));
 }));
 catalog.put('/company', requireAdmin, h((req, res) => {
   const data = pick(req.body || {}, ['name', 'trade_name', 'rnc', 'address', 'city', 'phone', 'email', 'website', 'currency', 'regime', 'invoice_terms']);
   const keys = Object.keys(data);
   if (keys.length) run(`UPDATE companies SET ${keys.map((k) => `${k}=?`).join(',')} WHERE id=?`, ...keys.map((k) => data[k]), req.cid);
+  recordConfiguredIfReady(req.cid, req.user.id);
   res.json(get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms,created_at FROM companies WHERE id=?', req.cid));
 }));
 catalog.put('/company/logo', requireAdmin, h((req, res) => {

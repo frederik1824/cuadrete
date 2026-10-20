@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { all, get, run } from '../db.js';
+import { reviewEligibility } from '../reviews.js';
 
 export const notifications = Router();
 
@@ -7,6 +8,19 @@ notifications.get('/', (req, res) => {
   const cid = req.cid;
   const uid = req.user.id;
   const items = [];
+
+  if (reviewEligibility(req.user).eligible) items.push({
+    id: `review-prompt-${uid}`,
+    type: 'info',
+    category: 'Tu opinión',
+    category_key: 'review',
+    title: '¿Cómo te va con CUÁDRATE?',
+    message: 'Cuéntanos tu experiencia y ayuda a otros negocios a conocernos.',
+    link: '/resena',
+    action_label: 'Dejar mi reseña',
+    created_at: new Date().toISOString(),
+    priority: 4,
+  });
 
   // 1. Suscripción y Período de gracia
   const sub = get(`

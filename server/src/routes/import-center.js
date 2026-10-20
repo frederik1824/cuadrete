@@ -5,6 +5,7 @@ import { assertValidIdentification, normalizeIdentification } from '../dgii.js';
 import { post } from '../ledger.js';
 import { readXlsx } from '../xlsx.js';
 import { resolvePermissions } from '../permissions.js';
+import { recordActivity, touchActivity } from '../analytics/events.js';
 
 export const importCenter = Router();
 
@@ -195,6 +196,8 @@ function applyRow(cid, batchId, kind, row, userId) {
       if (!warehouse) throw new HttpError(400, 'No existe un almacén predeterminado para registrar existencias.');
       const ref = Date.now() * 1000 + Number(row._row || 0);
       const movementId = insert('inventory_movements', { company_id: cid, item_id: itemId, date: today(), quantity, unit_cost: values.cost, ref_type: 'adjustment', ref_id: ref, note: 'Cantidad inicial importada', warehouse_id: warehouse.id });
+      touchActivity(cid, 'inventory', { significant: true });
+      recordActivity(cid, 'first_inventory', { module: 'inventory', dedupeKey: 'milestone:first_inventory' });
       remember(batchId, cid, 'inventory_movements', movementId);
       post(cid, 'adjustment', ref);
       for (const entry of all("SELECT id FROM journal_entries WHERE company_id=? AND ref_type='adjustment' AND ref_id=?", cid, ref)) remember(batchId, cid, 'journal_entries', entry.id);
@@ -206,6 +209,8 @@ function applyRow(cid, batchId, kind, row, userId) {
     if (!warehouse) throw new HttpError(400, 'No existe un almacén para registrar existencias.');
     const ref = -insert('inventory_adjustments', { company_id: cid, warehouse_id: warehouse.id, number: `IMP-${Date.now()}-${row._row}`, date: today(), reason: 'Existencia inicial', created_by: userId });
     const movementId = insert('inventory_movements', { company_id: cid, item_id: item.id, date: today(), quantity: numeric(row.quantity, 'Existencia'), unit_cost: numeric(row.cost || item.cost, 'Costo'), ref_type: 'adjustment', ref_id: ref, note: 'Importación inicial', warehouse_id: warehouse.id });
+    touchActivity(cid, 'inventory', { significant: true });
+    recordActivity(cid, 'first_inventory', { module: 'inventory', dedupeKey: 'milestone:first_inventory' });
     remember(batchId, cid, 'inventory_movements', movementId);
     post(cid, 'adjustment', ref);
     remember(batchId, cid, 'inventory_adjustments', -ref);

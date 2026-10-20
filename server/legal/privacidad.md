@@ -1,7 +1,7 @@
 ---
 slug: privacidad
 title: Política de privacidad
-version: 2026-10-15-borrador
+version: 2026-10-20-borrador
 ---
 > **BORRADOR — pendiente de revisión por un abogado dominicano. Verificar el cumplimiento de la Ley 172-13 y su normativa complementaria. No publicar sin aprobación legal.**
 
@@ -19,10 +19,14 @@ version: 2026-10-15-borrador
 - **Cuenta:** nombre, correo electrónico, contraseña (almacenada cifrada, nunca en texto claro), datos de la empresa, RNC, dirección y teléfono.
 - **Uso y seguridad:** fecha y hora de acceso, dirección IP, tipo de navegador, eventos de seguridad (intentos fallidos, verificación en dos pasos), consumo acumulado de facturas y montos.
 - **Soporte:** los mensajes que nos envías por los tickets.
+- **Reseñas (opcional):** si decides dejar una reseña, tratamos la calificación, el texto, el nombre y el cargo que indiques y, si lo autorizas, el nombre de tu empresa.
 - **Contenido de tu empresa:** la información que ingresas; no la usamos para otros fines ni la vendemos.
 
 ## 3. Finalidades y base
-Prestar y mantener el Servicio; autenticar usuarios y proteger las cuentas; facturar y gestionar planes; atender soporte; cumplir obligaciones legales; mejorar la seguridad y estabilidad. La base es la ejecución del contrato contigo, tu consentimiento cuando se requiera, el cumplimiento de obligaciones legales y nuestro interés legítimo en la seguridad del Servicio.
+Prestar y mantener el Servicio; autenticar usuarios y proteger las cuentas; facturar y gestionar planes; atender soporte; cumplir obligaciones legales; mejorar la seguridad y estabilidad; y, solo si lo autorizas expresamente, publicar tu reseña en el sitio web de CUÁDRATE. La base es la ejecución del contrato contigo, tu consentimiento cuando se requiera, el cumplimiento de obligaciones legales y nuestro interés legítimo en la seguridad del Servicio.
+
+### Reseñas de clientes
+Podemos invitarte, mediante una notificación dentro de la plataforma, a dejar una reseña de tu experiencia. Es voluntaria. Una reseña solo se publica en nuestro sitio web si marcas la casilla de autorización y después de que la revisemos; se muestra únicamente con el nombre y el cargo que tú escribas y, si lo decides, el nombre de tu empresa. No publicamos tu correo ni otros datos de tu cuenta. Puedes editar o retirar tu reseña en cualquier momento desde tu cuenta (Mi reseña); al retirarla o al eliminar tu cuenta, se elimina de nuestros sistemas y deja de mostrarse. Si la editas, vuelve a revisión antes de publicarse de nuevo. Podemos rechazar u ocultar reseñas que incluyan datos de contacto, contenido ofensivo o información falsa. Puedes pedirnos que no volvamos a invitarte a dejar una reseña.
 
 ## 4. Con quién compartimos datos
 No vendemos datos personales. Podemos compartirlos con proveedores que nos ayudan a operar (alojamiento, correo, respaldos) bajo obligaciones de confidencialidad, con autoridades cuando la ley lo exija, y, si utilizas la facturación electrónica, con la DGII a través de tus propios envíos. Lista de proveedores principales: {{LISTA_PROVEEDORES}}.

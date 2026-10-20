@@ -47,16 +47,24 @@ export function layoutHtml({ preheader = '', bodyHtml, entity, year, helpUrl }) 
 </td></tr></table></body></html>`;
 }
 
+/** Enlace de baja para mensajes de seguimiento (no se usa en correos transaccionales). */
+function unsubscribeHtml(unsubscribe) {
+  if (!unsubscribe?.url) return '';
+  return `<p style="margin:8px 0 16px;font-size:13px;line-height:1.5;color:${COLOR.muted};font-family:${FONT}">Si no quieres recibir estos mensajes de seguimiento, <a href="${escapeHtml(unsubscribe.url)}" style="color:#0b7a6b">date de baja aquí</a>. Los correos de tu cuenta (seguridad y facturación) seguirán llegando.</p>`;
+}
+
 /** Correo transaccional con título, párrafos, botón opcional y nota (p. ej. vencimiento del enlace). */
-export function renderEmail({ preheader, title, paragraphs = [], button, note, afterNote }, ctx) {
+export function renderEmail({ preheader, title, paragraphs = [], button, note, afterNote, unsubscribe }, ctx) {
   const bodyHtml = [
     title ? `<h1 style="margin:0 0 18px;font-family:${FONT};font-size:24px;line-height:1.3;color:${COLOR.petrol}">${escapeHtml(title)}</h1>` : '',
     paragraphsHtml(paragraphs),
     buttonHtml(button),
     note ? `<p style="margin:0 0 16px;padding:12px 14px;background:${COLOR.bg};border-left:3px solid ${COLOR.turquoise};border-radius:6px;font-family:${FONT};font-size:14px;line-height:1.5;color:${COLOR.muted}">${escapeHtml(note)}</p>` : '',
     afterNote ? paragraphsHtml([afterNote]) : '',
+    unsubscribeHtml(unsubscribe),
   ].join('');
-  const text = [title, ...paragraphs, button?.url ? `${button.label}: ${button.url}` : '', note, afterNote].filter(Boolean).join('\n\n');
+  const unsubscribeText = unsubscribe?.url ? `Si no quieres recibir estos mensajes de seguimiento: ${unsubscribe.url}` : '';
+  const text = [title, ...paragraphs, button?.url ? `${button.label}: ${button.url}` : '', note, afterNote, unsubscribeText].filter(Boolean).join('\n\n');
   return { html: layoutHtml({ preheader: preheader || title || '', bodyHtml, ...ctx }), text };
 }
 

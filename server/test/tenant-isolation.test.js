@@ -75,9 +75,11 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   const withId = routes.filter((route) => route.split(' ')[1].split('/').some((part) => part.startsWith(':')));
   // Express 5 no conserva el prefijo de montaje en la capa de router. Este inventario
   // evita que aparezca una nueva ruta con parámetro sin actualizar explícitamente la auditoría.
-  // Las rutas de detalle/acciones de tickets (cliente y plataforma) se filtran por empresa
+  // Las rutas de detalle/acciones de tickets (cliente y plataforma) y la moderación de reseñas se filtran por empresa
   // o requieren requirePlatformAdmin y también quedan incluidas en tenant-sweep.
-  assert.equal(withId.length, 141, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
+  // excluyen la empresa interna y escriben en la bitácora.
+  assert.equal(withId.length, 148, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');
