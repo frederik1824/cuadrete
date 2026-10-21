@@ -12,6 +12,7 @@ import {
 } from '../components/ui';
 import MoreOptions from '../components/MoreOptions';
 import { useUiMode } from '../lib/mode';
+import DuplicateCodesNotice from '../components/DuplicateCodesNotice';
 
 type StagedImage = { image: string; thumb: string } | 'remove' | null;
 
@@ -485,6 +486,8 @@ export function ItemsList() {
     <>
       <PageHeader title="Catálogo de Productos y Servicios" sub="Inventario, listas de precios y control de costos"
         actions={<>{writable && <><button className="btn" data-tour="item-import" onClick={() => { setImportOpen(true); setImportSummary(null); setImportError(''); }}><Upload size={16} /> Importar productos</button><button className="btn primary" data-tour="item-new" onClick={() => setEdit({})}><Plus size={16} /> Nuevo ítem</button></>}</>} />
+
+      <DuplicateCodesNotice refreshKey={reloadKey} />
 
       <div className="doc-kpis-bar items-kpis">
         <div className="card doc-kpi-card item-kpi-value">

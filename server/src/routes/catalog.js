@@ -160,6 +160,32 @@ function numeric(value, label, { optional = false, min = 0, max = Infinity } = {
   return n;
 }
 
+// SKU (referencia) y código de barras no pueden repetirse dentro de una empresa. La comparación ignora mayúsculas y
+// espacios sobrantes; los vacíos no cuentan. Incluye productos inactivos y variantes (siguen ocupando el código).
+const cleanCode = (value) => String(value ?? '').trim() || null;
+const CODE_FIELDS = [['reference', 'SKU'], ['barcode', 'código de barras']];
+
+function findItemByCode(cid, column, value, exceptId = null) {
+  return get(`SELECT id, name FROM items WHERE company_id=? AND lower(trim(${column}))=lower(?) AND id<>?`,
+    cid, value, exceptId ?? 0);
+}
+
+export function assertUniqueItemCodes(cid, data, exceptId = null) {
+  for (const [column, label] of CODE_FIELDS) {
+    if (!(column in data)) continue;
+    data[column] = cleanCode(data[column]);
+    if (!data[column]) continue;
+    const clash = findItemByCode(cid, column, data[column], exceptId);
+    if (clash) throw new HttpError(409, `El ${label} "${data[column]}" ya está en uso por el producto "${clash.name}".`);
+  }
+}
+
+function nextFreeReference(cid, base, start) {
+  let n = start;
+  while (findItemByCode(cid, 'reference', `${base}-${n}`)) n += 1;
+  return n;
+}
+
 function importItemRows(cid, rows) {
   const result = { total: rows.length, imported: 0, updated: 0, failed: 0, errors: [] };
   let stockRef = Math.max(Date.now() * 1000, Number(get("SELECT COALESCE(MAX(ref_id),0) n FROM inventory_movements WHERE ref_type='adjustment'")?.n || 0) + 1);
@@ -179,7 +205,11 @@ function importItemRows(cid, rows) {
       const barcode = String(row.barcode || '').trim() || null;
       const categoryName = String(row.category || '').trim();
       const category = categoryName ? get('SELECT id FROM item_categories WHERE company_id=? AND name=? COLLATE NOCASE', cid, categoryName) : null;
-      const existing = sku ? get('SELECT * FROM items WHERE company_id=? AND reference=?', cid, sku) : null;
+      const existing = sku ? get('SELECT * FROM items WHERE company_id=? AND lower(trim(reference))=lower(?)', cid, sku) : null;
+      if (barcode) {
+        const clash = findItemByCode(cid, 'barcode', barcode, existing?.id ?? null);
+        if (clash) throw new HttpError(409, `El código de barras "${barcode}" ya está en uso por el producto "${clash.name}".`);
+      }
       tx(() => {
         const categoryId = category?.id || (categoryName ? insert('item_categories', { company_id: cid, name: categoryName }) : null);
         const tax = taxRate === null ? null : get('SELECT id FROM taxes WHERE company_id=? AND ABS(percentage-?)<0.0001 ORDER BY type=\'ITBIS\' DESC, id LIMIT 1', cid, taxRate);
@@ -307,7 +337,9 @@ crud('items', 'items',
       const pagingParams = page.paged ? [page.limit, page.offset] : [];
       return all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams);
     },
-    beforeSave: (_req, data, existing) => {
+    beforeSave: (req, data, existing) => {
+      // En PUT el tercer argumento es el id de la ruta; en POST no hay registro previo.
+      assertUniqueItemCodes(req.cid, data, existing ? Number(existing?.id ?? existing) : null);
       // Por defecto un producto nuevo no se vende sin existencias; vender en negativo se activa a propósito.
       if (!existing && data.allow_negative === undefined) data.allow_negative = 0;
       if (Array.isArray(data.tax_ids)) {
@@ -320,6 +352,22 @@ crud('items', 'items',
       'El ítem tiene movimientos. Puedes desactivarlo en lugar de eliminarlo.'
     ),
   });
+
+// Códigos repetidos que ya existían antes de exigir unicidad: el administrador puede corregirlos o desactivarlos.
+catalog.get('/items-duplicates', h((req, res) => {
+  const groups = [];
+  for (const [column, label] of CODE_FIELDS) {
+    const rows = all(`SELECT lower(trim(${column})) code, MIN(${column}) shown, COUNT(*) n FROM items
+      WHERE company_id=? AND ${column} IS NOT NULL AND trim(${column})<>'' GROUP BY lower(trim(${column})) HAVING COUNT(*)>1
+      ORDER BY n DESC, code LIMIT 200`, req.cid);
+    for (const row of rows) {
+      const items = all(`SELECT id, name, active FROM items WHERE company_id=? AND lower(trim(${column}))=? ORDER BY id`,
+        req.cid, row.code);
+      groups.push({ field: column, label, code: row.shown, items });
+    }
+  }
+  res.json({ total: groups.length, groups });
+}));
 
 // Crear ítem con cantidad inicial
 catalog.post('/items/:id/initial-stock', h((req, res) => {
@@ -706,6 +754,7 @@ catalog.post('/items/:id/variants', h((req, res) => {
     for (const c of combos) {
       const label = c.join(' / ');
       if (get('SELECT 1 FROM items WHERE parent_id=? AND variant_label=?', parent.id, label)) continue;
+      if (parent.reference) n = nextFreeReference(req.cid, parent.reference, n + 1) - 1;
       insert('items', {
         company_id: req.cid, type: 'product', name: `${parent.name} - ${label}`, variant_label: label, parent_id: parent.id,
         reference: parent.reference ? `${parent.reference}-${++n}` : null, category_id: parent.category_id, unit: parent.unit,

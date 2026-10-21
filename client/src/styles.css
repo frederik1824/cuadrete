@@ -4369,7 +4369,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 /* Header estructurado del Carrito */
 .pos-cart-header {
   padding: 12px 14px;
-  background: #F8FAFC;
+  background: var(--surface-2);
   border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -4539,7 +4539,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   width: 68px;
   height: 68px;
   border-radius: 50%;
-  background: #F1F5F9;
+  background: var(--surface-2);
   color: var(--slate-400);
   display: grid;
   place-items: center;
@@ -4632,7 +4632,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 .pos-qty-stepper {
   display: inline-flex;
   align-items: center;
-  background: #F1F5F9;
+  background: var(--surface-2);
   border: 1px solid var(--slate-200);
   border-radius: var(--radius-md);
   padding: 1px;
@@ -4699,7 +4699,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: #F8FAFC;
+  background: var(--surface-2);
 }
 .pos-totals-breakdown {
   display: flex;
@@ -4769,7 +4769,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 
 /* Modal de Cobro y Métodos */
 .pos-pay-row {
-  background: #F8FAFC;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 14px 16px;
@@ -4925,7 +4925,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   max-width: 340px;
   margin: 0 auto;
   width: 100%;
-  background: #ffffff;
+  background: var(--surface);
 }
 .pos-ticket-preview h1 { font-size: 14px; margin: 0; text-align: center; }
 .pos-ticket-preview .c { text-align: center; }
@@ -5029,7 +5029,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 
 .recon-dropzone {
   border: 2px dashed #CBD5E1;
-  background: #F8FAFC;
+  background: var(--surface-2);
   border-radius: var(--radius-lg);
   padding: 32px 24px;
   text-align: center;
@@ -7301,3 +7301,86 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 .start-guide-steps li svg { flex: none; color: var(--muted); }
 .start-guide-steps li.done svg { color: var(--cq-turquoise-600); }
 .start-guide-steps li.done strong { text-decoration: line-through; color: var(--muted); }
+
+/* Carrito del POS: estilos del marcado vigente de Pos.tsx (cabecera, herramientas y líneas del carrito).
+   Antes estas clases no tenían reglas y el carrito se veía apilado y sin formato. */
+.pos-cart-head {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-client-selector-btn {
+  flex: 1 1 100%;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  font-weight: 650;
+}
+.pos-client-selector-btn .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-cart-tools { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; }
+.pos-cart-tools .btn { flex: 1 1 auto; justify-content: center; }
+
+.pos-line { display: flex; flex-direction: column; gap: 8px; }
+.pos-line-primary { min-width: 0; display: grid; gap: 2px; }
+.pos-line-secondary { display: flex; align-items: center; gap: 6px; }
+.pos-line-secondary .pos-line-subtotal { margin-left: auto; }
+.pos-qty {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  padding: 1px;
+}
+.pos-qty-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+}
+.pos-qty-btn:hover { color: var(--brand); }
+.pos-qty-input {
+  width: 44px;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  text-align: center;
+  font-weight: 750;
+  font-size: 13.5px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+.pos-line-remove:hover { background: var(--red-bg); color: var(--red); }
+.pos-cart-clear-bar {
+  padding: 6px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* Aviso de códigos repetidos en el catálogo */
+.dup-codes-notice { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
+.dup-codes-notice svg { flex: none; margin-top: 2px; }
+.dup-codes-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
