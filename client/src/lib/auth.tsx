@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api';
-import { readPlatformView } from './platformView.js';
+import { clearPlatformView, readPlatformView } from './platformView.js';
 
 export type ModuleKey = 'sales' | 'purchases' | 'contacts' | 'inventory' | 'banks' | 'accounting' | 'reports' | 'settings' | 'pos' | 'fixed_assets' | 'ecf';
 export type User = { id: number; name: string; email: string; role: string; company_id: number; email_verified_at?: string | null; legal_pending?: { slug: string; title: string; version: string }[]; platform_admin?: boolean; mfa_enabled?: boolean; mfa_verified?: boolean; permissions: Record<ModuleKey, 'none' | 'read' | 'write'>; profile: { id: number | null; name: string } };
@@ -39,6 +39,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem('devs_erp_platform_view', view); } catch { /* noop */ }
   };
 
+  const resetPlatformView = () => {
+    setPlatformViewState('platform');
+    try { clearPlatformView(sessionStorage); } catch { /* noop */ }
+  };
+
   useEffect(() => {
     if (user?.platform_admin && user.mfa_verified) setPlatformViewState(initialPlatformView());
   }, [user?.id, user?.platform_admin, user?.mfa_verified]);
@@ -47,11 +52,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getToken()) { setReady(true); return; }
     api.get('/auth/me')
       .then((d) => { setUser(d.user); setCompany(d.company); })
-      .catch(() => setToken(null))
+      .catch(() => { setToken(null); resetPlatformView(); })
       .finally(() => setReady(true));
   }, []);
 
   const accept = (d: { token: string; user: User; company: Company }) => {
+    resetPlatformView();
     setToken(d.token);
     setUser(d.user);
     setCompany(d.company);
@@ -70,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       logout: () => {
         api.post('/auth/logout').catch(() => {});
+        resetPlatformView();
         setToken(null);
         setUser(null);
         setCompany(null);

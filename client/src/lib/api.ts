@@ -1,3 +1,5 @@
+import { clearPlatformView } from './platformView.js';
+
 const TOKEN_KEY = 'devs_erp_token';
 
 export const getToken = () => {
@@ -30,6 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/')) {
       setToken(null);
+      try { clearPlatformView(sessionStorage); } catch { /* storage unavailable */ }
       window.location.href = '/login';
     }
     throw new ApiError(res.status, data.error || 'Ocurrió un error inesperado.', data.code);
