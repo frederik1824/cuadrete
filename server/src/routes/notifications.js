@@ -7,7 +7,7 @@ import { isPlatformAdmin } from './auth.js';
 
 export const notifications = Router();
 
-notifications.get('/', (req, res) => {
+function buildNotifications(req) {
   const cid = req.cid;
   const uid = req.user.id;
   const items = [];
@@ -23,11 +23,12 @@ notifications.get('/', (req, res) => {
     action_label: 'Dejar mi reseña',
     created_at: new Date().toISOString(),
     priority: 4,
+    fingerprint: 'fixed',
   });
 
   if (isPlatformAdmin(req.user) && req.mfaVerified) {
     const signups = signupNotification();
-    if (signups) items.push(signups);
+    if (signups) items.push({ ...signups, fingerprint: 'fixed' });
   }
 
   // 1. Suscripción y Período de gracia
@@ -54,6 +55,7 @@ notifications.get('/', (req, res) => {
         action_label: 'Cambiar de plan',
         created_at: sub.exceeded_at || new Date().toISOString(),
         priority: 1,
+        fingerprint: 'gracia',
       });
     } else if (sub.status === 'warning') {
       items.push({
@@ -67,6 +69,7 @@ notifications.get('/', (req, res) => {
         action_label: 'Ver planes',
         created_at: new Date().toISOString(),
         priority: 2,
+        fingerprint: 'aviso',
       });
     } else if (sub.status === 'readonly' || sub.status === 'suspended') {
       items.push({
@@ -80,6 +83,7 @@ notifications.get('/', (req, res) => {
         action_label: 'Reactivar cuenta',
         created_at: new Date().toISOString(),
         priority: 1,
+        fingerprint: 'solo-lectura',
       });
     }
   }
@@ -93,7 +97,7 @@ notifications.get('/', (req, res) => {
     WHERE s.company_id = ? AND s.doc_type = 'invoice' AND s.status = 'open'
       AND s.due_date IS NOT NULL AND date(s.due_date) <= date('now')
     ORDER BY s.due_date ASC
-    LIMIT 8
+    LIMIT 500
   `, cid);
 
   for (const doc of overdueSales) {
@@ -105,10 +109,11 @@ notifications.get('/', (req, res) => {
       category_key: 'sales',
       title: 'Factura por cobrar vencida',
       message: `${doc.number ? 'Factura ' + doc.number : 'Factura de venta'} (${doc.contact_name || 'Cliente'}): venció el ${doc.due_date}. Balance pendiente: RD$ ${balanceFmt}.`,
-      link: '/ingresos/facturas',
+      link: `/ingresos/facturas/${doc.id}`,
       action_label: 'Cobrar factura',
       created_at: doc.due_date,
       priority: 2,
+      fingerprint: 'vencida',
     });
   }
 
@@ -121,7 +126,7 @@ notifications.get('/', (req, res) => {
     WHERE p.company_id = ? AND p.doc_type = 'bill' AND p.status = 'open'
       AND p.due_date IS NOT NULL AND date(p.due_date) <= date('now')
     ORDER BY p.due_date ASC
-    LIMIT 8
+    LIMIT 500
   `, cid);
 
   for (const doc of overduePurchases) {
@@ -133,10 +138,11 @@ notifications.get('/', (req, res) => {
       category_key: 'purchases',
       title: 'Cuenta por pagar vencida',
       message: `${doc.number ? 'Factura ' + doc.number : 'Factura de compra'} (${doc.contact_name || 'Proveedor'}): venció el ${doc.due_date}. Balance por pagar: RD$ ${balanceFmt}.`,
-      link: '/gastos/facturas',
+      link: `/gastos/facturas/${doc.id}`,
       action_label: 'Registrar pago',
       created_at: doc.due_date,
       priority: 3,
+      fingerprint: 'vencida',
     });
   }
 
@@ -147,7 +153,7 @@ notifications.get('/', (req, res) => {
     WHERE company_id = ? AND active = 1 AND track_inventory = 1 AND type = 'product'
       AND quantity <= COALESCE(min_quantity, 5)
     ORDER BY quantity ASC
-    LIMIT 10
+    LIMIT 500
   `, cid);
 
   for (const item of lowStock) {
@@ -159,10 +165,11 @@ notifications.get('/', (req, res) => {
       category_key: 'inventory',
       title: isOut ? 'Producto sin existencias' : 'Stock mínimo alcanzado',
       message: `${item.name}${item.reference ? ' [' + item.reference + ']' : ''}: quedan ${item.quantity} ${item.unit || 'uds'} (mínimo: ${item.min_qty}).`,
-      link: '/inventario/items',
-      action_label: isOut ? 'Ver inventario' : 'Reabastecer',
+      link: `/inventario/items?item=${encodeURIComponent(item.id)}`,
+      action_label: isOut ? 'Ver producto' : 'Reabastecer',
       created_at: new Date().toISOString(),
       priority: isOut ? 1 : 2,
+      fingerprint: isOut ? 'agotado' : 'bajo',
     });
   }
 
@@ -184,10 +191,11 @@ notifications.get('/', (req, res) => {
           category_key: 'tax',
           title: 'Secuencia NCF por agotarse',
           message: `${ncf.name} (${ncf.prefix}): solo quedan ${Math.max(0, left)} comprobantes disponibles en la secuencia.`,
-          link: '/configuracion?tab=ncf',
+          link: '/configuracion?tab=numeraciones',
           action_label: 'Solicitar NCF',
           created_at: new Date().toISOString(),
           priority: left <= 5 ? 1 : 2,
+          fingerprint: left <= 5 ? 'critico' : 'bajo',
         });
       }
     }
@@ -202,36 +210,64 @@ notifications.get('/', (req, res) => {
           category_key: 'tax',
           title: daysUntil <= 0 ? 'Secuencia NCF vencida' : 'Secuencia NCF próxima a vencer',
           message: `${ncf.name} (${ncf.prefix}): ${daysUntil <= 0 ? 'venció el' : 'vence el'} ${ncf.valid_until} (${daysUntil <= 0 ? '¡Vencida!' : daysUntil + ' días restantes'}).`,
-          link: '/configuracion?tab=ncf',
+          link: '/configuracion?tab=numeraciones',
           action_label: 'Actualizar fecha',
           created_at: ncf.valid_until,
           priority: daysUntil <= 7 ? 1 : 2,
+          fingerprint: daysUntil <= 0 ? 'vencida' : daysUntil <= 7 ? 'semana' : 'mes',
         });
       }
     }
   }
 
   // Ordenar por prioridad (1 = crítico, 2 = advertencia, etc.)
-  items.sort((a, b) => a.priority - b.priority);
+  return items.sort((a, b) => a.priority - b.priority);
+}
 
-  // Leer estado de leído por usuario
+notifications.get('/', (req, res) => {
+  const cid = req.cid;
+  const uid = req.user.id;
+  const items = buildNotifications(req);
+  const currentIds = new Set(items.map((item) => item.id));
+  for (const row of all('SELECT notification_id FROM user_notification_dismissals WHERE user_id = ?', uid)) {
+    if (!currentIds.has(row.notification_id)) run('DELETE FROM user_notification_dismissals WHERE user_id = ? AND notification_id = ?', uid, row.notification_id);
+  }
+  const dismissals = all('SELECT notification_id, fingerprint FROM user_notification_dismissals WHERE user_id = ?', uid);
+  const dismissed = new Map(dismissals.map((row) => [row.notification_id, row.fingerprint]));
+  let visibleItems = items.filter((item) => !dismissed.has(item.id) || dismissed.get(item.id) !== item.fingerprint);
+  const caps = { sales: 8, purchases: 8, inventory: 10 };
+  const used = new Map();
+  visibleItems = visibleItems.filter((item) => {
+    const cap = caps[item.category_key];
+    if (!cap) return true;
+    const count = used.get(item.category_key) || 0;
+    if (count >= cap) return false;
+    used.set(item.category_key, count + 1);
+    return true;
+  });
   const readRows = all('SELECT notification_id FROM user_notifications_read WHERE user_id = ?', uid);
   const readSet = new Set(readRows.map((r) => r.notification_id));
-
-  const notificationsWithRead = items.map((item) => ({
-    ...item,
-    read: readSet.has(item.id),
-  }));
-
+  const notificationsWithRead = visibleItems.map((item) => ({ ...item, read: readSet.has(item.id) }));
   const unreadCount = notificationsWithRead.filter((n) => !n.read).length;
   const cap = listHardCap();
   if (notificationsWithRead.length > cap) setTruncatedHeaders(res, notificationsWithRead.length, { route: '/notifications', companyId: cid, limit: cap });
+  res.json({ unread_count: unreadCount, total_count: notificationsWithRead.length, notifications: notificationsWithRead.slice(0, cap) });
+});
 
-  res.json({
-    unread_count: unreadCount,
-    total_count: notificationsWithRead.length,
-    notifications: notificationsWithRead.slice(0, cap),
-  });
+notifications.post('/dismiss', (req, res) => {
+  const uid = req.user.id;
+  const body = req.body || {};
+  const ids = body.all === true ? (Array.isArray(body.ids) ? body.ids : []) : (body.id ? [body.id] : []);
+  const requested = [...new Set(ids.slice(0, 200).map(String))];
+  if (!requested.length) return res.json({ ok: true });
+  const current = [];
+  const generated = new Map(buildNotifications(req).map((item) => [item.id, item.fingerprint]));
+  for (const id of requested) {
+    const fingerprint = generated.get(id);
+    if (fingerprint) current.push([uid, id, fingerprint]);
+  }
+  for (const row of current) run('INSERT OR REPLACE INTO user_notification_dismissals (user_id, notification_id, fingerprint) VALUES (?, ?, ?)', ...row);
+  res.json({ ok: true });
 });
 
 notifications.post('/read', (req, res) => {

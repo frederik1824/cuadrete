@@ -6654,18 +6654,43 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
     right: -20px;
   }
 }
+@media (max-width: 480px) {
+  .notif-flyout {
+    position: fixed;
+    inset: 68px 8px 8px;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - 76px);
+    overflow: hidden;
+    transform-origin: top center;
+  }
+  .notif-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+  .notif-item-title,
+  .notif-item-message,
+  .notif-action-btn { min-width: 0; overflow-wrap: anywhere; }
+}
 
 .notif-header {
   padding: 14px 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .notif-header-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: 8px;
   color: var(--ink);
 }
@@ -6709,10 +6734,17 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 /* Filtros */
 .notif-filters {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   padding: 6px 14px;
   gap: 6px;
   border-bottom: 1px solid var(--line);
   background: var(--slate-50);
+}
+.notif-clear-all {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
 }
 :root[data-theme="dark"] .notif-filters {
   background: rgba(255, 255, 255, 0.02);
