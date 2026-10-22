@@ -5,13 +5,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { Worker } from 'node:worker_threads';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'devs-backup-'));
 process.env.DB_PATH = path.join(dir, 'source.db');
 process.env.ALLOW_DEMO_REGISTER = '1';
 process.env.BACKUP_DIR = path.join(dir, 'backups');
 const { app } = await import('../src/index.js');
-const { db, get, insert } = await import('../src/db.js');
+const { db, get, insert, run } = await import('../src/db.js');
+const { auditLog } = await import('../src/audit-log.js');
 const { hashToken } = await import('../src/lib.js');
 const { applyRetention, createBackup, listBackups, BACKUP_DIR } = await import('../src/backup.js');
 
@@ -46,6 +49,7 @@ async function request(url, method = 'GET', body, token) {
 
 test('crea respaldos íntegros, aplica retención y protege la API', async (t) => {
   t.after(() => {
+    delete process.env.PLATFORM_ADMIN_EMAILS;
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -54,12 +58,23 @@ test('crea respaldos íntegros, aplica retención y protege la API', async (t) =
   });
   assert.equal(registered.status, 201, JSON.stringify(registered.data));
   const adminToken = registered.data.token;
+  // La API de respaldos es solo del superadministrador con 2FA verificada: este usuario lo es en la prueba.
+  process.env.PLATFORM_ADMIN_EMAILS = 'backup@test.local';
+  run('UPDATE sessions SET mfa_verified_at=? WHERE user_id=?', new Date().toISOString(), registered.data.user.id);
   const companyId = registered.data.user.company_id;
+  const { tx } = await import('../src/db.js');
+  tx(() => auditLog(companyId, { action: 'backup-test', entity: 'test', after: { total: 987654 } }));
   const sourceCompanyCount = get('SELECT COUNT(*) AS count FROM companies').count;
   const sourceSalesCount = get('SELECT COUNT(*) AS count FROM sales_docs').count;
   const first = await createBackup({ kind: 'manual', now: new Date('2026-10-01T12:00:00.000Z') });
   assert.equal(first.status, 'ok');
   assert.ok(readdirSync(BACKUP_DIR).includes(first.file));
+  const anchorPath = path.join(BACKUP_DIR, `${first.file}.audit-anchor.json`);
+  const anchor = JSON.parse(await import('node:fs').then(({ readFileSync }) => readFileSync(anchorPath, 'utf8')));
+  assert.equal(anchor.created_at, '2026-10-01T12:00:00.000Z');
+  assert.equal(anchor.schema_version, 4);
+  assert.equal(typeof anchor.chains[String(companyId)], 'string');
+  assert.doesNotMatch(JSON.stringify(anchor), /987654|business|password/);
   const backedUp = new DatabaseSync(path.join(BACKUP_DIR, first.file), { readOnly: true });
   assert.equal(backedUp.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.equal(backedUp.prepare('SELECT COUNT(*) AS count FROM companies').get().count, sourceCompanyCount);
@@ -78,6 +93,11 @@ test('crea respaldos íntegros, aplica retención y protege la API', async (t) =
     copyFileSync(seedFile, path.join(BACKUP_DIR, file));
     insert('backup_log', { file, size_bytes: statSync(path.join(BACKUP_DIR, file)).size, kind: 'auto', status: 'ok', created_at: date.toISOString() });
   }
+  const expiredFile = 'devs_erp-20240101-120000.db';
+  copyFileSync(seedFile, path.join(BACKUP_DIR, expiredFile));
+  insert('backup_log', { file: expiredFile, size_bytes: statSync(path.join(BACKUP_DIR, expiredFile)).size, kind: 'auto', status: 'ok', created_at: '2024-01-01T12:00:00.000Z' });
+  const expiredAnchor = path.join(BACKUP_DIR, `${expiredFile}.audit-anchor.json`);
+  await import('node:fs').then(({ writeFileSync }) => writeFileSync(expiredAnchor, '{}'));
   const removed = applyRetention({ now: new Date(2026, 9, 14, 16) });
   const retained = listBackups().filter((row) => row.status === 'ok');
   assert.equal(retained.length, 25);
@@ -90,6 +110,7 @@ test('crea respaldos íntegros, aplica retención y protege la API', async (t) =
   const newest = [...listBackups()].filter((row) => row.status === 'ok').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
   assert.equal(retained.some((row) => row.file === newest.file), true, 'conserva el respaldo válido más reciente');
   assert.ok(removed.length > 0);
+  assert.equal(readdirSync(BACKUP_DIR).includes(`${expiredFile}.audit-anchor.json`), false);
 
   const manual = await request('/backups', 'POST', {}, adminToken);
   assert.equal(manual.status, 201, JSON.stringify(manual.data));
@@ -130,4 +151,73 @@ test('crea respaldos íntegros, aplica retención y protege la API', async (t) =
   const firstWithoutDate = rows.findIndex((row) => !row.created_at);
   assert.ok(firstWithoutDate === -1 || rows.slice(0, firstWithoutDate).every((row) => row.created_at), 'las entradas sin fecha van al final');
   rmSync(path.join(BACKUP_DIR, orphan), { force: true });
+
+  // Carga temporal de 30 MiB: el event loop debe seguir ejecutando timers durante VACUUM e integrity_check.
+  run('CREATE TABLE IF NOT EXISTS backup_perf_payload(value BLOB)');
+  run('DELETE FROM backup_perf_payload');
+  run('INSERT INTO backup_perf_payload(value) VALUES(zeroblob(30 * 1024 * 1024))');
+  const snapshotPath = path.join(BACKUP_DIR, 'worker-snapshot-test.db');
+  const snapshotWorker = new Worker(new URL('../src/backup-worker.js', import.meta.url), { workerData: { dbPath: process.env.DB_PATH, destination: snapshotPath } });
+  const snapshot = await new Promise((resolve, reject) => {
+    snapshotWorker.on('message', (message) => {
+      if (message.phase === 'snapshot-ready') {
+        tx(() => auditLog(companyId, { action: 'backup-after-snapshot', entity: 'test' }));
+      } else resolve(message);
+    });
+    snapshotWorker.once('error', reject);
+  });
+  assert.equal(snapshot.ok, true);
+  const snapshotDb = new DatabaseSync(snapshotPath, { readOnly: true });
+  const snapshotHash = snapshotDb.prepare('SELECT hash FROM audit_log WHERE company_id=? ORDER BY id DESC LIMIT 1').get(companyId).hash;
+  snapshotDb.close();
+  const currentHash = get('SELECT hash FROM audit_log WHERE company_id=? ORDER BY id DESC LIMIT 1', companyId).hash;
+  assert.equal(snapshot.chains[String(companyId)], snapshotHash);
+  assert.notEqual(snapshotHash, currentHash, 'el anclaje worker excluye auditoría insertada después del VACUUM INTO');
+
+  const badDestination = path.join(BACKUP_DIR, 'missing-parent', 'invalid.db');
+  const failedWorker = new Worker(new URL('../src/backup-worker.js', import.meta.url), { workerData: { dbPath: process.env.DB_PATH, destination: badDestination } });
+  const workerFailure = await new Promise((resolve, reject) => {
+    failedWorker.on('message', (message) => { if (!message.phase) resolve(message); });
+    failedWorker.once('error', reject);
+  });
+  assert.equal(workerFailure.ok, false);
+  assert.match(workerFailure.error, /no such file|directory|unable to open/i);
+  assert.equal(readdirSync(BACKUP_DIR).includes('invalid.db'), false);
+
+  const delay = monitorEventLoopDelay({ resolution: 10 });
+  delay.enable();
+  let ticks = 0;
+  const ticker = setInterval(() => { ticks += 1; }, 10);
+  const large = await createBackup({ now: new Date('2026-10-14T19:00:00.000Z') });
+  clearInterval(ticker);
+  delay.disable();
+  assert.equal(large.status, 'ok');
+  assert.ok(ticks >= 3, `timer ejecutado ${ticks} veces durante el respaldo`);
+
+  const order = [];
+  const slowShip = async () => { order.push('start'); await new Promise((resolve) => setTimeout(resolve, 1000)); order.push('end'); };
+  process.env.BACKUP_RCLONE_REMOTE = 'test:slow';
+  const started = Date.now();
+  const one = createBackup({ now: new Date('2026-10-14T20:00:00.000Z'), ship: slowShip });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const healthStart = Date.now();
+  const health = await request('/health');
+  assert.equal(health.status, 200);
+  assert.ok(Date.now() - healthStart < 200, 'la API responde durante la subida simulada');
+  const two = createBackup({ now: new Date('2026-10-14T20:00:00.000Z'), ship: slowShip });
+  const [firstQueued, secondQueued] = await Promise.all([one, two]);
+  delete process.env.BACKUP_RCLONE_REMOTE;
+  assert.equal(firstQueued.status, 'ok');
+  assert.equal(secondQueued.status, 'ok');
+  assert.notEqual(firstQueued.file, secondQueued.file);
+  assert.deepEqual(order, ['start', 'end', 'start', 'end']);
+  assert.ok(Date.now() - started >= 1900);
+
+  // El timeout mata el worker y registra error sin dejar copia parcial.
+  const oldTimeout = process.env.BACKUP_WORKER_TIMEOUT_MS;
+  process.env.BACKUP_WORKER_TIMEOUT_MS = '1';
+  const timedOut = await createBackup({ now: new Date('2026-10-14T21:00:00.000Z') });
+  if (oldTimeout === undefined) delete process.env.BACKUP_WORKER_TIMEOUT_MS; else process.env.BACKUP_WORKER_TIMEOUT_MS = oldTimeout;
+  assert.equal(timedOut.status, 'error');
+  assert.equal(readdirSync(BACKUP_DIR).includes(timedOut.file), false);
 });

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, today, round2, lineTaxes } from '../lib.js';
+import { setPageHeaders } from '../pagination.js';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 
 export const reports = Router();
@@ -186,16 +187,37 @@ function aging(table, docType, cid) {
 }
 
 reports.get('/receivables', h((req, res) => {
+  const total = get("SELECT COUNT(*) count FROM sales_docs WHERE company_id=? AND doc_type IN ('invoice','sales_debit_note') AND status='open'", req.cid).count;
+  const paged = req.query.limit !== undefined;
+  const limit = paged ? Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 1)) : null;
+  const offset = paged ? Math.max(0, Number.parseInt(req.query.offset, 10) || 0) : 0;
+  // Reporte completo por defecto: no aplicar un tope silencioso.
   const rows = all(
     `SELECT d.id, d.number, d.date, d.due_date, d.total, d.paid,
        ROUND(d.total-d.paid,2) balance, c.name contact_name, c.id contact_id,
        CAST(julianday(?) - julianday(d.due_date) AS INTEGER) days_overdue
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
      WHERE d.company_id=? AND d.doc_type IN ('invoice','sales_debit_note') AND d.status='open'
-     ORDER BY c.name, d.due_date`, today(), req.cid);
+     ORDER BY c.name, d.due_date${paged ? ' LIMIT ? OFFSET ?' : ''}`, today(), req.cid, ...(paged ? [limit, offset] : []));
+  if (paged) setPageHeaders(res, total);
   res.json(rows);
 }));
-reports.get('/payables', h((req, res) => res.json(aging('purchase_docs', 'bill', req.cid))));
+reports.get('/payables', h((req, res) => {
+  const total = get("SELECT COUNT(*) count FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND status='open'", req.cid).count;
+  const paged = req.query.limit !== undefined;
+  const limit = paged ? Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 1)) : null;
+  const offset = paged ? Math.max(0, Number.parseInt(req.query.offset, 10) || 0) : 0;
+  // Reporte completo por defecto: no aplicar un tope silencioso.
+  const rows = paged ? all(
+    `SELECT d.id, d.number, d.ncf, d.date, d.due_date, d.total, d.paid,
+       ROUND(d.total-d.paid,2) balance, c.name contact_name, c.id contact_id,
+       CAST(julianday(?) - julianday(d.due_date) AS INTEGER) days_overdue
+     FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id
+     WHERE d.company_id=? AND d.doc_type='bill' AND d.status='open' ORDER BY c.name, d.due_date LIMIT ? OFFSET ?`, today(), req.cid, limit, offset)
+    : aging('purchase_docs', 'bill', req.cid);
+  if (paged) setPageHeaders(res, total);
+  res.json(rows);
+}));
 
 reports.get('/income-statement', h((req, res) => {
   const { from, to } = range(req.query);
@@ -230,7 +252,7 @@ reports.get('/inventory-value', h((req, res) => {
   const wh = req.query.warehouse_id;
   res.json(all(
     `SELECT i.id, i.name, i.reference, i.unit, i.cost, i.price, c.name category,
-       ${wh ? `(SELECT COALESCE(SUM(quantity),0) FROM inventory_movements WHERE item_id=i.id AND warehouse_id=?)` : 'i.quantity'} quantity
+       ${wh ? `(SELECT COALESCE(SUM(quantity),0) FROM inventory_movements WHERE company_id=i.company_id AND item_id=i.id AND warehouse_id=?)` : 'i.quantity'} quantity
      FROM items i LEFT JOIN item_categories c ON c.id=i.category_id
      WHERE i.company_id=? AND i.type='product' AND i.track_inventory=1 AND i.has_variants=0 ORDER BY i.name`, ...(wh ? [wh, req.cid] : [req.cid]))
     .map((r) => ({ ...r, value: round2(r.quantity * r.cost) })));

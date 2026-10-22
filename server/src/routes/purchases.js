@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import {
   h, HttpError, computeLines, resolveTemplate, takeNumber, addMovement, removeMovements,
   recalcPurchaseDoc, today, addDays, round2, resolveRetentions, saveRetentions, lineTaxes,
@@ -7,8 +8,9 @@ import {
 import { assertPeriodOpen, post } from '../ledger.js';
 import { defaultWarehouse } from '../db.js';
 import { createPayment } from './money.js';
+import { parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
+import { idempotent } from '../idempotency.js';
 import { recordActivity, touchActivity } from '../analytics/events.js';
-import { parsePaging, setPageHeaders } from '../pagination.js';
 
 export const purchases = Router();
 
@@ -85,7 +87,9 @@ purchases.get('/:type', h((req, res) => {
   const select = `SELECT d.id, d.number, d.ncf, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.contact_id,
       c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance`;
   const page = parsePaging(req.query, { sortWhitelist: SORTS, defaultOrder: 'd.date DESC, d.id DESC' });
-  if (page.paged) setPageHeaders(res, get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count);
+  const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
+  if (page.paged) setPageHeaders(res, count);
+  else if (count > page.limit) setTruncatedHeaders(res, count, { route: '/purchases/:type', companyId: req.cid, limit: page.limit });
   const pagingParams = page.paged ? [page.limit, page.offset] : [];
   res.json(all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams));
 }));
@@ -176,6 +180,8 @@ export function createPurchaseDoc(cid, userId, type, b) {
     if (b.source_id && type === 'bill')
       run(`UPDATE purchase_docs SET status='closed', related_id=? WHERE id=? AND company_id=? AND doc_type='purchase_order'`, docId, b.source_id, req.cid);
     post(req.cid, 'purchase', docId);
+    auditLog(cid, { userId, action: 'created', entity: 'purchase_doc', entityId: docId,
+      after: get('SELECT id,doc_type,number,ncf,contact_id,date,status,total FROM purchase_docs WHERE id=? AND company_id=?', docId, cid) });
     if (['bill', 'minor_expense'].includes(type)) {
       touchActivity(cid, 'purchases', { significant: true });
       recordActivity(cid, 'first_purchase', { module: 'purchases', userId, dedupeKey: 'milestone:first_purchase' });
@@ -191,7 +197,7 @@ export function createPurchaseDoc(cid, userId, type, b) {
   });
 }
 
-purchases.post('/:type', h((req, res) => {
+purchases.post('/:type', idempotent(), h((req, res) => {
   const id = createPurchaseDoc(req.cid, req.user.id, req.params.type, req.body || {});
   res.status(201).json(loadDoc(req.cid, id));
 }));
@@ -226,6 +232,9 @@ purchases.put('/:type/:id', h((req, res) => {
     if (type === 'bill') recalcPurchaseDoc(doc.id);
     if (type === 'debit_note' && doc.related_id) recalcPurchaseDoc(doc.related_id);
     post(req.cid, 'purchase', doc.id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'purchase_doc', entityId: doc.id,
+      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
+      after: get('SELECT id,doc_type,number,ncf,contact_id,date,status,total FROM purchase_docs WHERE id=? AND company_id=?', doc.id, req.cid) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));
@@ -246,15 +255,24 @@ purchases.post('/:type/:id/void', h((req, res) => {
     if (type === 'minor_expense') {
       // El pago del gasto menor se anula junto con el documento
       for (const p of all(`SELECT DISTINCT p.id, p.direction FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'`, doc.id)) {
+        const payment = get('SELECT * FROM payments WHERE id=? AND company_id=?', p.id, req.cid);
         run(`UPDATE payments SET status='void' WHERE id=?`, p.id);
         run(`DELETE FROM bank_transactions WHERE ref_type='payment_out' AND ref_id=?`, p.id);
         post(req.cid, 'payment', p.id);
+        auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: payment.kind === 'advance' ? 'advance' : 'payment', entityId: p.id,
+          before: { id: payment.id, direction: payment.direction, number: payment.number, contact_id: payment.contact_id, date: payment.date, amount: payment.amount, status: payment.status },
+          after: { id: payment.id, direction: payment.direction, number: payment.number, contact_id: payment.contact_id, date: payment.date, amount: payment.amount, status: 'void' } });
       }
     }
     removeMovements(req.cid, type === 'debit_note' ? 'debit_note' : 'purchase', doc.id);
     run(`UPDATE purchase_docs SET status='void', void_reason=? WHERE id=?`, req.body?.reason || null, doc.id);
     if (type === 'debit_note' && doc.related_id) recalcPurchaseDoc(doc.related_id);
+    // El pago del gasto menor se anuló arriba sin pasar por la anulación de pagos: recalcula lo pagado.
+    if (type === 'minor_expense') recalcPurchaseDoc(doc.id);
     post(req.cid, 'purchase', doc.id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: 'purchase_doc', entityId: doc.id,
+      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
+      after: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: 'void', total: doc.total } });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));

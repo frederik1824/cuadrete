@@ -5,9 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import { shipBackup } from './backup-offsite.js';
 import { recordSchedulerError } from './ops-state.js';
+import { Worker } from 'node:worker_threads';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR || path.join(__dirname, '..', 'backups'));
+export const EXTERNAL_OK = 'externo: correcto';
+export const EXTERNAL_PENDING = 'externo: pendiente';
 const filePattern = /^devs_erp-\d{8}-\d{6}\.db$/;
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -43,6 +46,35 @@ function integrityOk(filePath) {
   }
 }
 
+function boundedTimeout(name, fallback) {
+  const value = Number(process.env[name]);
+  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+}
+
+function snapshotBackup(destination) {
+  const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'devs_erp.db');
+  const timeout = boundedTimeout('BACKUP_WORKER_TIMEOUT_MS', 600000);
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./backup-worker.js', import.meta.url), { workerData: { dbPath, destination } });
+    let settled = false;
+    const timer = setTimeout(() => {
+      worker.terminate().finally(() => finish(new Error('El trabajador de respaldo superó el tiempo límite.')));
+    }, timeout);
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error); else resolve(result);
+    };
+    worker.on('message', (result) => {
+      if (result.phase === 'snapshot-ready') return;
+      result.ok ? finish(null, result) : finish(Object.assign(new Error(result.error), { code: result.code, errcode: result.errcode }));
+    });
+    worker.once('error', (error) => finish(error));
+    worker.once('exit', (code) => { if (code !== 0) finish(new Error(`El trabajador de respaldo terminó con código ${code}.`)); });
+  });
+}
+
 function timestampFor(date) {
   const part = (value) => String(value).padStart(2, '0');
   return `${date.getFullYear()}${part(date.getMonth() + 1)}${part(date.getDate())}-${part(date.getHours())}${part(date.getMinutes())}${part(date.getSeconds())}`;
@@ -52,7 +84,17 @@ function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-export async function createBackup({ kind = 'manual', now = new Date() } = {}) {
+let backupQueue = Promise.resolve();
+function enqueueBackup(job) {
+  const run = backupQueue.then(job);
+  backupQueue = run.catch(() => {});
+  return run;
+}
+export function createBackup(options = {}) {
+  return enqueueBackup(() => createBackupUnlocked(options));
+}
+
+async function createBackupUnlocked({ kind = 'manual', now = new Date(), ship = shipBackup, statfs = fs.statfsSync } = {}) {
   if (!['auto', 'manual'].includes(kind)) throw new TypeError('Tipo de respaldo inválido.');
   ensureBackupDir();
   let backupTime = new Date(now);
@@ -64,26 +106,37 @@ export async function createBackup({ kind = 'manual', now = new Date() } = {}) {
   const destination = path.join(BACKUP_DIR, file);
   let backupVerified = false;
   try {
-    const escaped = destination.replaceAll("'", "''");
-    let attempts = 0;
-    while (true) {
-      try {
-        db.exec(`VACUUM INTO '${escaped}'`);
-        break;
-      } catch (error) {
-        if (error.code !== 'ERR_SQLITE_ERROR' || error.errcode !== 5 || attempts >= 20) throw error;
-        attempts += 1;
+    const disk = statfs(BACKUP_DIR);
+    const unit = Number(disk.bsize ?? disk.frsize);
+    const free = Number(disk.bavail ?? disk.bfree) * unit;
+    const total = Number(disk.blocks) * unit;
+    const dbFile = process.env.DB_PATH || path.join(__dirname, '..', 'devs_erp.db');
+    const threshold = Number(process.env.ALERT_DISK_FREE_PERCENT || 0.1);
+    if (free < 1.5 * fs.statSync(dbFile).size || total <= 0 || free / total < threshold)
+      throw new Error('Espacio insuficiente para el respaldo');
+    let snapshot;
+    for (let attempts = 0; ; attempts += 1) {
+      try { snapshot = await snapshotBackup(destination); break; }
+      catch (error) {
+        if (error.errcode !== 5 || attempts >= 20) throw error;
         await wait(100);
       }
     }
-    if (!integrityOk(destination)) throw new Error('La verificación de integridad del respaldo falló.');
+    fs.writeFileSync(`${destination}.audit-anchor.json`, JSON.stringify({ created_at: backupTime.toISOString(), schema_version: snapshot.schema_version, chains: snapshot.chains }, null, 2), { mode: 0o600, flag: 'wx' });
     backupVerified = true;
-    if (process.env.BACKUP_RCLONE_REMOTE) shipBackup(destination);
-    const size_bytes = fs.statSync(destination).size;
-    return await logBackup({ file, size_bytes, kind, status: 'ok', created_at: backupTime.toISOString() });
+    let detail = null;
+    if (process.env.BACKUP_RCLONE_REMOTE) {
+      try { await ship(destination); detail = EXTERNAL_OK; }
+      catch (error) { detail = `${EXTERNAL_PENDING} — ${String(error?.message || error).slice(0, 300)}`; }
+    }
+    const size_bytes = snapshot.size_bytes;
+    const entry = await logBackup({ file, size_bytes, kind, status: 'ok', detail, created_at: backupTime.toISOString() });
+    if (detail?.startsWith(EXTERNAL_PENDING)) pendingRetries.set(entry.id, { attempts: 1, nextAt: new Date(now).getTime() + 15 * 60 * 1000 });
+    return entry;
   } catch (error) {
     if (!backupVerified) {
       try { fs.rmSync(destination, { force: true }); } catch { /* El archivo ya no existe. */ }
+      try { fs.rmSync(`${destination}.audit-anchor.json`, { force: true }); } catch { /* Limpieza del anclaje parcial. */ }
     }
     console.error('Error al crear respaldo de la base de datos:', error);
     return await logBackup({ file, kind, status: 'error', detail: error.message, created_at: backupTime.toISOString() });
@@ -110,10 +163,11 @@ export function listBackups() {
       created_at,
       kind: record?.kind || 'auto',
       status: record?.status || 'ok',
+      detail: record?.detail ?? null,
     };
   });
   for (const row of logged) {
-    if (row.status === 'error') results.push({ file: row.file, size_bytes: row.size_bytes, created_at: row.created_at, kind: row.kind, status: row.status });
+    if (row.status === 'error') results.push({ file: row.file, size_bytes: row.size_bytes, created_at: row.created_at, kind: row.kind, status: row.status, detail: row.detail ?? null });
   }
   // Más recientes primero; las entradas sin fecha van al final
   return results.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
@@ -141,6 +195,8 @@ export function applyRetention({ now = new Date() } = {}) {
   const newestIntact = valid.find(isIntact);
   const keep = new Set([valid[0].file]);
   if (newestIntact) keep.add(newestIntact.file);
+  const newestPending = valid.find((row) => String(row.detail || '').startsWith(EXTERNAL_PENDING));
+  if (newestPending) keep.add(newestPending.file);
   const dayCounts = new Set();
   const weekCounts = new Set();
   const monthCounts = new Set();
@@ -175,24 +231,59 @@ export function applyRetention({ now = new Date() } = {}) {
   for (const row of valid) {
     if (keep.has(row.file)) continue;
     fs.rmSync(path.join(BACKUP_DIR, row.file), { force: true });
+    fs.rmSync(`${path.join(BACKUP_DIR, row.file)}.audit-anchor.json`, { force: true });
     removed.push(row.file);
   }
   return removed;
 }
 
-export function startBackupScheduler() {
-  const check = async () => {
+export function retryPendingShipments(options = {}) {
+  return enqueueBackup(() => retryPendingShipmentsUnlocked(options));
+}
+
+async function retryPendingShipmentsUnlocked({ now = new Date(), ship = shipBackup } = {}) {
+  const pending = listBackups().filter((row) => row.status === 'ok' && String(row.detail || '').startsWith(EXTERNAL_PENDING) && row.file && fs.existsSync(path.join(BACKUP_DIR, row.file)))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  if (!pending) return null;
+  const id = db.prepare('SELECT id FROM backup_log WHERE file=? AND status=? ORDER BY created_at DESC, id DESC LIMIT 1').get(pending.file, 'ok')?.id;
+  if (!id) return null;
+  const current = new Date(now).getTime();
+  const retry = pendingRetries.get(id);
+  if (retry && current < retry.nextAt) return null;
+  try {
+    await ship(path.join(BACKUP_DIR, pending.file));
+    db.prepare('UPDATE backup_log SET detail=? WHERE id=?').run(EXTERNAL_OK, id);
+    pendingRetries.delete(id);
+    return EXTERNAL_OK;
+  } catch (error) {
+    const attempts = (retry?.attempts || 0) + 1;
+    const delay = Math.min(6 * 60 * 60 * 1000, 15 * 60 * 1000 * (2 ** (attempts - 1)));
+    pendingRetries.set(id, { attempts, nextAt: current + delay });
+    db.prepare('UPDATE backup_log SET detail=? WHERE id=?').run(`${EXTERNAL_PENDING} — ${String(error?.message || error).slice(0, 300)}`, id);
+    recordSchedulerError(error.message);
+    console.error('Error al enviar respaldo pendiente:', error);
+    return null;
+  }
+}
+
+const pendingRetries = new Map();
+
+export async function runBackupCycle({ now = new Date(), ship, statfs } = {}) {
     try {
       const latest = listBackups().filter(isValidBackup).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-      if (!latest || Date.now() - Date.parse(latest.created_at) >= dayMs) {
-        await createBackup({ kind: 'auto' });
-        applyRetention();
+      if (!latest || new Date(now).getTime() - Date.parse(latest.created_at) >= dayMs) {
+        await createBackup({ kind: 'auto', now, ...(ship ? { ship } : {}), ...(statfs ? { statfs } : {}) });
+        applyRetention({ now });
       }
+      await retryPendingShipments({ now, ...(ship ? { ship } : {}) });
     } catch (error) {
       recordSchedulerError(error.message);
       console.error('Error al programar respaldos automáticos:', error);
     }
-  };
+}
+
+export function startBackupScheduler() {
+  const check = () => runBackupCycle();
   const initial = setTimeout(() => {
     check().catch((error) => console.error('Error al iniciar respaldos automáticos:', error));
     setInterval(() => check().catch((error) => { recordSchedulerError(error.message); console.error('Error en respaldos automáticos:', error); }), 60 * 60 * 1000).unref();

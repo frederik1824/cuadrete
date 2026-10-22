@@ -2,16 +2,29 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SYSTEM_PROFILES } from './profile-defaults.js';
+import { recordSlowQuery } from './metrics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'devs_erp.db');
 
+function boundedInteger(name, fallback, minimum, maximum) {
+  const raw = process.env[name];
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= minimum && value <= maximum ? value : fallback;
+}
+
+export const dbPath = DB_PATH;
+
 export const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-// Keep SQLite's page cache conservative while allowing temporary sort/group work in memory.
-// synchronous=NORMAL is intentionally not enabled: NORMAL can lose the latest committed
-// transaction on power loss, which is a material durability trade-off for accounting data.
-db.exec('PRAGMA cache_size = -20000; PRAGMA temp_store = MEMORY;');
+const busyTimeout = boundedInteger('DB_BUSY_TIMEOUT_MS', 5000, 0, 60000);
+const walAutocheckpoint = boundedInteger('DB_WAL_AUTOCHECKPOINT_PAGES', 1000, 100, 100000);
+const journalSizeLimit = boundedInteger('DB_JOURNAL_SIZE_LIMIT_MB', 64, 1, 4096) * 1024 * 1024;
+const cacheSizeKiB = boundedInteger('DB_CACHE_MB', 20, 8, 512) * 1000;
+db.exec(`PRAGMA busy_timeout = ${busyTimeout}; PRAGMA wal_autocheckpoint = ${walAutocheckpoint}; PRAGMA journal_size_limit = ${journalSizeLimit}; PRAGMA cache_size = -${cacheSizeKiB};`);
+// FULL is deliberate: financial data durability on power loss takes priority over throughput.
+db.exec('PRAGMA synchronous = FULL; PRAGMA temp_store = MEMORY;');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS backup_log (
@@ -333,6 +346,7 @@ CREATE INDEX IF NOT EXISTS idx_inv_mov ON inventory_movements(company_id, item_i
 `);
 
 let txDepth = 0;
+export function inTransaction() { return txDepth > 0; }
 let commitHooks = [];
 export function afterCommit(callback) {
   if (txDepth === 0) callback();
@@ -362,9 +376,14 @@ export function tx(fn) {
   }
 }
 
-export const all = (sql, ...p) => db.prepare(sql).all(...p);
-export const get = (sql, ...p) => db.prepare(sql).get(...p);
-export const run = (sql, ...p) => db.prepare(sql).run(...p);
+function measured(helper, sql, operation) {
+  const started = process.hrtime.bigint();
+  try { return operation(); }
+  finally { recordSlowQuery(helper, sql, Number(process.hrtime.bigint() - started) / 1e6); }
+}
+export const all = (sql, ...p) => measured('all', sql, () => db.prepare(sql).all(...p));
+export const get = (sql, ...p) => measured('get', sql, () => db.prepare(sql).get(...p));
+export const run = (sql, ...p) => measured('run', sql, () => db.prepare(sql).run(...p));
 
 export function insert(table, obj) {
   const keys = Object.keys(obj);
@@ -916,6 +935,7 @@ CREATE TABLE IF NOT EXISTS ecf_received (
   UNIQUE (company_id, rnc_emisor, encf)
 );
 `);
+addColumn('ecf_receiver_auth', 'signer_rnc', 'TEXT'); // RNC del certificado que firmó la semilla (el token queda atado a ese contribuyente)
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS pos_registers (
@@ -1082,6 +1102,20 @@ const RETENTIONS = [
   ['Pagos al exterior', 'ISR', 27, 'Retención total de ISR por pagos al exterior por concepto de servicios'],
 ];
 
+/** Valores externos que ensureDefaults y sus ayudantes siembran en cada empresa. */
+export function defaultsSeedData() {
+  return {
+    systemProfiles: SYSTEM_PROFILES,
+    taxTypes: TAX_TYPES,
+    retentions: RETENTIONS,
+    ley3026Retentions: LEY_30_26_RETENTIONS,
+    ley3026Art309Retentions: LEY_30_26_ART_309_RETENTIONS,
+    ley3026TechnicalServices: LEY_30_26_SERVICIOS_TECNICOS,
+    ley3026Taxes: LEY_30_26_TAXES,
+    helperFunctions: { applyCatalogUpdate: applyCatalogUpdate.toString() },
+  };
+}
+
 // Registro de propiedad, planta y equipo. Las cuentas apuntan al catálogo contable `accounts`.
 db.exec(`
 CREATE TABLE IF NOT EXISTS fixed_assets (
@@ -1159,6 +1193,41 @@ CREATE INDEX IF NOT EXISTS idx_resource_daily_company_day ON resource_usage_dail
 ANALYZE;
 PRAGMA optimize;
 `);
+
+// Índices de rendimiento (PM-D1). Adicionales al conjunto histórico; todos son no únicos e idempotentes.
+db.exec(`
+CREATE INDEX IF NOT EXISTS idx_items_company_active_name ON items(company_id, active, name);
+CREATE INDEX IF NOT EXISTS idx_items_company_reference ON items(company_id, reference);
+CREATE INDEX IF NOT EXISTS idx_items_company_barcode ON items(company_id, barcode);
+CREATE INDEX IF NOT EXISTS idx_items_parent ON items(parent_id);
+CREATE INDEX IF NOT EXISTS idx_items_category ON items(category_id);
+CREATE INDEX IF NOT EXISTS idx_contacts_company_name ON contacts(company_id, name);
+CREATE INDEX IF NOT EXISTS idx_contacts_company_identification ON contacts(company_id, identification);
+CREATE INDEX IF NOT EXISTS idx_contacts_company_system_key ON contacts(company_id, system_key);
+CREATE INDEX IF NOT EXISTS idx_payment_allocations_sales_doc ON payment_allocations(sales_doc_id);
+CREATE INDEX IF NOT EXISTS idx_payment_allocations_purchase_doc ON payment_allocations(purchase_doc_id);
+CREATE INDEX IF NOT EXISTS idx_advance_applications_sales_doc ON advance_applications(sales_doc_id);
+CREATE INDEX IF NOT EXISTS idx_advance_applications_purchase_doc ON advance_applications(purchase_doc_id);
+CREATE INDEX IF NOT EXISTS idx_advance_applications_company ON advance_applications(company_id);
+CREATE INDEX IF NOT EXISTS idx_sales_docs_contact ON sales_docs(contact_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_docs_contact ON purchase_docs(contact_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_docs_related ON purchase_docs(related_id);
+CREATE INDEX IF NOT EXISTS idx_sales_docs_recurring ON sales_docs(recurring_id) WHERE recurring_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_payments_recurring ON payments(recurring_id) WHERE recurring_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_sales_docs_company_number ON sales_docs(company_id, number);
+CREATE INDEX IF NOT EXISTS idx_purchase_docs_company_contact_ncf ON purchase_docs(company_id, contact_id, ncf);
+CREATE INDEX IF NOT EXISTS idx_purchase_doc_lines_item ON purchase_doc_lines(item_id);
+CREATE INDEX IF NOT EXISTS idx_bank_transactions_account_id ON bank_transactions(account_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_movements_warehouse ON inventory_movements(warehouse_id);
+CREATE INDEX IF NOT EXISTS idx_sales_doc_lines_item ON sales_doc_lines(item_id);
+`);
+
+// journal_lines is initialized by ledger.js after db.js has finished evaluating.
+export function ensurePmD1JournalLineIndex() {
+  if (get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='journal_lines'"))
+    db.exec('CREATE INDEX IF NOT EXISTS idx_journal_lines_entry ON journal_lines(entry_id)');
+}
+ensurePmD1JournalLineIndex();
 
 /** Datos por defecto añadidos en v0.3 (idempotente; también migra empresas existentes). */
 export function ensureDefaults(cid) {

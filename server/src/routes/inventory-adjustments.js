@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { all, defaultWarehouse, get, insert, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import { addMovement, h, HttpError, round2, today } from '../lib.js';
 import { assertPeriodOpen, post } from '../ledger.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
 export const inventoryAdjustments = Router();
 const REASONS = ['conteo_fisico', 'merma', 'danio', 'sobrante', 'otro'];
@@ -23,10 +25,14 @@ inventoryAdjustments.get('/stock', h((req, res) => {
   const warehouseId = Number(req.query.warehouse_id) || defaultWarehouse(req.cid);
   if (!warehouseId || !get('SELECT 1 FROM warehouses WHERE id=? AND company_id=? AND active=1', warehouseId, req.cid))
     throw new HttpError(400, 'Almacén inválido.');
-  res.json(all(`SELECT i.id,i.name,i.reference,i.unit,i.cost,
+  const cap = listHardCap();
+  const total = get("SELECT COUNT(*) count FROM items i WHERE i.company_id=? AND i.type='product' AND i.track_inventory=1 AND i.active=1 AND i.has_variants=0", req.cid).count;
+  const rows = all(`SELECT i.id,i.name,i.reference,i.unit,i.cost,
       COALESCE((SELECT SUM(m.quantity) FROM inventory_movements m WHERE m.company_id=i.company_id AND m.item_id=i.id AND m.warehouse_id=?),0) system_qty
     FROM items i WHERE i.company_id=? AND i.type='product' AND i.track_inventory=1 AND i.active=1 AND i.has_variants=0
-    ORDER BY i.name`, warehouseId, req.cid));
+    ORDER BY i.name LIMIT ?`, warehouseId, req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/inventory-adjustments/stock', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 inventoryAdjustments.get('/', h((req, res) => {
@@ -35,11 +41,16 @@ inventoryAdjustments.get('/', h((req, res) => {
     (SELECT COALESCE(SUM(total_cost),0) FROM inventory_adjustment_lines l WHERE l.adjustment_id=a.id) total_cost
     FROM inventory_adjustments a JOIN warehouses w ON w.id=a.warehouse_id LEFT JOIN users u ON u.id=a.created_by
     WHERE a.company_id=?`;
+  let countSql = 'SELECT COUNT(*) count FROM inventory_adjustments a WHERE a.company_id=?';
   const params = [req.cid];
-  if (req.query.from) { sql += ' AND a.date>=?'; params.push(req.query.from); }
-  if (req.query.to) { sql += ' AND a.date<=?'; params.push(req.query.to); }
-  if (req.query.warehouse_id) { sql += ' AND a.warehouse_id=?'; params.push(req.query.warehouse_id); }
-  res.json(all(sql + ' ORDER BY a.date DESC,a.id DESC LIMIT 1000', ...params));
+  if (req.query.from) { sql += ' AND a.date>=?'; countSql += ' AND a.date>=?'; params.push(req.query.from); }
+  if (req.query.to) { sql += ' AND a.date<=?'; countSql += ' AND a.date<=?'; params.push(req.query.to); }
+  if (req.query.warehouse_id) { sql += ' AND a.warehouse_id=?'; countSql += ' AND a.warehouse_id=?'; params.push(req.query.warehouse_id); }
+  const cap = listHardCap();
+  const total = get(countSql, ...params).count;
+  const rows = all(sql + ' ORDER BY a.date DESC,a.id DESC LIMIT ?', ...params, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/inventory-adjustments', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 inventoryAdjustments.get('/:id', h((req, res) => res.json(loadAdjustment(req.cid, req.params.id))));
@@ -88,6 +99,8 @@ inventoryAdjustments.post('/', h((req, res) => {
       });
     }
     post(req.cid, 'adjustment', -adjustmentId);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'created', entity: 'inventory_adjustment', entityId: adjustmentId,
+      after: get('SELECT id,number,date,reason,warehouse_id FROM inventory_adjustments WHERE id=? AND company_id=?', adjustmentId, req.cid) });
     return adjustmentId;
   });
   res.status(201).json(loadAdjustment(req.cid, id));

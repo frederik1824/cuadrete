@@ -11,12 +11,13 @@ process.env.ALLOW_DEMO_REGISTER = '1';
 const { app } = await import('../src/index.js');
 const { all, get, insert, run } = await import('../src/db.js');
 const { hashToken } = await import('../src/lib.js');
+const { cleanupIdempotencyKeys } = await import('../src/idempotency.js');
 const base = '/api';
 let token, cid, registerId, shiftId, invoiceId, itemId;
-async function request(url, method='GET', body, auth=token) {
+async function request(url, method='GET', body, auth=token, extraHeaders={}) {
   return await new Promise((resolve,reject)=>{
-    const bytes=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);const req=Readable.from(bytes.length?[bytes]:[]);Object.assign(req,{method,url:base+url,headers:{'content-type':'application/json','content-length':String(bytes.length),...(auth?{authorization:`Bearer ${auth}`}:{})},socket:{remoteAddress:'127.0.0.1'},httpVersion:'1.1'});
-    const res=Object.create(app.response);Object.assign(res,{statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},getHeader(k){return this.headers[k];},removeHeader(k){delete this.headers[k];},writeHead(s,h){this.statusCode=s;Object.assign(this.headers,h||{});},write(){},end(chunk){try{resolve({status:this.statusCode,data:JSON.parse(String(chunk||'{}'))});}catch(e){reject(e);}}});
+    const bytes=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);const req=Readable.from(bytes.length?[bytes]:[]);Object.assign(req,{method,url:base+url,headers:{'content-type':'application/json','content-length':String(bytes.length),...(auth?{authorization:`Bearer ${auth}`}:{}) ,...extraHeaders},socket:{remoteAddress:'127.0.0.1'},httpVersion:'1.1'});
+    const res=Object.create(app.response);Object.assign(res,{statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},getHeader(k){return this.headers[k];},removeHeader(k){delete this.headers[k];},writeHead(s,h){this.statusCode=s;Object.assign(this.headers,h||{});},write(){},end(chunk){this.emit('finish');try{resolve({status:this.statusCode,data:JSON.parse(String(chunk||'{}')),headers:this.headers});}catch(e){reject(e);}}});
     app.handle(req,res,(e)=>e&&reject(e));
   });
 }
@@ -37,14 +38,32 @@ test('POS full workflow, permissions and shift constraints', async (t) => {
   x=await request('/pos/shifts','POST',{register_id:registerId,opening_amount:100});assert.equal(x.status,201);shiftId=x.data.id;
   assert.equal((await request('/pos/shifts','POST',{register_id:registerId,opening_amount:0})).status,409);
   const qty0=get('SELECT quantity FROM items WHERE id=?',itemId).quantity;
-  x=await request('/pos/sales','POST',{shift_id:shiftId,lines:[{item_id:itemId,quantity:1,price:950,tax_id:item.tax_id}],payments:[{method:'cash',amount:500},{method:'card',amount:621}],cash_tendered:600});
+  const idempotencyKey='pos-sale-key-000001';
+  const salePayload={shift_id:shiftId,lines:[{item_id:itemId,quantity:1,price:950,tax_id:item.tax_id}],payments:[{method:'cash',amount:500},{method:'card',amount:621}],cash_tendered:600};
+  x=await request('/pos/sales','POST',salePayload,token,{'idempotency-key':idempotencyKey});
   assert.equal(x.status,201,JSON.stringify(x.data));assert.equal(x.data.change,100);invoiceId=x.data.invoice_id;
+  const replay=await request('/pos/sales','POST',salePayload,token,{'idempotency-key':idempotencyKey});
+  assert.equal(replay.status,201);assert.equal(replay.headers['Idempotent-Replay'],'true');assert.deepEqual(replay.data,x.data);
+  assert.equal((await request('/pos/sales','POST',{...salePayload,notes:'otro'},token,{'idempotency-key':idempotencyKey})).status,409);
+  assert.equal((await request('/pos/sales','POST',salePayload,token,{'idempotency-key':'bad key'})).status,400);
+  assert.equal(get("SELECT COUNT(*) n FROM sales_docs WHERE company_id=? AND doc_type='invoice'",cid).n,1);
+  run(`INSERT INTO idempotency_keys(company_id,key,route,request_hash,status,created_at)
+    VALUES(?,?,'/api/pos/sales','expired-hash','pending',datetime('now','-11 minutes'))`,cid,'pos-expired-pending-0001');
+  const expiredReplay=await request('/pos/sales','POST',{shift_id:shiftId,lines:[],payments:[]},token,{'idempotency-key':'pos-expired-pending-0001'});
+  assert.equal(expiredReplay.status,400);
+  assert.equal(get('SELECT id FROM idempotency_keys WHERE company_id=? AND key=?',cid,'pos-expired-pending-0001'),undefined);
+  run(`INSERT INTO idempotency_keys(company_id,key,route,request_hash,status,created_at)
+    VALUES(?,?,'/api/pos/sales','old-hash','done',datetime('now','-49 hours'))`,cid,'old-idempotency-key-0001');
+  cleanupIdempotencyKeys(Date.now(),true);
+  assert.equal(get('SELECT id FROM idempotency_keys WHERE company_id=? AND key=?',cid,'old-idempotency-key-0001'),undefined);
   const inv=get('SELECT * FROM sales_docs WHERE id=?',invoiceId);assert.equal(inv.status,'closed');assert.equal(inv.paid,inv.total);assert.equal(get('SELECT quantity FROM items WHERE id=?',itemId).quantity,qty0-1);
   for(const e of all("SELECT id FROM journal_entries WHERE company_id=?",cid)){const z=get('SELECT SUM(debit) dr,SUM(credit) cr FROM journal_lines WHERE entry_id=?',e.id);assert.ok(Math.abs(z.dr-z.cr)<.01);}
   x=await request(`/pos/shifts/${shiftId}/cash-moves`,'POST',{type:'in',amount:50,reason:'Fondo'});assert.equal(x.status,201);
   x=await request(`/pos/shifts/${shiftId}/cash-moves`,'POST',{type:'out',amount:20,reason:'Retiro'});assert.equal(x.status,201);
   const line=get('SELECT id FROM sales_doc_lines WHERE doc_id=?',invoiceId);
-  x=await request('/pos/returns','POST',{invoice_id:invoiceId,shift_id:shiftId,lines:[{line_id:line.id,quantity:0.5}]});assert.equal(x.status,201,JSON.stringify(x.data));assert.equal(get('SELECT quantity FROM items WHERE id=?',itemId).quantity,qty0-0.5);
+  const returnPayload={invoice_id:invoiceId,shift_id:shiftId,lines:[{line_id:line.id,quantity:0.5}]};
+  x=await request('/pos/returns','POST',returnPayload,token,{'idempotency-key':'pos-return-key-00001'});assert.equal(x.status,201,JSON.stringify(x.data));assert.equal(get('SELECT quantity FROM items WHERE id=?',itemId).quantity,qty0-0.5);
+  const returnReplay=await request('/pos/returns','POST',returnPayload,token,{'idempotency-key':'pos-return-key-00001'});assert.equal(returnReplay.status,201);assert.equal(returnReplay.headers['Idempotent-Replay'],'true');assert.deepEqual(returnReplay.data,x.data);
   const afterReturn=get('SELECT status,paid,total FROM sales_docs WHERE id=?',invoiceId);assert.equal(afterReturn.status,'closed');assert.ok(Math.abs(afterReturn.paid-afterReturn.total)<0.01,'la factura no debe quedar con saldo negativo');
   const ticket=await request(`/pos/sales/${invoiceId}/ticket`);assert.equal(ticket.data.doc.status,'closed');assert.deepEqual({id:ticket.data.lines[0].id,item_id:ticket.data.lines[0].item_id,item_name:ticket.data.lines[0].item_name,returned_quantity:ticket.data.lines[0].returned_quantity},{id:line.id,item_id:itemId,item_name:item.name,returned_quantity:0.5});
   x=await request(`/pos/shifts/${shiftId}/close`,'POST',{counted_cash:68.5,notes:'cierre'});assert.equal(x.status,200);assert.equal(x.data.expected_cash,69.5);assert.equal(x.data.difference,-1);

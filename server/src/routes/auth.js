@@ -8,6 +8,7 @@ import { ensureLedger } from '../ledger.js';
 import { resolvePermissions, resolveProfile } from '../permissions.js';
 import { ensureCompanySubscription } from '../subscription.js';
 import { assertFinalLegal, legalDocuments, mandatoryLegal } from '../legal.js';
+import { normalizeIdentification } from '../dgii.js';
 import { notifyPlatformOfSignup } from '../signup-alerts.js';
 import { recordActivity } from '../analytics/events.js';
 
@@ -100,7 +101,13 @@ function issueVerification(userId, email) {
     button: { label: 'Confirmar mi correo', url },
     note: 'Por seguridad, este enlace vence en 48 horas. Si no creaste una cuenta en CUÁDRATE, puedes ignorar este correo.' } });
 }
-const sessionExpiry = () => new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export function sessionRenewAfterMs(value) {
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes > 0 ? minutes * 60 * 1000 : 5 * 60 * 1000;
+}
+export const SESSION_RENEW_AFTER_MS = sessionRenewAfterMs(process.env.SESSION_RENEW_MINUTES);
+const sessionExpiry = () => new Date(Date.now() + SESSION_TTL_MS).toISOString();
 
 function failureKey(kind, value) { return value ? `${kind}:${value}` : null; }
 function recentFailures(key, now = Date.now()) {
@@ -187,6 +194,9 @@ auth.post('/register', h(async (req, res) => {
   if (platformEmails().has(mail)) throw new HttpError(403, 'Esta cuenta de superadministrador debe ser aprovisionada por la administración de la plataforma.');
   if (accept_terms !== true) throw new HttpError(400, 'Debes aceptar los documentos legales para crear la cuenta.');
   if (get('SELECT id FROM users WHERE email=?', mail)) throw new HttpError(409, 'Ya existe una cuenta con ese correo.');
+  const normalizedRnc = normalizeIdentification(rnc);
+  if (normalizedRnc && all('SELECT id, rnc FROM companies WHERE rnc IS NOT NULL').some((company) => normalizeIdentification(company.rnc) === normalizedRnc))
+    throw new HttpError(409, 'Ese RNC ya está registrado en otra cuenta. Si es tu empresa, contacta a soporte.');
   const token = newToken();
   const verificationToken = newToken();
   const passwordHash = await hashPassword(password);
@@ -371,13 +381,17 @@ export function requireAuth(req, _res, next) {
   const tokenHash = token && hashToken(token);
   const s = tokenHash && get('SELECT user_id, expires_at, mfa_verified_at FROM sessions WHERE token_hash=?', tokenHash);
   if (!s) return next(new HttpError(401, 'Sesión no válida. Inicia sesión nuevamente.'));
-  if (s.expires_at && (!Number.isFinite(Date.parse(s.expires_at)) || Date.parse(s.expires_at) <= Date.now())) {
+  const storedExpiry = Date.parse(s.expires_at);
+  if (s.expires_at && (!Number.isFinite(storedExpiry) || storedExpiry <= Date.now())) {
     run('DELETE FROM sessions WHERE token_hash=?', tokenHash);
     return next(new HttpError(401, 'La sesión ha vencido. Inicia sesión nuevamente.'));
   }
   const user = get('SELECT id, name, email, role, company_id, active, profile_id FROM users WHERE id=?', s.user_id);
   if (!user?.active) return next(new HttpError(401, 'Usuario inactivo.'));
-  run('UPDATE sessions SET expires_at=? WHERE token_hash=?', sessionExpiry(), tokenHash);
+  if (!Number.isFinite(storedExpiry) || storedExpiry - Date.now() < SESSION_TTL_MS - SESSION_RENEW_AFTER_MS) {
+    // La sesión puede vencer hasta SESSION_RENEW_MINUTES antes de lo que vencía renovándola en cada petición.
+    run('UPDATE sessions SET expires_at=? WHERE token_hash=?', sessionExpiry(), tokenHash);
+  }
   req.user = user;
   req.cid = user.company_id;
   req.token = token;

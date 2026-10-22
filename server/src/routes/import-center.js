@@ -5,6 +5,7 @@ import { assertValidIdentification, normalizeIdentification } from '../dgii.js';
 import { post } from '../ledger.js';
 import { readXlsx } from '../xlsx.js';
 import { resolvePermissions } from '../permissions.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 
 export const importCenter = Router();
@@ -267,7 +268,13 @@ importCenter.post('/import-center/confirm', h((req, res) => {
   res.status(201).json({ id: batchId, rows_ok: accepted.length, rows_skipped: rows.length - accepted.length });
 }));
 
-importCenter.get('/import-center/batches', h((req, res) => res.json(all('SELECT id,kind,filename,rows_ok,rows_skipped,status,created_at,undone_at FROM import_batches WHERE company_id=? ORDER BY id DESC', req.cid))));
+importCenter.get('/import-center/batches', h((req, res) => {
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM import_batches WHERE company_id=?', req.cid).count;
+  const rows = all('SELECT id,kind,filename,rows_ok,rows_skipped,status,created_at,undone_at FROM import_batches WHERE company_id=? ORDER BY id DESC LIMIT ?', req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/import-center/batches', companyId: req.cid, limit: cap });
+  res.json(rows);
+}));
 
 // El permiso depende del tipo del lote; el middleware global no conoce el id del lote, así que se comprueba aquí.
 function assertBatchKindAllowed(req, kind) {

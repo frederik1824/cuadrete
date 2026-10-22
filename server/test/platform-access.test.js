@@ -54,6 +54,8 @@ test('P2: 2FA obligatoria de plataforma, auditoría y tickets aislados por empre
   const firstStep = await request('POST', '/auth/login/mfa', { mfa_token: login.data.mfa_token });
   assert.equal(firstStep.status, 200);
   assert.equal((await request('GET', '/platform/audit', undefined, firstStep.data.token)).status, 403);
+  assert.equal((await request('GET', `/platform/companies/${customerA.data.user.company_id}/audit-log`, undefined, firstStep.data.token)).status, 403);
+  assert.equal((await request('GET', '/platform/audit-chain/verify', undefined, firstStep.data.token)).status, 403);
   assert.equal((await request('GET', '/support/tickets', undefined, firstStep.data.token)).status, 403, 'sesión provisional limitada a configuración MFA');
   const setup = await request('POST', '/auth/mfa/setup', {}, firstStep.data.token);
   assert.equal(setup.status, 200, JSON.stringify(setup.data));
@@ -75,6 +77,16 @@ test('P2: 2FA obligatoria de plataforma, auditoría y tickets aislados por empre
   assert.equal(wrong.status, 401);
   const passed = await request('POST', '/auth/login/mfa', { mfa_token: newLogin.data.mfa_token, code: codeFor(setup.data.secret) });
   assert.equal(passed.status, 200);
+  assert.equal((await request('GET', `/platform/companies/${customerA.data.user.company_id}/audit-log`, undefined, customerA.data.token)).status, 403);
+  const { auditLog } = await import('../src/audit-log.js');
+  const { tx } = await import('../src/db.js');
+  tx(() => auditLog(customerA.data.user.company_id, { action: 'test-one', entity: 'test', after: { n: 1 } }));
+  tx(() => auditLog(customerA.data.user.company_id, { action: 'test-two', entity: 'test', after: { n: 2 } }));
+  const page = await request('GET', `/platform/companies/${customerA.data.user.company_id}/audit-log?limit=1`, undefined, passed.data.token);
+  assert.equal(page.status, 200); assert.equal(page.data.rows.length, 1); assert.equal(page.data.next_before_id, page.data.rows[0].id);
+  const verify = await request('GET', '/platform/audit-chain/verify', undefined, passed.data.token);
+  assert.equal(verify.status, 200); assert.equal(verify.data.ok, true);
+  assert.ok(all("SELECT id FROM platform_audit WHERE action='platform.audit_chain.verified'").length > 0);
   assert.equal((await request('GET', '/platform/audit', undefined, passed.data.token)).status, 200);
   const audit = await request('GET', '/platform/audit', undefined, passed.data.token);
   assert.ok(audit.data.entries.some((entry) => entry.action === 'platform.mfa_enabled'));

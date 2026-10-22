@@ -26,6 +26,7 @@ COPY server/legal ./server/legal
 COPY scripts ./scripts
 COPY --from=client-build /app/client/dist ./client/dist
 RUN mkdir -p /data/backups && chown -R node:node /data /app
+RUN apt-get update && apt-get install -y --no-install-recommends rclone ca-certificates && rm -rf /var/lib/apt/lists/*
 USER node
 VOLUME ["/data"]
 EXPOSE 4000

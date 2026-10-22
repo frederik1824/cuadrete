@@ -142,8 +142,12 @@ export function computeLines(cid, lines) {
 }
 
 /** Recalcula la existencia de un ítem a partir de sus movimientos. */
+export const SQL_ITEM_STOCK_TOTAL = 'SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE company_id=? AND item_id=?';
+export const SQL_ITEM_STOCK_BY_WAREHOUSE = 'SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE company_id=? AND item_id=? AND warehouse_id=?';
 export function recalcItemQty(itemId) {
-  const r = get('SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE item_id=?', itemId);
+  const item = get('SELECT company_id FROM items WHERE id=?', itemId);
+  if (!item) return;
+  const r = get(SQL_ITEM_STOCK_TOTAL, item.company_id, itemId);
   run('UPDATE items SET quantity=? WHERE id=?', round2(r.q), itemId);
 }
 
@@ -171,7 +175,7 @@ export function addMovement(cid, { item_id, date, quantity, unit_cost = 0, ref_t
   }
   if (item.type !== 'product' || !item.track_inventory) return;
   if (quantity < 0 && !item.allow_negative) {
-    const stock = get('SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE item_id=? AND warehouse_id=?', item.id, wh).q;
+    const stock = get(SQL_ITEM_STOCK_BY_WAREHOUSE, cid, item.id, wh).q;
     if (stock + quantity < -0.0001) {
       const w = get('SELECT name FROM warehouses WHERE id=?', wh);
       throw new HttpError(400, `No hay suficiente "${item.name}" en el almacén ${w?.name || ''}: disponible ${round2(stock)}, requerido ${round2(-quantity)}.`);
@@ -203,7 +207,9 @@ export function removeMovements(cid, refType, refId) {
 /** Recalcula lo pagado/acreditado y el estado de una factura de venta. */
 export function recalcSalesDoc(id) {
   const d = get('SELECT * FROM sales_docs WHERE id=?', id);
-  if (!d || !['invoice', 'sales_debit_note'].includes(d.doc_type)) return;
+  if (!d) return;
+  if (d.doc_type === 'credit_note' && d.related_id) return recalcSalesDoc(d.related_id);
+  if (!['invoice', 'sales_debit_note'].includes(d.doc_type)) return;
   const p = get(
     `SELECT COALESCE(SUM(a.amount),0) s FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
      WHERE a.sales_doc_id=? AND p.status<>'void'`,

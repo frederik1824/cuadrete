@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import {
   h, HttpError, resolveTemplate, takeNumber, recalcSalesDoc, recalcPurchaseDoc, addMovement, today, round2,
 } from '../lib.js';
 import { assertPeriodOpen, post } from '../ledger.js';
-import { parsePaging, setPageHeaders } from '../pagination.js';
+import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
+import { idempotent } from '../idempotency.js';
 
 export const money = Router();
 
@@ -59,7 +61,9 @@ money.get('/payments/:direction', h((req, res) => {
   const select = 'SELECT p.*, c.name contact_name, b.name account_name';
   const sorts = { number: 'p.number', date: 'p.date', contact_name: 'c.name', amount: 'p.amount', id: 'p.id' };
   const page = parsePaging(req.query, { sortWhitelist: sorts, defaultOrder: 'p.date DESC, p.id DESC' });
-  if (page.paged) setPageHeaders(res, get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...params).count);
+  const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...params).count;
+  if (page.paged) setPageHeaders(res, count);
+  else if (count > page.limit) setTruncatedHeaders(res, count, { route: '/payments/:direction', companyId: req.cid, limit: page.limit });
   const pagingParams = page.paged ? [page.limit, page.offset] : [];
   res.json(all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...params, ...pagingParams));
 }));
@@ -113,7 +117,11 @@ money.get('/advances/:direction', h((req, res) => {
   if (req.query.contact_id) { sql += ' AND p.contact_id=?'; params.push(req.query.contact_id); }
   sql += ' GROUP BY p.id';
   if (req.query.open === '1') sql += ' HAVING available>0.005';
-  res.json(all(sql + ' ORDER BY p.date DESC, p.id DESC', ...params));
+  const cap = listHardCap();
+  const total = get(`SELECT COUNT(*) count FROM (${sql})`, ...params).count;
+  const rows = all(sql + ' ORDER BY p.date DESC, p.id DESC LIMIT ?', ...params, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/advances/:direction', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 money.post('/advances/:direction/:paymentId/apply', h((req, res) => {
@@ -140,6 +148,8 @@ money.post('/advances/:direction/:paymentId/apply', h((req, res) => {
       available = round2(available - amount);
       if (dir === 'in') recalcSalesDoc(d.id); else recalcPurchaseDoc(d.id);
       post(req.cid, 'advance_application', appId);
+      auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'applied', entity: 'advance_application', entityId: appId,
+        after: { payment_id: p.id, document_id: d.id, amount } });
     }
     return p.id;
   });
@@ -154,6 +164,8 @@ money.delete('/advances/applications/:id', h((req, res) => {
     run("DELETE FROM journal_entries WHERE company_id=? AND ref_type='advance_application' AND ref_id=?", req.cid, a.id);
     if (a.sales_doc_id) recalcSalesDoc(a.sales_doc_id);
     if (a.purchase_doc_id) recalcPurchaseDoc(a.purchase_doc_id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'unapplied', entity: 'advance_application', entityId: a.id,
+      before: { payment_id: a.payment_id, sales_doc_id: a.sales_doc_id, purchase_doc_id: a.purchase_doc_id, amount: a.amount } });
   });
   res.json({ ok: true });
 }));
@@ -187,6 +199,8 @@ export function createPayment(cid, userId, dir, b) {
         description: `${dir === 'in' ? 'Anticipo recibido' : 'Anticipo a proveedor'} ${number} - ${contact.name}`,
         ref_type: dir === 'in' ? 'payment_in' : 'payment_out', ref_id: id });
       post(cid, 'payment', id);
+      auditLog(cid, { userId, action: 'created', entity: 'advance', entityId: id,
+        after: get('SELECT id,direction,number,contact_id,date,amount,status,kind FROM payments WHERE id=? AND company_id=?', id, cid) });
       touchActivity(cid, 'payments', { significant: true, countOp: !b.shift_id && !b.skipAnalyticsCount });
       recordActivity(cid, 'first_payment', { module: 'payments', userId, dedupeKey: 'milestone:first_payment' });
       return id;
@@ -201,6 +215,8 @@ export function createPayment(cid, userId, dir, b) {
     assertPeriodOpen(cid, date);
     const docTable = dir === 'in' ? 'sales_docs' : 'purchase_docs';
     const docTypes = dir === 'in' ? ['invoice', 'sales_debit_note'] : ['bill', 'minor_expense'];
+    const assignedByDoc = new Map();
+    const refundsByNote = new Map();
     let total = 0;
     const rows = allocs.map((a) => {
       const amount = round2(a.amount);
@@ -209,13 +225,27 @@ export function createPayment(cid, userId, dir, b) {
         const d = get(`SELECT * FROM ${docTable} WHERE id=? AND company_id=?`, a.doc_id, cid);
         if (!d || !docTypes.includes(d.doc_type) || d.status !== 'open') throw new HttpError(400, `El documento ${d?.number || ''} no está pendiente de pago.`);
         if (contact && d.contact_id !== contact.id) throw new HttpError(400, 'Los documentos deben ser del contacto seleccionado.');
-        if (amount > round2(d.total - d.paid) + 0.005)
-          throw new HttpError(400, `El monto excede el saldo pendiente del documento ${d.number}.`);
+        const allocated = round2((assignedByDoc.get(d.id) || 0) + amount);
+        if (allocated > round2(d.total - d.paid) + 0.005)
+          throw new HttpError(400, `El monto asignado al documento ${d.number} excede su saldo pendiente.`);
+        assignedByDoc.set(d.id, allocated);
         return { [dir === 'in' ? 'sales_doc_id' : 'purchase_doc_id']: d.id, amount };
       }
       if (dir === 'out' && a.refund_doc_id) {
         const d = get("SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type='credit_note'", a.refund_doc_id, cid);
-        if (!d) throw new HttpError(400, 'Nota de crédito inválida.');
+        if (!d || d.status === 'void' || !d.related_id) throw new HttpError(400, 'Nota de crédito inválida.');
+        if (contact && d.contact_id !== contact.id) throw new HttpError(400, 'La nota de crédito debe pertenecer al contacto seleccionado.');
+        const related = get("SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type IN ('invoice','sales_debit_note')", d.related_id, cid);
+        if (!related) throw new HttpError(400, 'Nota de crédito inválida.');
+        recalcSalesDoc(related.id);
+        const recalculatedRelated = get('SELECT total, paid FROM sales_docs WHERE id=? AND company_id=?', related.id, cid);
+        const refunded = get(`SELECT COALESCE(SUM(a.amount),0) amount FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
+          WHERE a.sales_doc_id=? AND p.company_id=? AND p.direction='out' AND p.status<>'void'`, d.id, cid).amount;
+        const accumulated = round2((refundsByNote.get(d.id) || 0) + amount);
+        const availableCredit = Math.max(0, round2(recalculatedRelated.paid - recalculatedRelated.total));
+        if (round2(refunded + accumulated) > d.total + 0.005 || round2(refunded + accumulated) > availableCredit + 0.005)
+          throw new HttpError(400, 'El monto reembolsado excede el total de la nota de crédito o el crédito disponible de la factura.');
+        refundsByNote.set(d.id, accumulated);
         return { sales_doc_id: d.id, amount };
       }
       if (dir === 'out' && a.category_id) {
@@ -248,13 +278,15 @@ export function createPayment(cid, userId, dir, b) {
       if (r.purchase_doc_id) recalcPurchaseDoc(r.purchase_doc_id);
     }
     post(cid, 'payment', pid);
+    auditLog(cid, { userId, action: 'created', entity: 'payment', entityId: pid,
+      after: get('SELECT id,direction,number,contact_id,date,amount,status FROM payments WHERE id=? AND company_id=?', pid, cid) });
     touchActivity(cid, 'payments', { significant: true, countOp: !b.shift_id && !b.skipAnalyticsCount });
     recordActivity(cid, 'first_payment', { module: 'payments', userId, dedupeKey: 'milestone:first_payment' });
     return pid;
   });
 }
 
-money.post('/payments/:direction', h((req, res) => {
+money.post('/payments/:direction', idempotent(), h((req, res) => {
   const id = createPayment(req.cid, req.user.id, req.params.direction, req.body || {});
   res.status(201).json(loadPayment(req.cid, id));
 }));
@@ -274,6 +306,9 @@ money.post('/payments/:direction/:id/void', h((req, res) => {
       if (a.purchase_doc_id) recalcPurchaseDoc(a.purchase_doc_id);
     }
     post(req.cid, 'payment', p.id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: p.kind === 'advance' ? 'advance' : 'payment', entityId: p.id,
+      before: { id: p.id, direction: p.direction, number: p.number, contact_id: p.contact_id, date: p.date, amount: p.amount, status: p.status },
+      after: { id: p.id, direction: p.direction, number: p.number, contact_id: p.contact_id, date: p.date, amount: p.amount, status: 'void' } });
   });
   res.json(loadPayment(req.cid, req.params.id));
 }));
@@ -366,10 +401,14 @@ money.post('/bank-accounts/:id/reconcile-batch', h((req, res) => {
 money.get('/bank-accounts/:id/transactions', h((req, res) => {
   const acc = get('SELECT * FROM bank_accounts WHERE id=? AND company_id=?', req.params.id, req.cid);
   if (!acc) throw new HttpError(404, 'Cuenta no encontrada.');
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM bank_transactions WHERE company_id=? AND account_id=?', req.cid, acc.id).count;
   const rows = all('SELECT * FROM bank_transactions WHERE account_id=? ORDER BY date, id', acc.id);
   let bal = acc.initial_balance;
   for (const r of rows) { bal = round2(bal + r.amount); r.balance = bal; }
-  res.json({ account: { ...acc, balance: bal }, transactions: rows.reverse() });
+  const transactions = rows.reverse();
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/bank-accounts/:id/transactions', companyId: req.cid, limit: cap });
+  res.json({ account: { ...acc, balance: bal }, transactions: transactions.slice(0, cap) });
 }));
 
 /** Movimiento manual: depósito, retiro o transferencia entre cuentas. */
@@ -435,7 +474,11 @@ money.get('/inventory/movements', h((req, res) => {
   let sql = `SELECT m.*, i.name item_name, i.reference, w.name warehouse_name FROM inventory_movements m JOIN items i ON i.id=m.item_id LEFT JOIN warehouses w ON w.id=m.warehouse_id WHERE m.company_id=?`;
   const p = [req.cid];
   if (item_id) { sql += ' AND m.item_id=?'; p.push(item_id); }
-  res.json(all(sql + ' ORDER BY m.date DESC, m.id DESC LIMIT 500', ...p));
+  const cap = listHardCap();
+  const total = get(`SELECT COUNT(*) count FROM inventory_movements m WHERE m.company_id=?${item_id ? ' AND m.item_id=?' : ''}`, ...p).count;
+  const rows = all(sql + ' ORDER BY m.date DESC, m.id DESC LIMIT ?', ...p, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/inventory/movements', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 /** Ajuste de inventario: lines [{ item_id, quantity (+/-), unit_cost }] */

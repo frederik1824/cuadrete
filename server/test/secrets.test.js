@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
+import { runMigrations } from '../src/migrations.js';
 import { encryptSecret, decryptSecret, isEncryptedSecret, migrateSecrets, assertProductionConfiguration } from '../src/secrets.js';
 
 process.env.SECRETS_ENCRYPTION_KEY = 'test-key-alpha-0123456789'; // valor de prueba
@@ -14,7 +15,7 @@ process.env.ALLOW_DEMO_REGISTER = '1';
 const apiDir = mkdtempSync(path.join(tmpdir(), 'devs-secrets-api-'));
 process.env.DB_PATH = path.join(apiDir, 'api.db');
 const { app } = await import('../src/index.js');
-const { run, get } = await import('../src/db.js');
+const { run, get, all } = await import('../src/db.js');
 
 function request(method, url, token, body, extraHeaders = {}) {
   return new Promise((resolve) => {
@@ -82,13 +83,43 @@ test('la migración cifra P12 y contraseña SMTP de ejemplo, es idempotente y pe
   db.close();
 });
 
+test('migrateSecrets omite el recorrido con versión de clave guardada', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE companies(id INTEGER PRIMARY KEY,ecf_settings TEXT,mail_settings TEXT);
+    CREATE TABLE app_state(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+    INSERT INTO companies VALUES(1,'{"cert_p12":','');
+    INSERT INTO app_state(key,value) VALUES('secrets_key_version','v1');`);
+  assert.deepEqual(migrateSecrets(db), { migrated: false, companies: 0 });
+  db.prepare("UPDATE app_state SET value='v2' WHERE key='secrets_key_version'").run();
+  assert.throws(() => migrateSecrets(db), /JSON/);
+  db.close();
+});
+
+test('el primer arranque posterior a migraciones guarda versión y el siguiente omite secretos', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'devs-secrets-state-'));
+  const db = new DatabaseSync(path.join(dir, 'state.db'));
+  db.exec(`CREATE TABLE companies(id INTEGER PRIMARY KEY,ecf_settings TEXT,mail_settings TEXT);
+    PRAGMA user_version=3;`);
+  t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+  runMigrations({ db, backupDir: path.join(dir, 'backups') });
+  assert.deepEqual(migrateSecrets(db), { migrated: true, companies: 0 });
+  assert.equal(db.prepare("SELECT value FROM app_state WHERE key='secrets_key_version'").get().value, process.env.SECRETS_ENCRYPTION_KEY_VERSION);
+  db.prepare('INSERT INTO companies VALUES(1,?,?)').run('{"cert_p12":', '');
+  assert.deepEqual(migrateSecrets(db), { migrated: false, companies: 0 });
+});
+
+const OFFSITE = { BACKUP_RCLONE_REMOTE: 'remoto:cuadrate', BACKUP_ENCRYPTION_KEY: 'a'.repeat(64) };
+
 test('producción informa todas las variables críticas ausentes en español', () => {
   assert.throws(() => assertProductionConfiguration({ NODE_ENV: 'production' }), (error) => {
-    return ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION'].every((name) => error.message.includes(name));
+    return ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION', 'BACKUP_RCLONE_REMOTE', 'BACKUP_ENCRYPTION_KEY'].every((name) => error.message.includes(name));
   });
   assert.doesNotThrow(() => assertProductionConfiguration({ NODE_ENV: 'test' }));
-  assert.doesNotThrow(() => assertProductionConfiguration({ NODE_ENV: 'production', APP_URL: 'https://erp.example.test', MFA_ENCRYPTION_KEY: 'mfa-key', SECRETS_ENCRYPTION_KEY: 'secret-key', PLATFORM_ADMIN_EMAILS: 'admin@example.test', TRUST_PROXY: 'loopback', REQUIRE_EMAIL_VERIFICATION: '1' }));
-  assert.throws(() => assertProductionConfiguration({ NODE_ENV: 'production', APP_URL: 'https://erp.example.test', MFA_ENCRYPTION_KEY: 'mfa-key', SECRETS_ENCRYPTION_KEY: 'secret-key', PLATFORM_ADMIN_EMAILS: 'admin@example.test', TRUST_PROXY: 'loopback', REQUIRE_EMAIL_VERIFICATION: '0' }), /REQUIRE_EMAIL_VERIFICATION debe ser 1/);
+  assert.doesNotThrow(() => assertProductionConfiguration({ NODE_ENV: 'production', APP_URL: 'https://erp.example.test', MFA_ENCRYPTION_KEY: 'mfa-key', SECRETS_ENCRYPTION_KEY: 'secret-key', PLATFORM_ADMIN_EMAILS: 'admin@example.test', TRUST_PROXY: 'loopback', REQUIRE_EMAIL_VERIFICATION: '1', ...OFFSITE }));
+  assert.throws(() => assertProductionConfiguration({ NODE_ENV: 'production', APP_URL: 'https://erp.example.test', MFA_ENCRYPTION_KEY: 'mfa-key', SECRETS_ENCRYPTION_KEY: 'secret-key', PLATFORM_ADMIN_EMAILS: 'admin@example.test', TRUST_PROXY: 'loopback', REQUIRE_EMAIL_VERIFICATION: '0', ...OFFSITE }), /REQUIRE_EMAIL_VERIFICATION debe ser 1/);
+  const base = { NODE_ENV: 'production', APP_URL: 'https://erp.example.test', MFA_ENCRYPTION_KEY: 'mfa-key', SECRETS_ENCRYPTION_KEY: 'secret-key', PLATFORM_ADMIN_EMAILS: 'admin@example.test', TRUST_PROXY: 'loopback', REQUIRE_EMAIL_VERIFICATION: '1' };
+  assert.throws(() => assertProductionConfiguration({ ...base, ...OFFSITE, BACKUP_ENCRYPTION_KEY: 'corta' }), /BACKUP_ENCRYPTION_KEY debe contener 32 bytes/);
+  assert.throws(() => assertProductionConfiguration({ ...base, BACKUP_ENCRYPTION_KEY: OFFSITE.BACKUP_ENCRYPTION_KEY }), /BACKUP_RCLONE_REMOTE/);
 });
 
 test('el arranque real en producción falla con una lista clara de variables', () => {
@@ -100,7 +131,7 @@ test('el arranque real en producción falla con una lista clara de variables', (
       env: { ...process.env, NODE_ENV: 'production', DB_PATH: path.join(dir, 'test.db'), APP_URL: '', MFA_ENCRYPTION_KEY: '', SECRETS_ENCRYPTION_KEY: '', PLATFORM_ADMIN_EMAILS: '', TRUST_PROXY: '', REQUIRE_EMAIL_VERIFICATION: '' },
     });
     assert.notEqual(result.status, 0);
-    for (const name of ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION']) assert.ok(result.stderr.includes(name));
+    for (const name of ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION', 'BACKUP_RCLONE_REMOTE', 'BACKUP_ENCRYPTION_KEY']) assert.ok(result.stderr.includes(name));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -132,6 +163,9 @@ test('rutas e-CF/correo y exportación nunca revelan certificados ni contraseña
     for (const secret of [p12, certPassword, smtpPassword]) assert.ok(!json.includes(secret));
   }
   const storage = get('SELECT ecf_settings, mail_settings FROM companies WHERE id=?', user.company_id);
+  const settingsAudit = all("SELECT before_json,after_json FROM audit_log WHERE company_id=? AND entity='mail_settings'", user.company_id);
+  assert.ok(settingsAudit.length > 0);
+  assert.doesNotMatch(JSON.stringify(settingsAudit), /SMTP-PASSWORD-VALOR-PRUEBA/);
   assert.ok(!storage.ecf_settings.includes(p12));
   assert.ok(!storage.mail_settings.includes(smtpPassword));
   assert.equal(JSON.parse(exported.data.data.companies[0].ecf_settings).has_certificate, true);

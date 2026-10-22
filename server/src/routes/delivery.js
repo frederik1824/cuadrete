@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import nodemailer from 'nodemailer';
-import { addColumn, all, db, get, insert, run } from '../db.js';
+import { addColumn, all, db, get, insert, run, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import { h, HttpError, round2 } from '../lib.js';
 import { requireAdmin } from './auth.js';
 import { loadDoc } from './sales.js';
@@ -13,6 +14,7 @@ import { decryptSecret, encryptSecret } from '../secrets.js';
 // Envío de documentos: PDF, enlace público, correo y registro de eventos
 addColumn('companies', 'mail_settings', 'TEXT');
 addColumn('sales_docs', 'share_token', 'TEXT');
+addColumn('sales_docs', 'share_token_expires_at', 'TEXT');
 db.exec(`
 CREATE TABLE IF NOT EXISTS doc_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,6 +45,8 @@ function sendPdf(res, d, buf, inline = true) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(fileName(d))}`);
   res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.end(buf);
 }
 
@@ -50,10 +54,37 @@ const logEvent = (cid, docId, event, detail, userId) =>
   insert('doc_events', { company_id: cid, doc_kind: 'sales', doc_id: docId, event, detail: detail || null, created_by: userId || null });
 
 function shareToken(cid, d) {
-  if (d.share_token) return d.share_token;
-  const token = crypto.randomBytes(18).toString('base64url');
-  run('UPDATE sales_docs SET share_token=? WHERE id=? AND company_id=?', token, d.id, cid);
+  const configuredDays = Number(process.env.SHARE_LINK_DAYS);
+  const days = Number.isInteger(configuredDays) && configuredDays > 0 ? configuredDays : 90;
+  const now = Date.now();
+  const expiry = new Date(now + days * 86400000).toISOString();
+  // Los enlaces emitidos antes de la columna de caducidad conservan validez indefinida.
+  const hasValidToken = d.share_token && (!d.share_token_expires_at || Date.parse(d.share_token_expires_at) > now);
+  const token = hasValidToken ? d.share_token : crypto.randomBytes(18).toString('base64url');
+  run('UPDATE sales_docs SET share_token=?, share_token_expires_at=? WHERE id=? AND company_id=?', token, expiry, d.id, cid);
   return token;
+}
+
+const publicShareHits = new Map();
+const PUBLIC_SHARE_WINDOW = 60_000;
+const publicShareCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, hits] of publicShareHits) {
+    const live = hits.filter((at) => now - at < PUBLIC_SHARE_WINDOW);
+    if (live.length) publicShareHits.set(ip, live); else publicShareHits.delete(ip);
+  }
+}, PUBLIC_SHARE_WINDOW).unref();
+void publicShareCleanup;
+function limitPublicShare(req, res) {
+  const now = Date.now();
+  const key = req.ip || req.socket?.remoteAddress || 'unknown';
+  const hits = (publicShareHits.get(key) || []).filter((at) => now - at < PUBLIC_SHARE_WINDOW);
+  if (hits.length >= 60) {
+    res.setHeader('Retry-After', String(Math.max(1, Math.ceil((PUBLIC_SHARE_WINDOW - (now - hits[0])) / 1000))));
+    throw new HttpError(429, 'Demasiadas solicitudes. Intenta de nuevo más tarde.');
+  }
+  hits.push(now);
+  publicShareHits.set(key, hits);
 }
 
 /** URL base pública: la configurada en correo o la del navegador que la pide. */
@@ -66,9 +97,11 @@ function publicBase(cid) {
 export const publicDocs = Router();
 
 publicDocs.get('/docs/:token', h(async (req, res) => {
+  limitPublicShare(req, res);
   const token = String(req.params.token).replace(/\.pdf$/, '');
-  const row = /^[\w-]{20,40}$/.test(token) && get('SELECT id, company_id FROM sales_docs WHERE share_token=?', token);
+  const row = /^[\w-]{20,40}$/.test(token) && get('SELECT id, company_id, share_token_expires_at FROM sales_docs WHERE share_token=?', token);
   if (!row) throw new HttpError(404, 'El enlace no es válido o fue revocado.');
+  if (row.share_token_expires_at && Date.parse(row.share_token_expires_at) <= Date.now()) throw new HttpError(404, 'El enlace no es válido o fue revocado.');
   const d = loadDoc(row.company_id, row.id);
   if (d.status === 'draft') throw new HttpError(404, 'El documento no está disponible.');
   sendPdf(res, d, await salesDocPdf(row.company_id, d));
@@ -126,21 +159,27 @@ function privateAddress(address) {
   return false;
 }
 export async function validateSmtp(s) {
+  await resolveSmtpTarget(s);
+}
+
+export async function resolveSmtpTarget(s, { lookup = dns.lookup } = {}) {
   const port = Number(s.port) || 587;
   if (!allowedSmtpPorts.has(port)) throw new HttpError(400, 'El puerto SMTP debe ser 25, 465, 587 o 2525.');
-  if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PRIVATE_SMTP === '1') return;
+  if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PRIVATE_SMTP === '1') return { host: s.host, servername: undefined };
   const host = String(s.host || '').trim().toLowerCase();
   if (!host || host === 'localhost' || host.endsWith('.localhost')) throw new HttpError(400, 'El servidor SMTP debe ser un host público válido.');
-  const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
+  const addresses = net.isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true }).catch(() => []);
   if (!addresses.length || addresses.some(({ address }) => privateAddress(address))) throw new HttpError(400, 'El servidor SMTP no puede apuntar a una dirección privada o local.');
+  return { host: addresses[0].address, servername: net.isIP(host) ? undefined : String(s.host).trim() };
 }
 
 async function transport(s) {
   if (!s.host || !s.from_email) throw new HttpError(400, 'Configura el servidor de correo en Configuración → Correo.');
-  await validateSmtp(s);
+  const target = await resolveSmtpTarget(s);
   return nodemailer.createTransport({
-    host: s.host, port: Number(s.port) || 587, secure: !!s.secure,
+    host: target.host, port: Number(s.port) || 587, secure: !!s.secure,
     auth: s.user ? { user: s.user, pass: s.pass } : undefined,
+    ...(target.servername ? { tls: { servername: target.servername } } : {}),
     connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
   });
 }
@@ -204,7 +243,11 @@ delivery.put('/mail-settings', requireAdmin, h(async (req, res) => {
   if (next.from_email && !validEmail(next.from_email)) throw new HttpError(400, 'El correo remitente no es válido.');
   if (next.public_url && !/^https?:\/\/[^\s]+$/.test(next.public_url)) throw new HttpError(400, 'La URL pública debe empezar con http:// o https://');
   if (next.host) await validateSmtp(next);
-  run('UPDATE companies SET mail_settings=? WHERE id=?', JSON.stringify({ ...next, pass: encryptSecret(next.pass) }), req.cid);
+  tx(() => {
+    run('UPDATE companies SET mail_settings=? WHERE id=?', JSON.stringify({ ...next, pass: encryptSecret(next.pass) }), req.cid);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'mail_settings', entityId: req.cid,
+      before: cur, after: next });
+  });
   const { pass, ...rest } = next;
   res.json({ ...rest, has_password: !!pass });
 }));
@@ -226,7 +269,7 @@ export async function processReminders(cid, { userId = null } = {}) {
     const email = String(d.email || '').trim();
     if (!validEmail(email)) { skipped++; continue; }
     const recent = get(
-      `SELECT id FROM doc_events WHERE company_id=? AND doc_kind='sales' AND doc_id=? AND event IN ('payment_reminder', 'payment_reminder_error')
+      `SELECT id FROM doc_events WHERE company_id=? AND doc_kind='sales' AND doc_id=? AND event IN ('payment_reminder_pending', 'payment_reminder', 'payment_reminder_error')
        AND created_at >= datetime('now', ?) LIMIT 1`, cid, d.id, `-${frequency} days`);
     if (recent) { skipped++; continue; }
 
@@ -240,14 +283,17 @@ export async function processReminders(cid, { userId = null } = {}) {
     const number = d.number || `#${d.id}`;
     const subject = `Recordatorio de pago: Factura ${number} - ${company.name}`;
     const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#14233a;line-height:1.6"><p>Hola ${esc(d.contact_name)},</p><p>Te recordamos que la factura <strong>${esc(number)}</strong> de ${esc(company.name)} venció el ${esc(d.due_date)} y mantiene un balance pendiente de <strong>${balance}</strong>.</p><p>Para realizar el pago, puedes utilizar estas instrucciones:</p>${bankHtml}<p>Si ya realizaste el pago, puedes ignorar este mensaje. Gracias por tu preferencia.</p><p>Saludos,<br>${esc(company.name)}</p></div>`;
+    // Una reserva pending que sobreviva a una caída bloquea el reintento durante reminder_frequency_days,
+    // con el mismo criterio aceptado que payment_reminder_error.
+    const reservationId = logEvent(cid, d.id, 'payment_reminder_pending', `Recordatorio reservado para ${email}`, userId);
     try {
       await sendMail(settings, { to: [email], subject, text: `Hola ${d.contact_name}. La factura ${number} venció el ${d.due_date}. Balance pendiente: ${balance}. ${instructions}`, html });
-      logEvent(cid, d.id, 'payment_reminder', `Recordatorio enviado a ${email}`, userId);
+      run("UPDATE doc_events SET event='payment_reminder', detail=? WHERE id=?", `Recordatorio enviado a ${email}`, reservationId);
       sent++;
     } catch (error) {
       // Un fallo de correo para un cliente no interrumpe los recordatorios restantes.
       const detail = String(error?.message || error || 'Error desconocido').slice(0, 500);
-      logEvent(cid, d.id, 'payment_reminder_error', detail, userId);
+      run("UPDATE doc_events SET event='payment_reminder_error', detail=? WHERE id=?", detail, reservationId);
       skipped++;
     }
   }

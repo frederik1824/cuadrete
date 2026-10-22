@@ -10,6 +10,7 @@ process.env.DB_PATH = path.join(dir, 'test.db');
 process.env.ALLOW_DEMO_REGISTER = '1';
 const { app } = await import('../src/index.js');
 const { all, get, insert, run } = await import('../src/db.js');
+const { addDays, today } = await import('../src/lib.js');
 const { hashToken } = await import('../src/lib.js');
 const base = '/api';
 let token, cid;
@@ -54,7 +55,7 @@ test('POS: venta a crédito con límite, crédito a favor como pago y comprobant
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.ok(Math.abs(r.data.balance - (total(1) - 500)) < 0.01);
   const inv = get('SELECT * FROM sales_docs WHERE id=?', r.data.invoice_id);
-  assert.equal(inv.status, 'open'); assert.equal(inv.due_date, new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10));
+  assert.equal(inv.status, 'open'); assert.equal(inv.due_date, addDays(today(), 15));
   // Excede el límite (3000): exige supervisor
   r = await sale({ lines: lines(3), contact_id: client.id, credit: true });
   assert.equal(r.status, 403); assert.equal(r.data.code, 'supervisor_required');

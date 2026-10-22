@@ -39,7 +39,12 @@ export function decryptSecret(value) {
 }
 
 export function migrateSecrets(db) {
-  const companies = db.prepare('SELECT id, ecf_settings, mail_settings FROM companies').all();
+  const hasState = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_state'").get();
+  const savedVersion = hasState && db.prepare("SELECT value FROM app_state WHERE key='secrets_key_version'").get()?.value;
+  if (savedVersion === currentVersion()) return { migrated: false, companies: 0 };
+  const companies = db.prepare(`SELECT id, ecf_settings, mail_settings FROM companies
+    WHERE (COALESCE(ecf_settings,'')<>'' AND (ecf_settings LIKE '%cert_p12%' OR ecf_settings LIKE '%cert_password%'))
+       OR (COALESCE(mail_settings,'')<>'' AND mail_settings LIKE '%"pass"%')`).all();
   const updateEcf = db.prepare('UPDATE companies SET ecf_settings=? WHERE id=?');
   const updateMail = db.prepare('UPDATE companies SET mail_settings=? WHERE id=?');
   for (const company of companies) {
@@ -64,13 +69,20 @@ export function migrateSecrets(db) {
       }
     }
   }
+  if (hasState) {
+    db.prepare(`INSERT INTO app_state(key,value) VALUES('secrets_key_version',?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')`).run(currentVersion());
+  }
+  return { migrated: true, companies: companies.length };
 }
 
 export function assertProductionConfiguration(env = process.env) {
   if (env.NODE_ENV !== 'production') return;
-  const required = ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION'];
+  const required = ['APP_URL', 'MFA_ENCRYPTION_KEY', 'SECRETS_ENCRYPTION_KEY', 'PLATFORM_ADMIN_EMAILS', 'TRUST_PROXY', 'REQUIRE_EMAIL_VERIFICATION', 'BACKUP_RCLONE_REMOTE', 'BACKUP_ENCRYPTION_KEY'];
   const missing = required.filter((name) => !String(env[name] || '').trim());
   if (missing.length) throw new Error(`Configuración de producción incompleta. Faltan: ${missing.join(', ')}.`);
   if (String(env.REQUIRE_EMAIL_VERIFICATION).trim() !== '1') throw new Error('REQUIRE_EMAIL_VERIFICATION debe ser 1 en producción.');
   if (String(env.TRUST_PROXY).trim() !== 'loopback' && !/^\d+$/.test(String(env.TRUST_PROXY).trim())) throw new Error('TRUST_PROXY debe ser loopback o un número de saltos confiables en producción.');
+  const backupKey = String(env.BACKUP_ENCRYPTION_KEY).trim();
+  if (!/^[a-f0-9]{64}$/i.test(backupKey) && Buffer.from(backupKey, 'base64').length !== 32) throw new Error('BACKUP_ENCRYPTION_KEY debe contener 32 bytes en hexadecimal o base64.');
 }

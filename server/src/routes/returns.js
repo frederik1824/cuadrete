@@ -82,7 +82,7 @@ returns.post('/invoice/:id', h((req, res) => {
     const cn = createSalesDoc(cid, req.user.id, 'credit_note', {
       contact_id: inv.contact_id, related_id: inv.id, warehouse_id: inv.warehouse_id, lines, pos_refund: true, date,
       template_id: template?.id, notes: b.reason || 'Devolución de mercancía',
-    });
+    }, { ip: req.ip });
     const credit = get('SELECT id, number, total FROM sales_docs WHERE id=?', cn);
     // Lo que la nota no alcanza a descontar del saldo pendiente es dinero que el cliente ya pagó: se reembolsa o queda como crédito.
     const excess = round2(Math.max(0, credit.total - Math.max(0, pending)));

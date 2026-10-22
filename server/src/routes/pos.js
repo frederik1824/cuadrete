@@ -8,6 +8,8 @@ import { emailSalesDocHandler, shareSalesDocHandler } from './delivery.js';
 import { requireAdmin } from './auth.js';
 import { applyCustomerAdvances, applyPromotions, enforceSaleControls, posSettings, requireSupervisor } from './pos-extra.js';
 import { assertValidIdentification } from '../dgii.js';
+import { idempotent } from '../idempotency.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
 export const pos = Router();
 
@@ -80,13 +82,16 @@ function shiftPayload(cid, id) {
 // ---------- Cajas ----------
 
 pos.get('/registers', h((req, res) => {
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM pos_registers WHERE company_id=?', req.cid).count;
   const rows = all(
     `SELECT r.*, w.name warehouse_name, ca.name cash_account_name, t.name template_name, c.name default_contact_name,
        (SELECT json_object('id', s.id, 'user_name', u.name, 'opened_at', s.opened_at) FROM pos_shifts s JOIN users u ON u.id=s.user_id
         WHERE s.register_id=r.id AND s.status='open' ORDER BY s.id LIMIT 1) open_shift
      FROM pos_registers r LEFT JOIN warehouses w ON w.id=r.warehouse_id LEFT JOIN bank_accounts ca ON ca.id=r.cash_account_id
      LEFT JOIN number_templates t ON t.id=r.template_id LEFT JOIN contacts c ON c.id=r.default_contact_id
-     WHERE r.company_id=? ORDER BY r.id`, req.cid);
+     WHERE r.company_id=? ORDER BY r.id LIMIT ?`, req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/pos/registers', companyId: req.cid, limit: cap });
   res.json(rows.map((r) => ({ ...r, open_shift: r.open_shift ? JSON.parse(r.open_shift) : null })));
 }));
 
@@ -275,7 +280,7 @@ pos.post('/contacts', h((req, res) => {
 
 // ---------- Ventas ----------
 
-pos.post('/sales', h((req, res) => {
+pos.post('/sales', idempotent(), h((req, res) => {
   const b = req.body || {};
   const s = openShift(req, b.shift_id);
   const r = register(req.cid, s.register_id);
@@ -312,7 +317,7 @@ pos.post('/sales', h((req, res) => {
     const docId = createSalesDoc(req.cid, req.user.id, 'invoice', {
       contact_id: contact.id, template_id: templateId, warehouse_id: r.warehouse_id, shift_id: s.id, lines: applyPromotions(req.cid, manualLines), notes: b.notes,
       payment_method: credit ? 'credit' : 'cash', due_date: credit ? addDays(today(), contact.payment_term_days || 30) : today(),
-    });
+    }, { ip: req.ip });
     run('UPDATE sales_docs SET shift_id=?, cash_tendered=? WHERE id=?', s.id, tendered, docId);
     const doc = get('SELECT total FROM sales_docs WHERE id=?', docId);
     if (credit) {
@@ -341,11 +346,15 @@ pos.post('/sales', h((req, res) => {
 pos.get('/shifts/:id/sales', h((req, res) => {
   const s = loadShift(req.cid, req.params.id);
   if (req.user.role === 'cashier' && s.user_id !== req.user.id) throw new HttpError(403, 'El turno pertenece a otro cajero.');
-  res.json(all(
+  const cap = listHardCap();
+  const total = get("SELECT COUNT(*) count FROM sales_docs WHERE company_id=? AND shift_id=? AND doc_type='invoice'", req.cid, s.id).count;
+  const rows = all(
     `SELECT d.id, d.number, d.date, d.created_at, c.name contact_name, d.total, d.status,
        COALESCE((SELECT SUM(n.total) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void'),0) returned_total
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.shift_id=? AND d.doc_type='invoice' ORDER BY d.id DESC`, req.cid, s.id));
+     WHERE d.company_id=? AND d.shift_id=? AND d.doc_type='invoice' ORDER BY d.id DESC LIMIT ?`, req.cid, s.id, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/pos/shifts/:id/sales', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 /** Cantidad ya devuelta de una línea (por ítem, en notas de crédito activas de la factura). */
@@ -384,7 +393,7 @@ pos.get('/sales/:id/ticket', h((req, res) => {
 
 // ---------- Devoluciones ----------
 
-pos.post('/returns', h((req, res) => {
+pos.post('/returns', idempotent(), h((req, res) => {
   const b = req.body || {};
   const s = openShift(req, b.shift_id);
   const inv = get(`SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type='invoice'`, b.invoice_id, req.cid);
@@ -412,7 +421,7 @@ pos.post('/returns', h((req, res) => {
     const cn = createSalesDoc(req.cid, req.user.id, 'credit_note', {
       contact_id: inv.contact_id, related_id: inv.id, warehouse_id: inv.warehouse_id, lines, pos_refund: true,
       notes: b.reason || 'Devolución en punto de venta',
-    });
+    }, { ip: req.ip });
     run('UPDATE sales_docs SET shift_id=? WHERE id=?', s.id, cn);
     const credit = get('SELECT number, total FROM sales_docs WHERE id=?', cn);
     createPayment(req.cid, req.user.id, 'out', {

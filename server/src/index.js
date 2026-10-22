@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import compression from 'compression';
 import { fileURLToPath } from 'node:url';
 import { all, db, tx, ensureDefaults } from './db.js';
-import { ensureLedger } from './ledger.js';
+import { ensureLedger, defaultsSeedData } from './ledger.js';
 import { HttpError } from './lib.js';
 import { auth, requireAuth } from './routes/auth.js';
 import { catalog } from './routes/catalog.js';
@@ -30,7 +30,10 @@ import { fixedAssets } from './routes/fixed-assets.js';
 import { profiles } from './routes/profiles.js';
 import { requirePermission } from './permissions.js';
 import { backups, platformBackups } from './routes/backups.js';
-import { startBackupScheduler } from './backup.js';
+import { BACKUP_DIR, startBackupScheduler } from './backup.js';
+import { runMigrations } from './migrations.js';
+import { ensureUniqueNumberingIndexes } from './numbering-guards.js';
+import { setNumberingGuardsResult } from './alerts.js';
 import { recordServerError, startAlertsScheduler } from './alerts.js';
 import { recordSchedulerError } from './ops-state.js';
 import { requireActiveSubscription, startUsageCycleScheduler, startSubscriptionNoticeScheduler, subscription } from './subscription.js';
@@ -46,16 +49,29 @@ import { notifications } from './routes/notifications.js';
 import { publicReviews, reviews, platformReviews } from './reviews.js';
 import { startGuide } from './routes/start-guide.js';
 import { assertProductionConfiguration, migrateSecrets } from './secrets.js';
+import { metricsMiddleware, positiveInteger } from './metrics.js';
+import { defaultsFingerprint, runDefaultBootstrap } from './startup-defaults.js';
+import { startWalMaintenance } from './wal-maintenance.js';
+import { dbPath } from './db.js';
 
 assertProductionConfiguration();
+runMigrations({ db, backupDir: BACKUP_DIR });
 migrateSecrets(db);
-
-// Migración: catálogo de cuentas y asientos para empresas existentes
-for (const c of all('SELECT id FROM companies')) tx(() => { ensureDefaults(c.id); ensureLedger(c.id); });
+const fingerprint = defaultsFingerprint({ ensureDefaults, ensureLedger, seedData: defaultsSeedData() });
+runDefaultBootstrap({
+  db,
+  allCompanies: () => all('SELECT id FROM companies').map(({ id }) => id),
+  ensureDefaults,
+  ensureLedger,
+  tx,
+  fingerprint,
+});
+setNumberingGuardsResult(await ensureUniqueNumberingIndexes(db));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.disable('x-powered-by');
+app.use(metricsMiddleware);
 const origins = String(process.env.ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean);
 app.set('trust proxy', process.env.TRUST_PROXY === 'loopback' ? 'loopback' : /^\d+$/.test(process.env.TRUST_PROXY || '') ? Number(process.env.TRUST_PROXY) : false);
 app.use((req, res, next) => {
@@ -76,8 +92,9 @@ app.use(cors({ origin(origin, callback) {
 // Límite de peticiones por IP (solo al API; los archivos estáticos no cuentan). Es amplio a propósito:
 // una oficina completa puede salir por una sola IP y cada pantalla dispara varias consultas.
 const requests = new Map();
-const API_LIMIT_PER_MINUTE = 2400;
-const AUTH_LIMIT_PER_MINUTE = 60;
+// Elevar estos límites solo para entornos de prueba de carga.
+const API_LIMIT_PER_MINUTE = positiveInteger(process.env.API_LIMIT_PER_MINUTE, 2400);
+const AUTH_LIMIT_PER_MINUTE = positiveInteger(process.env.AUTH_LIMIT_PER_MINUTE, 60);
 app.use('/api', (req, res, next) => {
   const now = Date.now();
   if (requests.size > 5000) for (const [k, v] of requests) if (now - v.start >= 60_000) requests.delete(k);
@@ -187,6 +204,7 @@ export { app };
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   startBackupScheduler();
+  startWalMaintenance({ db, walPath: `${dbPath}-wal` });
   startAlertsScheduler();
   startUsageCycleScheduler();
   startSubscriptionNoticeScheduler();
@@ -207,7 +225,8 @@ if (isMain) {
 // Facturas y pagos recurrentes: al iniciar y cada hora
 if (isMain) {
   const tick = () => { try { const n = runDue(); if (n) console.log(`Recurrentes: ${n} documento(s) generado(s)`); } catch (e) { recordSchedulerError(); console.error(e); } };
-  tick();
+  const initialTick = setTimeout(tick, 5000);
+  initialTick.unref();
   setInterval(tick, 60 * 60 * 1000).unref();
 
   const reminderTick = async () => {

@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { get } from '../db.js';
 import { h } from '../lib.js';
+import { requireAdmin } from './auth.js';
 
 // Guía de inicio de 3 pasos para administradores de empresas nuevas. Se calcula con datos reales
 // y nunca bloquea nada: es una ayuda que se oculta sola al completarse.
 export const startGuide = Router();
+startGuide.use(requireAdmin);
 
 const STEPS = [
   {

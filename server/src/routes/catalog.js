@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { all, get, insert, update, run, tx, TAX_TYPES } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import { h, HttpError, pick, hashPassword, addMovement, today, round2, newToken, hashToken } from '../lib.js';
 import { requireAdmin } from './auth.js';
 import { sendPlatformMail } from '../mailer.js';
 import { resolvePermissions } from '../permissions.js';
 import { post, bankLedgerAccount, categoryLedgerAccount } from '../ledger.js';
 import { assertValidIdentification, normalizeIdentification } from '../dgii.js';
-import { parsePaging, setPageHeaders } from '../pagination.js';
+import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
 import { assertUserSeatAvailable } from '../subscription.js';
 import { imageUsage, normalizeProductImage } from '../images.js';
 import { recordActivity, recordConfiguredIfReady } from '../analytics/events.js';
@@ -28,7 +29,15 @@ function crud(path, table, fields, { list, required = ['name'], inUse, adminOnly
     }
   };
   catalog.get(`/${path}`, h((req, res) => {
-    res.json(list ? list(req) : all(`SELECT * FROM ${table} WHERE company_id=? ORDER BY id DESC`, req.cid));
+    if (['contacts', 'items'].includes(table)) return res.json(list(req));
+    const cap = listHardCap();
+    const values = list ? list(req) : all(`SELECT * FROM ${table} WHERE company_id=? ORDER BY id DESC LIMIT ?`, req.cid, cap);
+    const total = get(`SELECT COUNT(*) count FROM ${table} WHERE company_id=?`, req.cid).count;
+    if (total > cap) {
+      setTruncatedHeaders(res, total, { route: `/${path}`, companyId: req.cid, limit: cap });
+      return res.json(values.slice(0, cap));
+    }
+    res.json(values);
   }));
   catalog.get(`/${path}/:id`, h((req, res) => {
     const row = get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid);
@@ -39,10 +48,13 @@ function crud(path, table, fields, { list, required = ['name'], inUse, adminOnly
     const data = pick(req.body || {}, fields);
     for (const r of required) if (data[r] == null || data[r] === '') throw new HttpError(400, `El campo "${r}" es obligatorio.`);
     assertRefs(req, data);
-    beforeSave?.(req, data);
     const id = tx(() => {
+      beforeSave?.(req, data);
       const newId = insert(table, { ...data, company_id: req.cid });
       afterSave?.(req, newId);
+      if (['items', 'number_templates', 'taxes'].includes(table)) auditLog(req.cid, { userId: req.user.id, ip: req.ip,
+        action: 'created', entity: table === 'items' ? 'item' : table === 'number_templates' ? 'number_template' : 'tax', entityId: newId,
+        after: get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, newId, req.cid) });
       if (table === 'items') {
         recordActivity(req.cid, 'first_item', { module: 'settings', userId: req.user.id, dedupeKey: 'milestone:first_item' });
         recordConfiguredIfReady(req.cid, req.user.id);
@@ -65,10 +77,14 @@ function crud(path, table, fields, { list, required = ['name'], inUse, adminOnly
     assertOwned(req);
     const data = pick(req.body || {}, fields);
     assertRefs(req, data);
-    beforeSave?.(req, data, req.params.id);
     tx(() => {
+      const before = ['items', 'number_templates', 'taxes'].includes(table) ? get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid) : null;
+      beforeSave?.(req, data, req.params.id);
       update(table, req.params.id, data, req.cid);
       afterSave?.(req, Number(req.params.id));
+      if (before) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated',
+        entity: table === 'items' ? 'item' : table === 'number_templates' ? 'number_template' : 'tax', entityId: Number(req.params.id),
+        before, after: get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid) });
     });
     res.json(get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid));
   }));
@@ -77,8 +93,11 @@ function crud(path, table, fields, { list, required = ['name'], inUse, adminOnly
     const msg = inUse?.(req.params.id);
     if (msg) throw new HttpError(409, msg);
     tx(() => {
+      const before = ['items', 'number_templates', 'taxes'].includes(table) ? get(`SELECT * FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid) : null;
       afterDelete?.(req, Number(req.params.id));
       run(`DELETE FROM ${table} WHERE id=? AND company_id=?`, req.params.id, req.cid);
+      if (before) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'deleted',
+        entity: table === 'items' ? 'item' : table === 'number_templates' ? 'number_template' : 'tax', entityId: Number(req.params.id), before });
     });
     res.json({ ok: true });
   }));
@@ -286,8 +305,10 @@ crud('contacts', 'contacts',
       const select = `SELECT c.*,
         (SELECT COALESCE(SUM(total-paid),0) FROM sales_docs WHERE contact_id=c.id AND doc_type IN ('invoice','sales_debit_note') AND status='open') receivable,
         (SELECT COALESCE(SUM(total-paid),0) FROM purchase_docs WHERE contact_id=c.id AND doc_type='bill' AND status='open') payable`;
-      const page = parsePaging(req.query, { sortWhitelist: { name: 'c.name', identification: 'c.identification', receivable: 'receivable', payable: 'payable', id: 'c.id' }, defaultOrder: 'c.name', unpagedLimit: null });
-      if (page.paged) setPageHeaders(req.res, get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count);
+      const page = parsePaging(req.query, { sortWhitelist: { name: 'c.name', identification: 'c.identification', receivable: 'receivable', payable: 'payable', id: 'c.id' }, defaultOrder: 'c.name', unpagedLimit: 10000 });
+      const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
+      if (page.paged) setPageHeaders(req.res, count);
+      else if (count > page.limit) setTruncatedHeaders(req.res, count, { route: '/contacts', companyId: req.cid, limit: page.limit });
       const pagingParams = page.paged ? [page.limit, page.offset] : [];
       return all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams);
     },
@@ -332,8 +353,10 @@ crud('items', 'items',
       if (q) { whereSql += ' AND (i.name LIKE ? OR i.reference LIKE ? OR i.barcode LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
       // Variantes justo debajo de su producto padre
       const select = 'SELECT i.*, t.percentage tax_rate, t.name tax_name, c.name category_name, p.name parent_name';
-      const page = parsePaging(req.query, { sortWhitelist: { name: 'i.name', reference: 'i.reference', price: 'i.price', quantity: 'i.quantity', id: 'i.id' }, defaultOrder: 'COALESCE(p.name, i.name), i.parent_id IS NOT NULL, i.name', unpagedLimit: null });
-      if (page.paged) setPageHeaders(req.res, get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count);
+      const page = parsePaging(req.query, { sortWhitelist: { name: 'i.name', reference: 'i.reference', price: 'i.price', quantity: 'i.quantity', id: 'i.id' }, defaultOrder: 'COALESCE(p.name, i.name), i.parent_id IS NOT NULL, i.name', unpagedLimit: 10000 });
+      const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
+      if (page.paged) setPageHeaders(req.res, count);
+      else if (count > page.limit) setTruncatedHeaders(req.res, count, { route: '/items', companyId: req.cid, limit: page.limit });
       const pagingParams = page.paged ? [page.limit, page.offset] : [];
       return all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams);
     },
@@ -371,6 +394,7 @@ catalog.get('/items-duplicates', h((req, res) => {
 
 // Crear ítem con cantidad inicial
 catalog.post('/items/:id/initial-stock', h((req, res) => {
+  if (!get('SELECT 1 FROM items WHERE id=? AND company_id=?', req.params.id, req.cid)) throw new HttpError(404, 'Ítem no encontrado.');
   const { quantity, unit_cost } = req.body || {};
   if (Number(quantity) > 0) {
     tx(() => {
@@ -468,8 +492,15 @@ catalog.put('/company/ui-mode', requireAdmin, h((req, res) => {
 }));
 catalog.put('/company', requireAdmin, h((req, res) => {
   const data = pick(req.body || {}, ['name', 'trade_name', 'rnc', 'address', 'city', 'phone', 'email', 'website', 'currency', 'regime', 'invoice_terms']);
+  const normalizedRnc = normalizeIdentification(data.rnc);
+  if (normalizedRnc && all('SELECT id, rnc FROM companies WHERE rnc IS NOT NULL').some((company) => company.id !== req.cid && normalizeIdentification(company.rnc) === normalizedRnc))
+    throw new HttpError(409, 'Ese RNC ya está registrado en otra cuenta. Si es tu empresa, contacta a soporte.');
   const keys = Object.keys(data);
-  if (keys.length) run(`UPDATE companies SET ${keys.map((k) => `${k}=?`).join(',')} WHERE id=?`, ...keys.map((k) => data[k]), req.cid);
+  if (keys.length) tx(() => {
+    const before = get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms FROM companies WHERE id=?', req.cid);
+    run(`UPDATE companies SET ${keys.map((k) => `${k}=?`).join(',')} WHERE id=?`, ...keys.map((k) => data[k]), req.cid);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'company_fiscal_settings', entityId: req.cid, before, after: get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms FROM companies WHERE id=?', req.cid) });
+  });
   recordConfiguredIfReady(req.cid, req.user.id);
   res.json(get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms,created_at FROM companies WHERE id=?', req.cid));
 }));
@@ -536,16 +567,26 @@ function pngCrc(bytes) {
 }
 
 // Usuarios
-catalog.get('/sellers', h((req, res) =>
-  res.json(all("SELECT id, name FROM users WHERE company_id=? AND active=1 ORDER BY name", req.cid))));
-catalog.get('/users', h((req, res) =>
-  res.json(all(`SELECT u.id, u.name, u.email, u.role, u.active, u.profile_id, p.name profile_name, u.created_at,
+catalog.get('/sellers', h((req, res) => {
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM users WHERE company_id=? AND active=1', req.cid).count;
+  const rows = all("SELECT id, name FROM users WHERE company_id=? AND active=1 ORDER BY name LIMIT ?", req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/sellers', companyId: req.cid, limit: cap });
+  res.json(rows);
+}));
+catalog.get('/users', h((req, res) => {
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM users WHERE company_id=?', req.cid).count;
+  const rows = all(`SELECT u.id, u.name, u.email, u.role, u.active, u.profile_id, p.name profile_name, u.created_at,
     (SELECT expires_at FROM user_invitations i WHERE i.user_id=u.id AND i.used_at IS NULL AND julianday(i.expires_at)>julianday('now') ORDER BY i.id DESC LIMIT 1) invitation_expires_at,
     EXISTS(SELECT 1 FROM user_invitations i WHERE i.user_id=u.id) has_invitation,
     (u.email_verified_at IS NOT NULL) accepted_invitation,
     (SELECT MAX(created_at) FROM sessions s WHERE s.user_id=u.id) last_access,
     EXISTS(SELECT 1 FROM user_mfa m WHERE m.user_id=u.id AND m.enabled_at IS NOT NULL) mfa_enabled
-    FROM users u LEFT JOIN role_profiles p ON p.id=u.profile_id WHERE u.company_id=? ORDER BY u.id`, req.cid))));
+    FROM users u LEFT JOIN role_profiles p ON p.id=u.profile_id WHERE u.company_id=? ORDER BY u.id LIMIT ?`, req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/users', companyId: req.cid, limit: cap });
+  res.json(rows);
+}));
 const teamEvents = (cid, actor, action, detail) => insert('company_events', { company_id: cid, actor_user_id: actor, action, detail: JSON.stringify(detail) });
 catalog.get('/team-activity', requireAdmin, h((req, res) => res.json(all(`SELECT e.id,e.action,e.detail,e.created_at,u.name actor_name FROM company_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE e.company_id=? ORDER BY e.id DESC LIMIT 50`, req.cid).map((row) => ({ ...row, detail: JSON.parse(row.detail || '{}') })))));
 catalog.post('/users', requireAdmin, h(async (req, res) => {
@@ -576,6 +617,8 @@ catalog.post('/users', requireAdmin, h(async (req, res) => {
     const userId = insert('users', { company_id: req.cid, name: String(name).trim(), email: mail, password_hash: passwordHash, role: finalRole, profile_id: profileId ?? null, active: password ? 1 : 0, email_verified_at: password ? new Date().toISOString() : null });
     if (token) insert('user_invitations', { user_id: userId, token_hash: hashToken(token), expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), created_by: req.user.id });
     teamEvents(req.cid, req.user.id, token ? 'invitó' : 'creó_usuario', { user_id: userId, email: mail });
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: token ? 'invited' : 'created', entity: 'user', entityId: userId,
+      after: get('SELECT id,name,email,role,active,profile_id FROM users WHERE id=? AND company_id=?', userId, req.cid) });
     return userId;
   });
   if (token) sendInvitation(id, mail, token, false);
@@ -606,11 +649,16 @@ catalog.put('/users/:id', requireAdmin, h((req, res) => {
   // Reactivar un usuario ocupa un cupo del plan.
   if (!target.active && Number(data.active) === 1) assertUserSeatAvailable(req.cid);
   if (data.active !== undefined && Number(data.active) === 1) data.active = 1;
-  update('users', req.params.id, data, req.cid);
-  if (data.active === 0) run('DELETE FROM sessions WHERE user_id=?', req.params.id);
-  if (data.role) teamEvents(req.cid, req.user.id, 'cambió_perfil', { user_id: Number(req.params.id), role: data.role });
-  if (target.active !== 0 && data.active === 0) teamEvents(req.cid, req.user.id, 'desactivó', { user_id: Number(req.params.id) });
-  if (target.active === 0 && data.active === 1) teamEvents(req.cid, req.user.id, 'reactivó', { user_id: Number(req.params.id) });
+  tx(() => {
+    const before = get('SELECT id,name,email,role,active,profile_id FROM users WHERE id=? AND company_id=?', req.params.id, req.cid);
+    update('users', req.params.id, data, req.cid);
+    if (data.active === 0) run('DELETE FROM sessions WHERE user_id=?', req.params.id);
+    if (data.role) teamEvents(req.cid, req.user.id, 'cambió_perfil', { user_id: Number(req.params.id), role: data.role });
+    if (target.active !== 0 && data.active === 0) teamEvents(req.cid, req.user.id, 'desactivó', { user_id: Number(req.params.id) });
+    if (target.active === 0 && data.active === 1) teamEvents(req.cid, req.user.id, 'reactivó', { user_id: Number(req.params.id) });
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: data.active === 0 ? 'deactivated' : 'updated', entity: 'user', entityId: Number(req.params.id),
+      before, after: get('SELECT id,name,email,role,active,profile_id FROM users WHERE id=? AND company_id=?', req.params.id, req.cid) });
+  });
   res.json(get('SELECT id, name, email, role, active, profile_id FROM users WHERE id=? AND company_id=?', req.params.id, req.cid));
 }));
 const inviteHits = new Map();
@@ -777,8 +825,8 @@ crud('variant-attributes', 'variant_attributes', ['name', 'options'], {
 // Almacenes
 crud('warehouses', 'warehouses', ['name', 'address', 'notes', 'is_default', 'active'], {
   list: (req) => all(
-    `SELECT w.*, (SELECT COALESCE(SUM(m.quantity * i.cost),0) FROM inventory_movements m JOIN items i ON i.id=m.item_id WHERE m.warehouse_id=w.id) value,
-       (SELECT COUNT(DISTINCT item_id) FROM inventory_movements WHERE warehouse_id=w.id) items
+    `SELECT w.*, (SELECT COALESCE(SUM(m.quantity * i.cost),0) FROM inventory_movements m JOIN items i ON i.id=m.item_id WHERE m.warehouse_id=w.id AND m.company_id=w.company_id) value,
+       (SELECT COUNT(DISTINCT item_id) FROM inventory_movements WHERE warehouse_id=w.id AND company_id=w.company_id) items
      FROM warehouses w WHERE w.company_id=? ORDER BY w.is_default DESC, w.name`, req.cid),
   beforeSave: (req, data) => { if (data.is_default) run('UPDATE warehouses SET is_default=0 WHERE company_id=?', req.cid); },
   inUse: (id) => (get('SELECT 1 FROM inventory_movements WHERE warehouse_id=?', id) ? 'El almacén tiene movimientos de inventario.' : null),
@@ -796,7 +844,7 @@ catalog.post('/warehouses/transfer', h((req, res) => {
     for (const l of ls) {
       const it = get('SELECT * FROM items WHERE id=? AND company_id=?', l.item_id, req.cid);
       if (!it || it.type !== 'product' || !it.track_inventory) throw new HttpError(400, 'Solo se transfieren productos inventariables.');
-      const stock = get('SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE item_id=? AND warehouse_id=?', it.id, from_id).q;
+      const stock = get('SELECT COALESCE(SUM(quantity),0) q FROM inventory_movements WHERE company_id=? AND item_id=? AND warehouse_id=?', req.cid, it.id, from_id).q;
       if (stock < Number(l.quantity) - 0.0001) throw new HttpError(400, `No hay suficiente "${it.name}" en el almacén de origen (disponible ${round2(stock)}).`);
       addMovement(req.cid, { item_id: it.id, date: date || today(), quantity: -Number(l.quantity), ref_type: 'transfer', ref_id: ref, note: note || 'Transferencia entre almacenes', warehouse_id: from_id });
       addMovement(req.cid, { item_id: it.id, date: date || today(), quantity: Number(l.quantity), ref_type: 'transfer', ref_id: ref, note: note || 'Transferencia entre almacenes', warehouse_id: to_id });

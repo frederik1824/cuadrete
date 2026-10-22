@@ -3,7 +3,7 @@
  * Los asientos de documentos se generan (y regeneran) a partir del estado actual del documento:
  * cada mutación llama a post(cid, refType, refId), que borra el asiento previo y lo vuelve a crear.
  */
-import { all, get, insert, run, db, addColumn } from './db.js';
+import { all, get, insert, run, db, addColumn, ensurePmD1JournalLineIndex, defaultsSeedData as companyDefaultsSeedData, ensureDefaults } from './db.js';
 import { HttpError, round2, lineTaxes } from './lib.js';
 
 // Catálogo base (República Dominicana, simplificado). [código, nombre, tipo, clave de sistema, es grupo]
@@ -98,6 +98,7 @@ CREATE INDEX IF NOT EXISTS idx_je_date ON journal_entries(company_id, date);
 CREATE INDEX IF NOT EXISTS idx_jl_account ON journal_lines(account_id);
 CREATE INDEX IF NOT EXISTS idx_journal_lines_account_entry ON journal_lines(account_id, entry_id);
 `);
+ensurePmD1JournalLineIndex();
 addColumn('journal_lines', 'cost_center_id', 'INTEGER');
 
 // Columnas de enlace contable en tablas existentes (migración idempotente)
@@ -133,6 +134,23 @@ function ensureLaterAccounts(cid) {
     if (parent && !get('SELECT 1 FROM accounts WHERE company_id=? AND system_key=?', cid, key))
       insert('accounts', { company_id: cid, code, name, type, parent_id: parent.id, is_group: 0, system_key: key });
   }
+}
+
+/** Datos y lógica fuente que determinan las siembras de ensureDefaults/ensureLedger. */
+export function defaultsSeedData() {
+  return {
+    company: companyDefaultsSeedData(),
+    ledger: { chart: CHART, laterAccounts: LATER },
+    seedFunctions: {
+      ensureDefaults: ensureDefaults.toString(),
+      ensureLedger: ensureLedger.toString(),
+      ensureLaterAccounts: ensureLaterAccounts.toString(),
+      seedChart: seedChart.toString(),
+      bankLedgerAccount: bankLedgerAccount.toString(),
+      categoryLedgerAccount: categoryLedgerAccount.toString(),
+      rebuildLedger: rebuildLedger.toString(),
+    },
+  };
 }
 
 /** Cuenta contable de un impuesto en ventas (pasivo) o compras (activo acreditable o null = al costo). */

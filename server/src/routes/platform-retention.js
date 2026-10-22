@@ -113,6 +113,7 @@ platformRetention.post('/companies/:id/preview', h((req, res) => {
   const template = templateOr404(req.body?.template_key);
   const contact = adminContact(company.id);
   const summary = contactSummary(company.id);
+  audit(req, 'platform.retention.contact_previewed', company.id, { template_key: template.key });
   res.json({
     ...messageFor(company, contact, template),
     recipient: contact ? { name: contact.name, email: maskEmail(contact.email) } : null,

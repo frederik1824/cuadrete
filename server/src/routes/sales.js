@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import {
   h, HttpError, computeLines, resolveTemplate, takeNumber, addMovement, removeMovements,
   recalcSalesDoc, today, addDays, round2, MOVE_REF, resolveRetentions, saveRetentions,
@@ -9,7 +10,8 @@ import { assertPeriodOpen, post } from '../ledger.js';
 import { defaultWarehouse } from '../db.js';
 import { timbreUrl } from './ecf.js';
 import { assertValidIdentification } from '../dgii.js';
-import { parsePaging, setPageHeaders } from '../pagination.js';
+import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
+import { idempotent } from '../idempotency.js';
 
 export const sales = Router();
 
@@ -102,10 +104,9 @@ sales.get('/:type', h((req, res) => {
       c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance,
       (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total`;
   const page = parsePaging(req.query, { sortWhitelist: SORTS, defaultOrder: 'd.date DESC, d.id DESC' });
-  if (page.paged) {
-    const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
-    setPageHeaders(res, count);
-  }
+  const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
+  if (page.paged) setPageHeaders(res, count);
+  else if (count > page.limit) setTruncatedHeaders(res, count, { route: '/sales/:type', companyId: req.cid, limit: page.limit });
   const pagingParams = page.paged ? [page.limit, page.offset] : [];
   res.json(all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams));
 }));
@@ -115,10 +116,15 @@ sales.get('/remissions/pending', h((req, res) => {
   if (!Number.isInteger(contactId) || contactId < 1) throw new HttpError(400, 'Selecciona un cliente válido.');
   if (!get('SELECT 1 FROM contacts WHERE id=? AND company_id=? AND is_client=1', contactId, req.cid))
     throw new HttpError(400, 'El cliente no es válido.');
+  const cap = listHardCap();
+  const total = get(`SELECT COUNT(*) count FROM sales_docs d
+    WHERE d.company_id=? AND d.contact_id=? AND d.doc_type='remission' AND d.status='open'
+      AND NOT EXISTS (SELECT 1 FROM sales_invoice_remissions x WHERE x.remission_id=d.id)`, req.cid, contactId).count;
   const remissions = all(`SELECT d.id, d.number, d.date, d.total, d.notes FROM sales_docs d
     WHERE d.company_id=? AND d.contact_id=? AND d.doc_type='remission' AND d.status='open'
       AND NOT EXISTS (SELECT 1 FROM sales_invoice_remissions x WHERE x.remission_id=d.id)
-    ORDER BY d.date, d.id`, req.cid, contactId);
+    ORDER BY d.date, d.id LIMIT ?`, req.cid, contactId, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/sales/remissions/pending', companyId: req.cid, limit: cap });
   for (const d of remissions) d.lines = all(`SELECT l.id, l.item_id, l.description, l.quantity, l.price, l.discount_pct,
     l.tax_id, l.taxes, l.tax_rate, l.item_id, i.name item_name FROM sales_doc_lines l
     LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id`, d.id);
@@ -178,7 +184,7 @@ function validateBody(cid, type, b) {
 const taxCols = (calc) => ({ itbis: calc.byType.itbis, isc: calc.byType.isc, tip: calc.byType.tip, other_tax: calc.byType.other_tax });
 
 /** Crea un documento de venta. Reutilizado por las facturas recurrentes. */
-export function createSalesDoc(cid, userId, type, b) {
+export function createSalesDoc(cid, userId, type, b, context = {}) {
   checkType(type);
   return tx(() => {
     const { contact, date, calc, related, extra, ret } = validateBody(cid, type, b);
@@ -241,6 +247,8 @@ export function createSalesDoc(cid, userId, type, b) {
     if (type === 'invoice' || type === 'sales_debit_note') recalcSalesDoc(docId);
     if (type === 'credit_note') run(`UPDATE sales_docs SET status='closed' WHERE id=?`, docId);
     post(cid, 'sales', docId);
+    if (!/^E\d{2}/.test(number || '')) auditLog(cid, { userId, ip: context.ip || null, action: 'created', entity: 'sales_doc', entityId: docId,
+      after: get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', docId, cid) });
     if (type === 'invoice' && status !== 'draft') {
       const isPos = Boolean(b.shift_id);
       touchActivity(cid, isPos ? 'pos' : 'sales', { significant: true });
@@ -251,8 +259,8 @@ export function createSalesDoc(cid, userId, type, b) {
   });
 }
 
-sales.post('/:type', h((req, res) => {
-  const id = createSalesDoc(req.cid, req.user.id, req.params.type, req.body || {});
+sales.post('/:type', idempotent(), h((req, res) => {
+  const id = createSalesDoc(req.cid, req.user.id, req.params.type, req.body || {}, { ip: req.ip });
   res.status(201).json(loadDoc(req.cid, id));
 }));
 
@@ -320,6 +328,9 @@ sales.put('/:type/:id', h((req, res) => {
     if (doc.related_id && ['credit_note', 'sales_debit_note'].includes(type)) recalcSalesDoc(doc.related_id);
     if (related && related.id !== doc.related_id) recalcSalesDoc(related.id);
     post(req.cid, 'sales', doc.id);
+    if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'sales_doc', entityId: doc.id,
+      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
+      after: get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', doc.id, req.cid) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));
@@ -350,6 +361,9 @@ sales.post('/:type/:id/void', h((req, res) => {
     run(`UPDATE sales_docs SET status='void', void_reason=? WHERE id=?`, req.body?.reason || null, doc.id);
     if (['credit_note', 'sales_debit_note'].includes(type) && doc.related_id) recalcSalesDoc(doc.related_id);
     post(req.cid, 'sales', doc.id);
+    if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: 'sales_doc', entityId: doc.id,
+      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
+      after: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: 'void', total: doc.total } });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));

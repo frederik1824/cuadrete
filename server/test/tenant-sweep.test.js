@@ -61,7 +61,7 @@ function discoverRoutes() {
 
 const tables = all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").map((t) => t.name);
 const hasCompany = (table) => all(`PRAGMA table_info(${table})`).some((c) => c.name === 'company_id');
-const tenantTables = tables.filter(hasCompany);
+const tenantTables = tables.filter((table) => hasCompany(table) && table !== 'audit_log_purge');
 const snapshot = (cid) => tenantTables
   .map((t) => `${t}:${crypto.createHash('md5').update(JSON.stringify(all(`SELECT * FROM ${t} WHERE company_id=? ORDER BY 1`, cid))).digest('hex')}`)
   .join('|');

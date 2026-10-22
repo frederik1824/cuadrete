@@ -69,6 +69,7 @@ test('purgar una empresa con actividad no deja filas huérfanas ni toca a otras'
   const item = get('SELECT id FROM items WHERE company_id=? LIMIT 1', cid).id;
   const bank = get('SELECT id FROM bank_accounts WHERE company_id=? LIMIT 1', cid).id;
   const invoice = (await request('POST', '/sales/invoice', token, { contact_id: client, date: '2026-10-15', lines: [{ item_id: item, quantity: 2, price: 100 }] })).data;
+  assert.ok(get("SELECT ip FROM audit_log WHERE company_id=? AND entity='sales_doc' AND entity_id=? AND action='created'", cid, invoice.id).ip);
   await request('POST', '/sales/credit_note', token, { contact_id: client, related_id: invoice.id, date: '2026-10-15', lines: [{ item_id: item, quantity: 1, price: 100 }] });
   const bill = (await request('POST', '/purchases/bill', token, { contact_id: provider, date: '2026-10-15', lines: [{ item_id: item, quantity: 1, price: 80 }] })).data;
   await request('POST', '/payments/in', token, { contact_id: client, account_id: bank, allocations: [{ doc_id: invoice.id, amount: 50 }] });
@@ -87,6 +88,7 @@ test('purgar una empresa con actividad no deja filas huérfanas ni toca a otras'
   const after = tableCounts();
   const differences = Object.keys(before).filter((table) => before[table] !== after[table] && table !== 'platform_audit');
   assert.deepEqual(differences, [], `tablas con filas que sobrevivieron a la purga: ${differences.join(', ')}`);
-  assert.equal(after.platform_audit, before.platform_audit + 1, 'la bitácora conserva el registro de la purga');
+  assert.equal(after.platform_audit, before.platform_audit + 2, 'la bitácora conserva la purga de audit_log y la purga de empresa');
+  assert.equal(get("SELECT COUNT(*) n FROM platform_audit WHERE action='company.audit_log_purged'").n, 1);
   assert.equal(get('SELECT id FROM companies WHERE id=?', cid), undefined);
 });

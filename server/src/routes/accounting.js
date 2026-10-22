@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { all, get, run, tx } from '../db.js';
+import { auditLog } from '../audit-log.js';
 import { h, HttpError, round2, today } from '../lib.js';
 import { requireAdmin } from './auth.js';
 import { assertPeriodOpen, balances, createAccount, isDebitNature, rebuildLedger, TYPE_LABEL, writeEntry } from '../ledger.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
 export const accounting = Router();
 
@@ -148,21 +150,28 @@ function loadEntry(cid, id) {
 
 accounting.get('/entries', h((req, res) => {
   const { from, to, manual, q } = req.query;
+  const cap = listHardCap();
   let sql = `SELECT e.*, (SELECT SUM(debit) FROM journal_lines WHERE entry_id=e.id) total FROM journal_entries e WHERE e.company_id=?`;
+  let countSql = 'SELECT COUNT(*) count FROM journal_entries e WHERE e.company_id=?';
   const p = [req.cid];
-  if (manual) sql += ` AND e.ref_type='manual'`;
-  if (from) { sql += ' AND e.date>=?'; p.push(from); }
-  if (to) { sql += ' AND e.date<=?'; p.push(to); }
-  if (q) { sql += ' AND (e.description LIKE ? OR e.number LIKE ?)'; p.push(`%${q}%`, `%${q}%`); }
-  const rows = all(sql + ' ORDER BY e.date DESC, e.id DESC LIMIT 1000', ...p);
+  if (manual) { sql += ` AND e.ref_type='manual'`; countSql += ` AND e.ref_type='manual'`; }
+  if (from) { sql += ' AND e.date>=?'; countSql += ' AND e.date>=?'; p.push(from); }
+  if (to) { sql += ' AND e.date<=?'; countSql += ' AND e.date<=?'; p.push(to); }
+  if (q) { sql += ' AND (e.description LIKE ? OR e.number LIKE ?)'; countSql += ' AND (e.description LIKE ? OR e.number LIKE ?)'; p.push(`%${q}%`, `%${q}%`); }
+  const total = get(countSql, ...p).count;
+  const rows = all(sql + ' ORDER BY e.date DESC, e.id DESC LIMIT ?', ...p, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/accounting/entries', companyId: req.cid, limit: cap });
   res.json(rows.map((r) => ({ ...r, ref_label: REF_LABEL[r.ref_type] })));
 }));
 
 /** Libro diario: asientos con sus líneas. */
 accounting.get('/journal', h((req, res) => {
   const { from, to } = req.query;
-  const ids = all(`SELECT id FROM journal_entries WHERE company_id=? AND date BETWEEN ? AND ? ORDER BY date, id LIMIT 2000`,
-    req.cid, from || '0000-01-01', to || today());
+  const cap = listHardCap();
+  const params = [req.cid, from || '0000-01-01', to || today()];
+  const total = get('SELECT COUNT(*) count FROM journal_entries WHERE company_id=? AND date BETWEEN ? AND ?', ...params).count;
+  const ids = all(`SELECT id FROM journal_entries WHERE company_id=? AND date BETWEEN ? AND ? ORDER BY date, id LIMIT ?`, ...params, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/accounting/journal', companyId: req.cid, limit: cap });
   res.json(ids.map(({ id }) => loadEntry(req.cid, id)));
 }));
 
@@ -188,10 +197,13 @@ accounting.post('/entries', h((req, res) => {
   const id = tx(() => {
     const lines = validateManual(req.cid, b);
     const n = get(`SELECT COUNT(*) n FROM journal_entries WHERE company_id=? AND ref_type='manual'`, req.cid).n + 1;
-    return writeEntry(req.cid, {
+    const id = writeEntry(req.cid, {
       date: b.date || today(), description: b.description || 'Entrada de diario', lines, ref_type: 'manual',
       number: `ED-${String(n).padStart(6, '0')}`, created_by: req.user.id,
     });
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'created', entity: 'journal_entry', entityId: id,
+      after: get('SELECT id,number,date,description,ref_type FROM journal_entries WHERE id=? AND company_id=?', id, req.cid) });
+    return id;
   });
   res.status(201).json(loadEntry(req.cid, id));
 }));
@@ -201,7 +213,11 @@ accounting.delete('/entries/:id', h((req, res) => {
   if (!e) throw new HttpError(404, 'Asiento no encontrado.');
   if (e.ref_type !== 'manual') throw new HttpError(400, 'Los asientos automáticos se modifican desde su documento de origen.');
   assertPeriodOpen(req.cid, e.date);
-  run('DELETE FROM journal_entries WHERE id=?', e.id);
+  tx(() => {
+    run('DELETE FROM journal_entries WHERE id=?', e.id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'deleted', entity: 'journal_entry', entityId: e.id,
+      before: { id: e.id, number: e.number, date: e.date, description: e.description, ref_type: e.ref_type } });
+  });
   res.json({ ok: true });
 }));
 

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Ban, Plus, Printer, Trash2, Wallet } from 'lucide-react';
-import { api, qs } from '../lib/api';
+import { api, newIdempotencyKey, qs } from '../lib/api';
 import { fdate, money, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { useCan } from '../lib/permissions';
@@ -38,6 +38,7 @@ export function PaymentModal({ direction, contactId, docId, onClose, onSaved }: 
   const [f, setF] = useState({ account_id: 0, date: today(), method: 'transfer', notes: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const idempotencyKey = useRef(newIdempotencyKey());
 
   useEffect(() => {
     if (accounts?.length && !f.account_id) setF((p) => ({ ...p, account_id: accounts[0].id }));
@@ -70,7 +71,7 @@ export function PaymentModal({ direction, contactId, docId, onClose, onSaved }: 
     if (mode === 'docs' && !contact) return setError(`Selecciona el ${isIn ? 'cliente' : 'proveedor'}.`);
     setBusy(true);
     try {
-      const p = await api.post(`/payments/${direction}`, { ...f, contact_id: contact, allocations });
+      const p = await api.post(`/payments/${direction}`, { ...f, contact_id: contact, allocations }, { idempotencyKey: idempotencyKey.current });
       toast(`${isIn ? 'Cobro' : 'Pago'} ${p.number} registrado`);
       onSaved(p);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }

@@ -79,7 +79,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // o requieren requirePlatformAdmin y también quedan incluidas en tenant-sweep.
   // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
   // excluyen la empresa interna y escriben en la bitácora.
-  assert.equal(withId.length, 148, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  assert.equal(withId.length, 149, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');
@@ -108,7 +108,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   const foreignItem = await request('POST', '/sales/invoice', b.token, { contact_id: bContact, lines: [{ item_id: aItem, description: 'Intento', quantity: 1, price: 10 }] });
   assert.ok([400, 403].includes(foreignItem.status));
 
-  // PLATFORM_ADMIN_EMAILS limita respaldos globales cuando está configurada.
+  // Los respaldos globales solo los ve el superadministrador; sin lista configurada se falla cerrado.
   const oldAdmins = process.env.PLATFORM_ADMIN_EMAILS;
   process.env.PLATFORM_ADMIN_EMAILS = 'platform@test.local';
   try {
@@ -116,7 +116,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
     assert.equal(backup.status, 403);
     process.env.PLATFORM_ADMIN_EMAILS = '';
     const devBackup = await request('GET', '/backups', b.token);
-    assert.equal(devBackup.status, 200);
+    assert.equal(devBackup.status, 403, 'sin lista de superadministradores nadie accede a los respaldos globales');
   } finally {
     if (oldAdmins === undefined) delete process.env.PLATFORM_ADMIN_EMAILS;
     else process.env.PLATFORM_ADMIN_EMAILS = oldAdmins;

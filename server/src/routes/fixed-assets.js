@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
 import { h, HttpError, round2 } from '../lib.js';
 import { assertPeriodOpen, writeEntry } from '../ledger.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
 export const fixedAssets = Router();
 
@@ -60,11 +61,15 @@ function assetList(cid, id) {
 }
 
 fixedAssets.get('/', h((req, res) => {
-  res.json(all(
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM fixed_assets WHERE company_id=?', req.cid).count;
+  const rows = all(
     `SELECT f.*, a.name asset_account_name, d.name depreciation_account_name, e.name expense_account_name
      FROM fixed_assets f LEFT JOIN accounts a ON a.id=f.asset_account_id
      LEFT JOIN accounts d ON d.id=f.depreciation_account_id LEFT JOIN accounts e ON e.id=f.expense_account_id
-     WHERE f.company_id=? ORDER BY f.status, f.name`, req.cid));
+     WHERE f.company_id=? ORDER BY f.status, f.name LIMIT ?`, req.cid, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/fixed-assets', companyId: req.cid, limit: cap });
+  res.json(rows);
 }));
 
 fixedAssets.post('/', h((req, res) => {

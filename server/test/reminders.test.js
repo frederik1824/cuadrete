@@ -10,7 +10,6 @@ const { processReminders, setMailTransportForTests } = await import('../src/rout
 const { get, insert, run } = await import('../src/db.js');
 
 test('procesa recordatorios, respeta frecuencia, registra fallos y omite correos inválidos y facturas pagadas', async (t) => {
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   t.after(() => setMailTransportForTests(null));
 
   const companyId = insert('companies', { name: 'Empresa Recordatorios', email: 'admin@test.local' });
@@ -58,4 +57,25 @@ test('procesa recordatorios, respeta frecuencia, registra fallos y omite correos
   const again = await processReminders(companyId);
   assert.deepEqual(again, { ok: true, processed: 3, sent: 0, skipped: 3 });
   assert.equal(get("SELECT COUNT(*) count FROM doc_events WHERE company_id=? AND doc_id=? AND event='payment_reminder_error'", companyId, failingInvoice).count, 1);
+});
+
+test('dos procesos concurrentes reservan una sola factura antes del envío', async (t) => {
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => setMailTransportForTests(null));
+  const companyId = insert('companies', { name: 'Empresa Concurrente', email: 'admin@test.local', mail_settings: JSON.stringify({ reminders_enabled: true, reminder_frequency_days: 3, from_email: 'cobros@empresa.test' }) });
+  const contact = insert('contacts', { company_id: companyId, name: 'Cliente', email: 'cliente@ejemplo.test', is_client: 1 });
+  const docId = insert('sales_docs', { company_id: companyId, doc_type: 'invoice', number: 'FV-CONC', contact_id: contact, date: '2020-01-01', due_date: '2020-01-02', status: 'open', subtotal: 100, tax: 0, total: 100, paid: 0 });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let sends = 0;
+  setMailTransportForTests(async () => { sends++; await gate; return {}; });
+  const first = processReminders(companyId);
+  const second = processReminders(companyId);
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  const results = await Promise.all([first, second]);
+  assert.equal(sends, 1);
+  assert.equal(results.reduce((n, r) => n + r.sent, 0), 1);
+  assert.equal(get('SELECT COUNT(*) count FROM doc_events WHERE company_id=? AND doc_id=? AND event=?', companyId, docId, 'payment_reminder_pending').count, 0);
+  assert.equal(get('SELECT COUNT(*) count FROM doc_events WHERE company_id=? AND doc_id=? AND event=?', companyId, docId, 'payment_reminder').count, 1);
 });

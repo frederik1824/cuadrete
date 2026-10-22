@@ -1,0 +1,962 @@
+[
+  {
+    "file": "db.js",
+    "sql": "UPDATE items SET quantity=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "db.js",
+    "sql": "UPDATE purchase_docs SET itbis = tax WHERE itbis IS NULL",
+    "reason": "migración de arranque"
+  },
+  {
+    "file": "db.js",
+    "sql": "UPDATE role_profiles SET permissions=?, description=?, is_system=1 WHERE id=?",
+    "reason": "ayudante interno con id ya validado"
+  },
+  {
+    "file": "db.js",
+    "sql": "UPDATE sales_docs SET created_at=date WHERE created_at='' OR created_at IS NULL",
+    "reason": "migración de arranque"
+  },
+  {
+    "file": "db.js",
+    "sql": "UPDATE sales_docs SET itbis = tax WHERE itbis IS NULL",
+    "reason": "migración de arranque"
+  },
+  {
+    "file": "db.js",
+    "sql": "UPDATE users SET email_verified_at=datetime('now') WHERE email_verified_at IS NULL AND email_verification_token_hash IS NULL",
+    "reason": "migración de arranque"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "SELECT * FROM bank_accounts WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "SELECT * FROM expense_categories WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "SELECT * FROM taxes WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "SELECT type, track_inventory FROM items WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "UPDATE bank_accounts SET ledger_account_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "ledger.js",
+    "sql": "UPDATE expense_categories SET ledger_account_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT * FROM purchase_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT * FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(a.amount),0) s FROM advance_applications a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(a.amount),0) s FROM advance_applications a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(a.amount),0) s FROM payment_allocations a JOIN payments p ON p.id=a.payment_id JOIN sales_docs n ON n.id=a.sales_doc_id WHERE n.related_id=? AND n.doc_type='credit_note' AND n.status<>'void' AND p.direction='out' AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(a.amount),0) s FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(a.amount),0) s FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(total),0) s FROM purchase_docs WHERE related_id=? AND doc_type='debit_note' AND status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT COALESCE(SUM(total),0) s FROM sales_docs WHERE related_id=? AND doc_type='credit_note' AND status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "SELECT name FROM warehouses WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "UPDATE items SET cost=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "UPDATE items SET quantity=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "UPDATE number_templates SET next_number = next_number + 1 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "UPDATE purchase_docs SET paid=?, status=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "lib.js",
+    "sql": "UPDATE sales_docs SET paid=?, status=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "DELETE FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT * FROM reviews WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT * FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT 1 FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT id FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT id, rating, body, display_name, display_role, CASE WHEN show_company=1 THEN company_label ELSE NULL END AS company_label, reviewed_at AS approved_at FROM reviews WHERE status='approved' AND consent_public=1 ORDER BY reviewed_at DESC, id DESC LIMIT 12",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT id, rating, body, display_name, display_role, show_company, company_label, consent_public, status, admin_note, reviewed_at, created_at, updated_at FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "SELECT updated_at FROM reviews WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "UPDATE reviews SET rating=?, body=?, display_name=?, display_role=?, show_company=?, company_label=?, consent_public=1, status='pending', admin_note=NULL, reviewed_by=NULL, reviewed_at=NULL, updated_at=? WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "reviews.js",
+    "sql": "UPDATE reviews SET status=?, admin_note=?, reviewed_by=?, reviewed_at=?, updated_at=? WHERE id=? AND updated_at=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/accounting.js",
+    "sql": "SELECT 1 FROM bank_accounts WHERE ledger_account_id=?1 UNION SELECT 1 FROM expense_categories WHERE ledger_account_id=?1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/accounting.js",
+    "sql": "SELECT l.*, a.code account_code, a.name account_name, c.name contact_name FROM journal_lines l JOIN accounts a ON a.id=l.account_id LEFT JOIN contacts c ON c.id=l.contact_id WHERE l.entry_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT * FROM users WHERE email=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT * FROM users WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT email FROM users WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT i.id,i.user_id,u.email,u.name FROM user_invitations i JOIN users u ON u.id=i.user_id WHERE i.token_hash=? AND i.used_at IS NULL AND julianday(i.expires_at)>julianday('now') AND u.active=0",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id FROM users WHERE email_verification_token_hash=? AND julianday(email_verification_expires_at) > julianday('now')",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id FROM users WHERE email=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id, email FROM users WHERE email=? AND active=1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id, email FROM users WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id, email, email_verified_at FROM users WHERE email=? AND active=1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT id,email,name,password_hash FROM users WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "SELECT r.id, r.user_id, u.email, u.name FROM password_resets r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.used_at IS NULL AND julianday(r.expires_at) > julianday('now')",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "UPDATE users SET email_verification_token_hash=?, email_verification_expires_at=datetime('now','+48 hours') WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "UPDATE users SET email_verified_at=datetime('now'), email_verification_token_hash=NULL, email_verification_expires_at=NULL WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "UPDATE users SET name=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "UPDATE users SET password_hash=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/auth.js",
+    "sql": "UPDATE users SET password_hash=?,active=1,email_verified_at=datetime(\\'now\\') WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT * FROM bank_accounts WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT * FROM expense_categories WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM bank_transactions WHERE account_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM inventory_movements WHERE warehouse_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM items WHERE category_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM items WHERE parent_id=? AND variant_label=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM items WHERE tax_id=?1 OR (',' || replace(replace(COALESCE(tax_ids,''),'[',''),']','') || ',') LIKE '%,' || ?1 || ',%' UNION SELECT 1 FROM sales_doc_lines WHERE tax_id=?1 OR taxes LIKE '%\"tax_id\":' || ?1 || ',%' UNION SELECT 1 FROM purchase_doc_lines WHERE tax_id=?1 OR taxes LIKE '%\"tax_id\":' || ?1 || ',%'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM price_lists WHERE id=? AND is_default=1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM sales_docs WHERE contact_id=? UNION SELECT 1 FROM purchase_docs WHERE contact_id=? UNION SELECT 1 FROM payments WHERE contact_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM sales_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM purchase_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM payments WHERE cost_center_id=?1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM sales_docs WHERE template_id=?1 UNION SELECT 1 FROM purchase_docs WHERE template_id=?1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT c.*, (SELECT COALESCE(SUM(total-paid),0) FROM sales_docs WHERE contact_id=c.id AND doc_type IN ('invoice','sales_debit_note') AND status='open') receivable, (SELECT COALESCE(SUM(total-paid),0) FROM purchase_docs WHERE contact_id=c.id AND doc_type='bill' AND status='open') payable",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT COALESCE(MAX(ref_id),0) n FROM inventory_movements WHERE ref_type='adjustment'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT COUNT(*) count, COALESCE(SUM(c.is_client),0) clients, COALESCE(SUM(c.is_provider),0) providers, COALESCE(SUM((SELECT COALESCE(SUM(total-paid),0) FROM sales_docs WHERE contact_id=c.id AND doc_type IN ('invoice','sales_debit_note') AND status='open')),0) receivable, COALESCE(SUM((SELECT COALESCE(SUM(total-paid),0) FROM purchase_docs WHERE contact_id=c.id AND doc_type='bill' AND status='open')),0) payable FROM contacts c WHERE ${where}",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT COUNT(*) count, COALESCE(SUM(CASE WHEN i.type='product' AND i.parent_id IS NULL THEN 1 ELSE 0 END),0) products, COALESCE(SUM(CASE WHEN i.type='service' THEN 1 ELSE 0 END),0) services, COALESCE(SUM(CASE WHEN i.type='kit' THEN 1 ELSE 0 END),0) kits, COALESCE(SUM(CASE WHEN i.type='product' AND i.track_inventory=1 THEN i.quantity*i.cost ELSE 0 END),0) inventory_value, COALESCE(SUM(CASE WHEN i.type='product' AND i.track_inventory=1 AND i.min_quantity IS NOT NULL AND i.quantity<=i.min_quantity THEN 1 ELSE 0 END),0) low_stock, COALESCE(SUM(CASE WHEN i.type='product' AND i.track_inventory=1 AND i.quantity<=0 THEN 1 ELSE 0 END),0) out_of_stock FROM items i WHERE ${whereSql}",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT id FROM users WHERE email=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT id, name, email, role, active, profile_id FROM users WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT id, name, variant_label, reference, price, quantity, active FROM items WHERE parent_id=? ORDER BY name",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT k.item_id, k.quantity, i.name, i.cost, i.reference FROM kit_components k JOIN items i ON i.id=k.item_id WHERE k.kit_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT ledger_account_id FROM bank_accounts WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "UPDATE bank_accounts SET ledger_account_id=NULL WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "UPDATE items SET cost=?, track_inventory=0 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "UPDATE items SET has_variants=1, track_inventory=0 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/delivery.js",
+    "sql": "UPDATE sales_docs SET share_token=NULL WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf-receiver.js",
+    "sql": "DELETE FROM ecf_receiver_auth WHERE expires_at < ?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf-receiver.js",
+    "sql": "UPDATE ecf_receiver_auth SET used=1 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf-wizard.js",
+    "sql": "UPDATE number_templates SET next_number=?, valid_until=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "SELECT l.*, i.name item_name, i.type item_type FROM sales_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "SELECT subtotal, tax, total FROM purchase_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "UPDATE contacts SET is_provider=1 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "UPDATE sales_docs SET ecf_status=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "UPDATE sales_docs SET ecf_status='sent', ecf_track_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/ecf.js",
+    "sql": "UPDATE sales_docs SET ecf_xml=?, ecf_security_code=?, ecf_signed_at=?, ecf_status='signed' WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/inventory-adjustments.js",
+    "sql": "SELECT l.*, i.name item_name, i.reference FROM inventory_adjustment_lines l JOIN items i ON i.id=l.item_id WHERE l.adjustment_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "DELETE FROM advance_applications WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "DELETE FROM bank_transactions WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "DELETE FROM bank_transactions WHERE ref_type=? AND ref_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "SELECT * FROM bank_transactions WHERE account_id=? ORDER BY date, id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "SELECT 1 FROM advance_applications WHERE payment_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "SELECT a.*, s.number sales_number, pd.number purchase_number FROM advance_applications a LEFT JOIN sales_docs s ON s.id=a.sales_doc_id LEFT JOIN purchase_docs pd ON pd.id=a.purchase_doc_id WHERE a.payment_id=? ORDER BY a.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "SELECT a.*, s.number sales_number, s.total sales_total, pd.number purchase_number, pd.ncf purchase_ncf, pd.total purchase_total, e.name category_name FROM payment_allocations a LEFT JOIN sales_docs s ON s.id=a.sales_doc_id LEFT JOIN purchase_docs pd ON pd.id=a.purchase_doc_id LEFT JOIN expense_categories e ON e.id=a.category_id WHERE a.payment_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "SELECT COALESCE(SUM(amount),0) v FROM advance_applications WHERE payment_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "UPDATE bank_transactions SET ref_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/money.js",
+    "sql": "UPDATE payments SET status='void' WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT * FROM platform_payments WHERE id = ?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT COUNT(*) AS total FROM payment_reports r ${where}",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT COUNT(*) AS total FROM platform_payments pp ${clause}",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT COUNT(*) AS total FROM support_tickets WHERE status IN ('open', 'in_progress', 'waiting_customer')",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT p.code, p.name, COUNT(*) AS total FROM subscriptions s JOIN plans p ON p.id = s.plan_id GROUP BY p.id ORDER BY p.sort_order, p.id",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "SELECT status, COUNT(*) AS total FROM subscriptions GROUP BY status",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-admin.js",
+    "sql": "UPDATE payment_reports SET status=?,reviewed_by=?,reviewed_at=?,note=?,platform_payment_id=? WHERE id=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform.js",
+    "sql": "SELECT status,COUNT(*) AS total FROM support_tickets GROUP BY status",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform.js",
+    "sql": "UPDATE support_tickets SET priority=?,updated_at=datetime('now') WHERE id=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform.js",
+    "sql": "UPDATE support_tickets SET status=?,updated_at=datetime('now') WHERE id=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform.js",
+    "sql": "UPDATE support_tickets SET status='waiting_customer' WHERE id=? AND status NOT IN ('resolved','closed')",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform.js",
+    "sql": "UPDATE support_tickets SET updated_at=?,last_message_at=?,status=CASE WHEN ?='platform' AND status='open' THEN 'in_progress' WHEN ?='customer' AND status='waiting_customer' THEN 'in_progress' ELSE status END WHERE id=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/pos-extra.js",
+    "sql": "DELETE FROM pos_held_sales WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos-extra.js",
+    "sql": "SELECT * FROM pos_promotions WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos-extra.js",
+    "sql": "SELECT 1 FROM pos_pins WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos-extra.js",
+    "sql": "UPDATE pos_pins SET secret=?, updated_at=datetime('now') WHERE user_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT * FROM pos_cash_moves WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT * FROM pos_cash_moves WHERE shift_id=? ORDER BY id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT ${CONTACT_COLS} FROM contacts WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT COALESCE(SUM(CASE WHEN type='in' THEN amount END),0) cash_in, COALESCE(SUM(CASE WHEN type='out' THEN amount END),0) cash_out FROM pos_cash_moves WHERE shift_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT COALESCE(SUM(l.quantity),0) n FROM sales_doc_lines l JOIN sales_docs n ON n.id=l.doc_id WHERE n.related_id=? AND n.doc_type='credit_note' AND n.status<>'void' AND l.item_id IS ?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT id, number, total FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT k.quantity need, i.quantity have, i.track_inventory track FROM kit_components k JOIN items i ON i.id=k.item_id WHERE k.kit_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT l.id, l.item_id, i.name item_name, l.description, l.quantity, l.price, l.total FROM sales_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT number, total FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT number, total, paid FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT p.method, a.amount FROM payments p JOIN payment_allocations a ON a.payment_id=p.id WHERE a.sales_doc_id=? AND p.direction='in' AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "SELECT total FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "UPDATE pos_shifts SET status='closed', closed_at=datetime('now'), closed_by=?, expected_cash=?, counted_cash=?, difference=?, notes=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "UPDATE sales_docs SET shift_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/pos.js",
+    "sql": "UPDATE sales_docs SET shift_id=?, cash_tendered=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/profiles.js",
+    "sql": "SELECT * FROM role_profiles WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/profiles.js",
+    "sql": "SELECT id FROM users WHERE profile_id=? LIMIT 1",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "DELETE FROM bank_transactions WHERE ref_type='payment_out' AND ref_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT * FROM purchase_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT 1 FROM advance_applications WHERE purchase_doc_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT 1 FROM items WHERE id=? AND (type='kit' OR has_variants=1)",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void' UNION SELECT 1 FROM purchase_docs WHERE related_id=? AND doc_type='debit_note' AND status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT COUNT(*) count, COALESCE(SUM(d.total),0) total, COALESCE(SUM(d.paid),0) paid, COALESCE(SUM(d.total-d.paid),0) balance, SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN 1 ELSE 0 END) overdue_count, COALESCE(SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN d.total-d.paid ELSE 0 END),0) overdue_balance, SUM(CASE WHEN d.status='open' THEN 1 ELSE 0 END) open_count, SUM(CASE WHEN d.status='closed' THEN 1 ELSE 0 END) closed_count FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT DISTINCT p.id, p.direction FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT id, number, date, total, status FROM purchase_docs WHERE related_id=? AND doc_type='debit_note' ORDER BY date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT l.*, i.name item_name, i.reference item_reference, e.name category_name FROM purchase_doc_lines l LEFT JOIN items i ON i.id=l.item_id LEFT JOIN expense_categories e ON e.id=l.category_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT p.id, a.id application_id, p.number, a.date, 'advance' kind, p.method, p.status, a.amount, b.name account_name FROM advance_applications a JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id WHERE a.purchase_doc_id=? ORDER BY a.date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "SELECT p.id, p.number, p.date, p.method, p.status, a.amount, b.name account_name FROM payment_allocations a JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id WHERE a.purchase_doc_id=? ORDER BY p.date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "UPDATE payments SET status='void' WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "UPDATE purchase_docs SET contact_id=?, ncf=?, date=?, due_date=?, subtotal=?, discount=?, tax=?, total=?, itbis_withheld=?, isr_withheld=?, expense_type=?, notes=?, itbis=?, isc=?, tip=?, other_tax=?, itbis_to_cost=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "UPDATE purchase_docs SET status='closed' WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "UPDATE purchase_docs SET status='void', void_reason=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/purchases.js",
+    "sql": "UPDATE purchase_docs SET warehouse_id=?, cost_center_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/recurring.js",
+    "sql": "SELECT id, number, date, amount total, status FROM payments WHERE recurring_id=? ORDER BY date DESC, id DESC LIMIT 50",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/recurring.js",
+    "sql": "SELECT id, number, date, total, status FROM sales_docs WHERE recurring_id=? ORDER BY date DESC, id DESC LIMIT 50",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/recurring.js",
+    "sql": "UPDATE recurring_docs SET active=0 WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/recurring.js",
+    "sql": "UPDATE recurring_docs SET last_error=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/recurring.js",
+    "sql": "UPDATE recurring_docs SET next_date=?, last_error=NULL WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/returns.js",
+    "sql": "SELECT COALESCE(SUM(l.quantity),0) n FROM sales_doc_lines l JOIN sales_docs n ON n.id=l.doc_id WHERE n.related_id=? AND n.doc_type='credit_note' AND n.status<>'void' AND l.item_id IS ?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/returns.js",
+    "sql": "SELECT id, number, total FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/returns.js",
+    "sql": "SELECT l.*, i.name item_name FROM sales_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "DELETE FROM sales_docs WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT 1 FROM advance_applications WHERE sales_doc_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=? AND p.status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=? AND p.status<>'void' UNION SELECT 1 FROM advance_applications WHERE sales_doc_id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=? AND p.status<>'void' UNION SELECT 1 FROM advance_applications WHERE sales_doc_id=? UNION SELECT 1 FROM sales_docs WHERE related_id=? AND doc_type IN ('credit_note','sales_debit_note') AND status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT 1 FROM sales_docs WHERE related_id=? AND doc_type IN ('credit_note','sales_debit_note') AND status<>'void'",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT COUNT(*) count, COALESCE(SUM(d.total),0) total, COALESCE(SUM(d.paid),0) paid, COALESCE(SUM(d.total-d.paid),0) balance, SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN 1 ELSE 0 END) overdue_count, COALESCE(SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN d.total-d.paid ELSE 0 END),0) overdue_balance, SUM(CASE WHEN d.status='open' THEN 1 ELSE 0 END) open_count, SUM(CASE WHEN d.status='closed' THEN 1 ELSE 0 END) closed_count FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT d.id, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.subtotal, d.contact_id, c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance, (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT event, detail, created_at FROM ecf_events WHERE sales_doc_id=? ORDER BY id DESC",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='credit_note' ORDER BY date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='sales_debit_note' ORDER BY date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT l.*, i.name item_name, i.reference item_reference, i.unit FROM sales_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT l.id, l.item_id, l.description, l.quantity, l.price, l.discount_pct, l.tax_id, l.taxes, l.tax_rate, l.item_id, i.name item_name FROM sales_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT p.id, a.id application_id, p.number, a.date, 'advance' kind, p.method, p.status, a.amount, b.name account_name FROM advance_applications a JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id WHERE a.sales_doc_id=? ORDER BY a.date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT p.id, p.number, p.date, p.method, p.status, a.amount, b.name account_name FROM payment_allocations a JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id WHERE a.sales_doc_id=? ORDER BY p.date",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "SELECT r.id, r.number, r.date FROM sales_invoice_remissions x JOIN sales_docs r ON r.id=x.remission_id WHERE x.invoice_id=? ORDER BY r.id",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "UPDATE sales_docs SET contact_id=?, date=?, due_date=?, status=?, number=?, subtotal=?, discount=?, tax=?, total=?, related_id=?, income_type=?, payment_method=?, seller=?, notes=?, terms=?, footer=?, itbis_withheld=?, isr_withheld=?, warehouse_id=?, price_list_id=?, cost_center_id=?, ecf_status=?, itbis=?, isc=?, tip=?, other_tax=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "UPDATE sales_docs SET status='closed' WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "UPDATE sales_docs SET status='closed', related_id=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "routes/sales.js",
+    "sql": "UPDATE sales_docs SET status='void', void_reason=? WHERE id=?",
+    "reason": "pendiente de clasificar"
+  },
+  {
+    "file": "analytics/backfill.js",
+    "sql": "SELECT value FROM analytics_meta WHERE key='instrumented_since'",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/evaluate.js",
+    "sql": "SELECT value FROM analytics_meta WHERE key=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/metrics.js",
+    "sql": "SELECT value FROM analytics_meta WHERE key='instrumented_since'",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/metrics.js",
+    "sql": "SELECT value FROM analytics_meta WHERE key='last_evaluation_at'",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/resources.js",
+    "sql": "SELECT value FROM analytics_meta WHERE key='last_resource_day'",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/resources.js",
+    "sql": "SELECT MAX(day) day FROM resource_usage_daily",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/resources.js",
+    "sql": "SELECT COUNT(*) companies, COALESCE(SUM(rows_total),0) rows, COALESCE(SUM(docs_total),0) docs, COALESCE(SUM(attachments_bytes),0) attachments_bytes, COALESCE(SUM(db_bytes_estimated),0) estimated_bytes FROM resource_usage_daily WHERE day=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/resources.js",
+    "sql": "SELECT MAX(day) day, SUM(db_bytes_estimated) bytes FROM resource_usage_daily WHERE day=(SELECT MAX(day) FROM resource_usage_daily WHERE day<=?)",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "analytics/resources.js",
+    "sql": "SELECT day, SUM(db_bytes_estimated) bytes, SUM(rows_total) rows, SUM(attachments_bytes) attachments_bytes FROM resource_usage_daily WHERE day>=? GROUP BY day ORDER BY day",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-analytics.js",
+    "sql": "SELECT COUNT(*) total, SUM(CASE WHEN registered_at IS NOT NULL THEN 1 ELSE 0 END) rebuilt FROM company_health",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-analytics.js",
+    "sql": "SELECT key,value FROM analytics_meta WHERE key LIKE 'last_evaluation_%' OR key='evaluation_cursor'",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-retention.js",
+    "sql": "SELECT key, subject, body, active FROM retention_templates WHERE key=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-retention.js",
+    "sql": "SELECT key, subject, body, active FROM retention_templates ORDER BY key",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-retention.js",
+    "sql": "UPDATE retention_templates SET subject=?, body=?, active=? WHERE key=?",
+    "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/platform-retention.js",
+    "sql": "UPDATE retention_tasks SET status=?, closed_at=?, note=COALESCE(NULLIF(?, ''), note) WHERE id=?",
+    "reason": "plataforma/seguridad"
+  }
+]

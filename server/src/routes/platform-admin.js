@@ -1,15 +1,37 @@
 import { Router } from 'express';
-import { all, get, insert, run, tx } from '../db.js';
+import { all, db, dbPath, get, insert, run, tx } from '../db.js';
 import { h, HttpError } from '../lib.js';
 import { audit, limit, requirePlatformAdmin } from './auth.js';
 import { recordActivity } from '../analytics/events.js';
 import { cycleForDate, evaluateSubscription, getUsage } from '../subscription.js';
 import { pendingDeletion, purgeCompany } from '../legal.js';
-import { MailDeliveryError, sendPlatformMail } from '../mailer.js';
+import { MailDeliveryError, sendPlatformMail, notifyPlatformAdmins } from '../mailer.js';
 import { platformHealth } from '../alerts.js';
+import { getMetrics } from '../metrics.js';
+import { verifyAuditChain } from '../audit-log.js';
+import { lastWalMaintenance } from '../wal-maintenance.js';
 
 export const platformAdmin = Router();
 platformAdmin.use(requirePlatformAdmin);
+
+platformAdmin.get('/audit-chain/verify', h((req, res) => {
+  const result = verifyAuditChain();
+  audit(req, 'platform.audit_chain.verified', null, { ok: result.ok, rows: result.rows, broken_count: result.broken.length });
+  res.json(result);
+}));
+platformAdmin.get('/companies/:id/audit-log', h((req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(404, 'No se encontró la empresa.');
+  if (!get('SELECT 1 FROM companies WHERE id=?', id)) throw new HttpError(404, 'No se encontró la empresa.');
+  const requested = Number(req.query.limit || 100);
+  const limit = Number.isFinite(requested) ? Math.max(1, Math.min(200, Math.trunc(requested))) : 100;
+  const before = req.query.before_id == null ? null : Number(req.query.before_id);
+  const rows = before == null
+    ? all('SELECT * FROM audit_log WHERE company_id=? ORDER BY id DESC LIMIT ?', id, limit)
+    : all('SELECT * FROM audit_log WHERE company_id=? AND id<? ORDER BY id DESC LIMIT ?', id, before, limit);
+  audit(req, 'platform.audit_log.read', id, { limit, before_id: before, rows: rows.length });
+  res.json({ rows, limit, before_id: before, next_before_id: rows.length === limit ? rows.at(-1).id : null });
+}));
 
 const mailTestHits = new Map();
 platformAdmin.post('/mail/test', h(async (req, res) => {
@@ -18,16 +40,8 @@ platformAdmin.post('/mail/test', h(async (req, res) => {
   const previous = mailTestHits.get(key) || 0;
   if (Date.now() - previous < 60 * 1000) throw new HttpError(429, 'Espera un minuto antes de enviar otra prueba.');
   let result;
-  try {
-    result = await sendPlatformMail({
-      to: req.user.email,
-      subject: 'Prueba de correo CUÁDRATE',
-      template: { title: 'Prueba de correo', paragraphs: ['El envío de correos de la plataforma CUÁDRATE funciona correctamente.'] },
-    });
-  } catch (error) {
-    if (error instanceof MailDeliveryError) throw new HttpError(502, error.adminMessage);
-    throw error;
-  }
+  try { result = await sendPlatformMail({ to: req.user.email, subject: 'Prueba de correo CUÁDRATE', template: { title: 'Prueba de correo', paragraphs: ['El envío de correos de la plataforma CUÁDRATE funciona correctamente.'] } }); }
+  catch (error) { if (error instanceof MailDeliveryError) throw new HttpError(502, error.adminMessage); throw error; }
   if (result?.skipped) throw new HttpError(400, 'El correo no se envió: agrega la dirección del superadministrador a STAGING_MAIL_ALLOWLIST.');
   mailTestHits.set(key, Date.now());
   audit(req, 'platform.mail.test_sent');
@@ -35,6 +49,10 @@ platformAdmin.post('/mail/test', h(async (req, res) => {
 }));
 
 platformAdmin.get('/health', (_req, res) => res.json(platformHealth()));
+platformAdmin.get('/metrics', (req, res) => res.json(getMetrics({
+  walPath: `${dbPath}-wal`, db, dbPath, lastWalMaintenance,
+  reset: req.query.reset === '1',
+})));
 
 const billingSettingKeys = ['bank_name', 'account_type', 'account_number', 'account_holder', 'rnc', 'suggested_reference', 'billing_email', 'currency'];
 platformAdmin.get('/billing/settings', (_req, res) => {
@@ -109,6 +127,7 @@ platformAdmin.post('/companies/:id/purge', h((req, res) => {
   const id = idParam(req.params.id);
   if (req.body?.confirm !== `ELIMINAR EMPRESA ${id}`) throw new HttpError(400, `Escribe ELIMINAR EMPRESA ${id} para confirmar.`);
   purgeCompany(id, req.user.id, 'manual');
+  notifyPlatformAdmins('purga de empresa', req);
   res.json({ ok: true });
 }));
 
@@ -323,6 +342,7 @@ platformAdmin.get('/companies', h((req, res) => {
 }));
 
 platformAdmin.get('/companies.csv', h((req, res) => {
+  audit(req, 'platform.companies.exported');
   const rows = companiesFor(req);
   // Un nombre de empresa como «=HYPERLINK(...)» se ejecutaría al abrir el CSV en Excel: se neutraliza con un apóstrofo.
   const escape = (value) => {
@@ -343,6 +363,7 @@ platformAdmin.get('/companies.csv', h((req, res) => {
 
 platformAdmin.get('/companies/:id', h((req, res) => {
   const id = idParam(req.params.id);
+  audit(req, 'platform.company.viewed', id);
   const row = companyRow(id);
   if (!row) throw new HttpError(404, 'No se encontró la empresa.');
 

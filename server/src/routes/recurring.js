@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { all, get, insert, run, update } from '../db.js';
+import { all, get, insert, run, tx, update } from '../db.js';
 import { h, HttpError, computeLines, today, addDays } from '../lib.js';
 import { createSalesDoc } from './sales.js';
 import { createPayment } from './money.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
 export const recurring = Router();
 
@@ -85,10 +86,13 @@ export function runDue(companyId) {
     let next = r.next_date;
     try {
       for (let i = 0; i < 24 && next <= t && (!r.end_date || next <= r.end_date); i++) {
-        generate(r, next);
+        const generatedNext = advance(next, r.frequency_unit, r.frequency_every);
+        tx(() => {
+          generate(r, next);
+          run('UPDATE recurring_docs SET next_date=?, last_error=NULL WHERE id=?', generatedNext, r.id);
+        });
         created++;
-        next = advance(next, r.frequency_unit, r.frequency_every);
-        run('UPDATE recurring_docs SET next_date=?, last_error=NULL WHERE id=?', next, r.id);
+        next = generatedNext;
       }
       if (r.end_date && next > r.end_date) run('UPDATE recurring_docs SET active=0 WHERE id=?', r.id);
     } catch (e) {
@@ -99,11 +103,15 @@ export function runDue(companyId) {
 }
 
 recurring.get('/', h((req, res) => {
+  const kind = req.query.kind || 'invoice';
+  const cap = listHardCap();
+  const total = get('SELECT COUNT(*) count FROM recurring_docs WHERE company_id=? AND kind=?', req.cid, kind).count;
   const rows = all(
     `SELECT r.*, c.name contact_name, b.name account_name,
        (CASE r.kind WHEN 'invoice' THEN (SELECT COUNT(*) FROM sales_docs WHERE recurring_id=r.id) ELSE (SELECT COUNT(*) FROM payments WHERE recurring_id=r.id) END) generated
      FROM recurring_docs r LEFT JOIN contacts c ON c.id=r.contact_id LEFT JOIN bank_accounts b ON b.id=r.account_id
-     WHERE r.company_id=? AND r.kind=? ORDER BY r.active DESC, r.next_date`, req.cid, req.query.kind || 'invoice');
+     WHERE r.company_id=? AND r.kind=? ORDER BY r.active DESC, r.next_date LIMIT ?`, req.cid, kind, cap);
+  if (total > cap) setTruncatedHeaders(res, total, { route: '/recurring', companyId: req.cid, limit: cap });
   res.json(rows.map((r) => {
     const data = JSON.parse(r.data || '{}');
     const total = r.kind === 'invoice'
@@ -134,6 +142,7 @@ recurring.put('/:id', h((req, res) => {
 }));
 
 recurring.delete('/:id', h((req, res) => {
+  if (!get('SELECT 1 FROM recurring_docs WHERE id=? AND company_id=?', req.params.id, req.cid)) throw new HttpError(404, 'Recurrencia no encontrada.');
   run('DELETE FROM recurring_docs WHERE id=? AND company_id=?', req.params.id, req.cid);
   res.json({ ok: true });
 }));

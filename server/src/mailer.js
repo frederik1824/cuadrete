@@ -59,6 +59,15 @@ function logMailFailure(error) {
   }));
 }
 
+export function notifyPlatformAdmins(action, req, _detail = {}) {
+  const recipients = String(process.env.PLATFORM_ADMIN_EMAILS || '').split(',').map((email) => email.trim()).filter(Boolean);
+  const timestamp = new Date().toISOString();
+  const actor = String(req.user?.email || 'desconocido');
+  for (const to of recipients) {
+    sendPlatformMail({ to, subject: `Acción de plataforma: ${action}`, text: `Acción: ${action}\nFecha y hora: ${timestamp}\nActor: ${actor}` }).catch(() => {});
+  }
+}
+
 export function setPlatformMailTransportForTests(send) {
   mailTransportForTests = send;
 }
@@ -97,15 +106,12 @@ export async function sendPlatformMail({ to, subject, text, html, template }) {
   } else {
     finalHtml = wrapPlainText(text, ctx);
   }
-  const message = {
-    to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml, attachments: [logoAttachment()],
-  };
-  if (mailTransportForTests) {
-    try { return await mailTransportForTests(settings, message); } catch (error) { throw failDelivery(error); }
-  }
+  const message = { to, subject, text: `${bodyText || ''}\n\n${footerText}`, html: finalHtml, attachments: [logoAttachment()] };
+  if (mailTransportForTests) { try { return await mailTransportForTests(settings, message); } catch (error) { throw failDelivery(error); } }
   if (!settings.host || !settings.from) {
     const { attachments, ...printable } = message;
-    console.info('[correo de plataforma]', JSON.stringify({ ...printable, to, attachments: attachments.map((item) => item.filename) }));
+    const logged = process.env.NODE_ENV === 'production' ? { to, subject, note: 'SMTP no configurado; cuerpo omitido' } : { ...printable, to, attachments: attachments.map((item) => item.filename) };
+    console.info('[correo de plataforma]', JSON.stringify(logged));
     return;
   }
   const transport = nodemailer.createTransport({

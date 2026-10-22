@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { all, get, run } from '../db.js';
 import { reviewEligibility } from '../reviews.js';
+import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 import { signupNotification } from '../signup-alerts.js';
 import { isPlatformAdmin } from './auth.js';
 
@@ -223,11 +224,13 @@ notifications.get('/', (req, res) => {
   }));
 
   const unreadCount = notificationsWithRead.filter((n) => !n.read).length;
+  const cap = listHardCap();
+  if (notificationsWithRead.length > cap) setTruncatedHeaders(res, notificationsWithRead.length, { route: '/notifications', companyId: cid, limit: cap });
 
   res.json({
     unread_count: unreadCount,
     total_count: notificationsWithRead.length,
-    notifications: notificationsWithRead,
+    notifications: notificationsWithRead.slice(0, cap),
   });
 });
 

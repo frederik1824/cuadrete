@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, newIdempotencyKey } from '../lib/api';
 import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, fdate, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
 import TaxPicker from '../components/TaxPicker';
@@ -19,7 +19,13 @@ const addDays = (d: string, n: number) => {
 };
 
 export default function DocForm({ type }: { type: string }) {
+  const idempotencyKey = useRef(newIdempotencyKey());
+  const paymentIdempotencyKey = useRef(newIdempotencyKey());
   const { id } = useParams();
+  useEffect(() => {
+    idempotencyKey.current = newIdempotencyKey();
+    paymentIdempotencyKey.current = newIdempotencyKey();
+  }, [type, id]);
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
@@ -268,7 +274,7 @@ export default function DocForm({ type }: { type: string }) {
           : {}),
         payment_method: type === 'invoice' && !id ? (paidNow >= payable - 0.005 ? 'cash' : 'credit') : f.payment_method,
       };
-      const saved = id ? await api.put(`${apiBase(type)}/${id}`, body) : await api.post(apiBase(type), body);
+      const saved = id ? await api.put(`${apiBase(type)}/${id}`, body) : await api.post(apiBase(type), body, { idempotencyKey: idempotencyKey.current });
       // Pago recibido / realizado junto con el documento
       if (canPay && pay.on && !draft && cashAccount && saved.balance > 0) {
         const amount = Math.min(Number(pay.amount) || saved.balance, saved.balance);
@@ -276,7 +282,7 @@ export default function DocForm({ type }: { type: string }) {
           await api.post(`/payments/${isSales ? 'in' : 'out'}`, {
             contact_id: saved.contact_id, account_id: cashAccount, date: pay.date, method: pay.method,
             allocations: [{ doc_id: saved.id, amount }],
-          });
+          }, { idempotencyKey: paymentIdempotencyKey.current });
         } catch (pe: any) { toast(`El documento se guardó, pero el pago no: ${pe.message}`, 'error'); }
       }
       toast(`${label.one} ${id ? 'actualizada' : 'guardada'}${saved.number ? ` · ${saved.number}` : ''}`);

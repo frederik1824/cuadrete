@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "test": "node --test test/"
+    "test": "node --import ./test/setup-env.js --test test/"
   },
   "dependencies": {
     "@xmldom/xmldom": "0.8.15",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, qs } from '../lib/api';
+import { useLocation } from 'react-router-dom';
 import {
   modeLabels,
   plural,
@@ -64,9 +65,14 @@ function retentionDescription(eligible: number, windowText: string) {
 }
 
 export default function PlatformIntelligence() {
+  const routeLocation = useLocation();
   const [filters, setFilters] = useState(readFilters);
-  const initialTab = new URLSearchParams(location.search).get('tab') || 'Resumen';
+  const initialTab = new URLSearchParams(routeLocation.search).get('tab') || 'Resumen';
   const [tab, setTab] = useState(tabs.includes(initialTab) ? initialTab : 'Resumen');
+  useEffect(() => {
+    const requested = new URLSearchParams(routeLocation.search).get('tab') || 'Resumen';
+    if (tabs.includes(requested)) setTab(requested);
+  }, [routeLocation.search]);
   const [granularity, setGranularity] = useState('day');
   const [riskFilters, setRiskFilters] = useState(emptyRiskFilters);
   const [riskPage, setRiskPage] = useState(0);

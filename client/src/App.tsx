@@ -14,7 +14,7 @@ import { AdvancesList } from './pages/Advances';
 import NoAccess from './pages/NoAccess';
 import { canUser, firstAccessiblePath, isDashboardAccessible, moduleForPath } from './lib/permissions';
 import { MfaSetup, PlatformAudit, PlatformInbox, SupportTicketDetail, SupportTicketNew, SupportTickets } from './pages/Platform';
-import { PlatformOverview, PlatformCompanies, PlatformCompanyDetail, PlatformPayments, PlatformPlans, PlatformBackups, PlatformBilling } from './pages/PlatformPanel';
+import { PlatformOverview, PlatformCompanies, PlatformCompanyDetail, PlatformPayments, PlatformPlans, PlatformBackups, PlatformBilling, PlatformHealth } from './pages/PlatformPanel';
 import { LegalAcceptanceModal, LegalPage } from './pages/Legal';
 import { TourCenter, TourProvider } from './tours/TourProvider';
 import './tours/tour.css';
@@ -54,12 +54,13 @@ const PlatformIntelligence = lazy(() => import('./pages/PlatformIntelligence'));
 const CompanyHealth = lazy(() => import('./pages/CompanyHealth'));
 
 function DashboardEntry() {
-  const { company } = useAuth();
+  const { company, user, platformView } = useAuth();
+  if (user?.platform_admin && user.mfa_verified && platformView === 'platform') return <Navigate to="/plataforma" replace />;
   return company?.ui_mode === 'simple' ? <SimpleDashboard /> : <Dashboard />;
 }
 
 function Private({ children }: { children: ReactNode }) {
-  const { user, company, ready } = useAuth();
+  const { user, company, ready, platformView } = useAuth();
   const loc = useLocation();
   if (!ready) return <Loading />;
   if (!user) return <Navigate to="/login" state={{ from: loc }} replace />;
@@ -68,6 +69,7 @@ function Private({ children }: { children: ReactNode }) {
   const pendingMode = user.role === 'admin' && company?.ui_mode_pending === 1;
   if (pendingMode && !modeRoute && loc.pathname !== '/seguridad/2fa') return <Navigate to="/elegir-modo" replace />;
   if (modeRoute && !pendingMode) return <Navigate to="/" replace />;
+  if (loc.pathname === '/' && user.platform_admin && user.mfa_verified && platformView === 'platform') return <Navigate to="/plataforma" replace />;
   // El cajero solo usa el punto de venta
   const onlyPos = user.permissions?.pos === 'write' && Object.entries(user.permissions || {}).every(([key, level]) => key === 'pos' || level === 'none');
   if (onlyPos && loc.pathname !== '/pos') return <Navigate to="/pos" replace />;
@@ -103,6 +105,7 @@ export default function App() {
         <Route path="ayuda/:id" element={<SupportTicketDetail />} />
         <Route path="plataforma/soporte" element={user?.platform_admin && user.mfa_verified ? <PlatformInbox /> : <NoAccess />} />
         <Route path="plataforma/bitacora" element={user?.platform_admin && user.mfa_verified ? <PlatformAudit /> : <NoAccess />} />
+        <Route path="plataforma/salud" element={user?.platform_admin && user.mfa_verified ? <PlatformHealth /> : <NoAccess />} />
         <Route path="plataforma" element={user?.platform_admin && user.mfa_verified ? <PlatformOverview /> : <NoAccess />} />
         <Route path="plataforma/inteligencia" element={user?.platform_admin && user.mfa_verified ? <PlatformIntelligence /> : <NoAccess />} />
         <Route path="plataforma/inteligencia/empresas/:id" element={user?.platform_admin && user.mfa_verified ? <CompanyHealth /> : <NoAccess />} />

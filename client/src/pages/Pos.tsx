@@ -5,7 +5,7 @@ import {
   CreditCard, History, Landmark, LogOut, Minus, Package, Plus, Printer, Receipt,
   Pause, Pencil, Percent, ScanBarcode, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Tag, Trash2, Undo2, UserRound, X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, newIdempotencyKey } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fdate, fdatetime, hhmm, money, num, round2 } from '../lib/format';
 import { Combo, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useFetch, useToast } from '../components/ui';
@@ -213,8 +213,10 @@ function PosTop({ children }: { children?: React.ReactNode }) {
 // ---------- Pantalla de venta ----------
 function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const toast = useToast();
-  const { data: catalog, error } = useFetch<any>(`/pos/catalog?register_id=${shift.register_id}`);
+  const { data: catalog, error, reload: reloadCatalog } = useFetch<any>(`/pos/catalog?register_id=${shift.register_id}`);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const saleKey = useRef(newIdempotencyKey());
+  useEffect(() => { if (!cart.length) saleKey.current = newIdempotencyKey(); }, [cart.length]);
   const [cat, setCat] = useState<number | null>(null);
   const [q, setQ] = useState('');
   const [contact, setContact] = useState<any>(null);
@@ -302,6 +304,13 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   }, [items]);
 
   const add = (item: Item, qty = 1) => {
+    if (item.track_inventory && !item.allow_negative) {
+      const inCart = cart.find((l) => l.item.id === item.id)?.quantity || 0;
+      if (inCart + qty > item.quantity) {
+        toast(`Stock máximo disponible alcanzado para "${item.name}" (${item.quantity} ${item.unit || 'ud'})`, 'error');
+        return;
+      }
+    }
     setCart((c) => {
       const i = c.findIndex((l) => l.item.id === item.id);
       item = applyList(item);
@@ -348,6 +357,11 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   /** Antes de cobrar: si hay descuentos o precios fuera de lo permitido, pide la autorización de un supervisor. */
   const startCharge = () => {
     setCartExpanded(false);
+    if (needsRnc) {
+      toast('El Comprobante de Crédito Fiscal (B01) requiere un cliente con RNC o Cédula.', 'error');
+      setModal('client');
+      return;
+    }
     const needs: { action: SupervisorAction; detail: string }[] = [];
     if (!isAdmin) {
       const worst = Math.max(0, ...effCart.map((l) => l.manual_pct ?? l.discount_pct));
@@ -367,7 +381,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
         register_id: shift.register_id, label: contact ? contact.name : `Venta ${hhmm(new Date().toISOString())}`,
         payload: { lines: cart.map((l) => ({ item_id: l.item.id, quantity: l.quantity, discount_pct: l.discount_pct, price: l.price, note: l.note })), contact_id: contact?.id ?? null, contact_name: contact?.name ?? null, global_discount: globalDisc, template_id: templateId },
       });
-      setCart([]); setContact(null); setGlobalDisc(null); setAuths({}); heldQ.reload();
+      setCart([]); saleKey.current = newIdempotencyKey(); setContact(null); setGlobalDisc(null); setAuths({}); heldQ.reload();
       toast('Venta puesta en espera');
     } catch (e: any) { toast(e.message, 'error'); }
   };
@@ -391,8 +405,9 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const needsRnc = !!tplObj && /^(B01|E31)/.test(tplObj.prefix || '') && (!contact || !contact.identification);
   const contactLabel = contact ? contact.name : register.default_contact_name || 'Consumidor final';
   const done = (invoiceId: number) => {
-    setCart([]); setContact(null); setModal(null); setTicketId(invoiceId); setGlobalDisc(null); setAuths({});
+    setCart([]); saleKey.current = newIdempotencyKey(); setContact(null); setModal(null); setTicketId(invoiceId); setGlobalDisc(null); setAuths({});
     setTemplateId(register.template_id || templateId);
+    reloadCatalog();
     scanRef.current?.focus();
   };
 
@@ -542,26 +557,109 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
           </div>
 
           <div className="pos-cart-content">
-            <div className="pos-cart-head">
-              <button className="btn ghost sm pos-client-selector-btn" onClick={() => setModal('client')} title="Seleccionar cliente">
-                <UserRound size={16} /> <span className="ellipsis">{contactLabel}</span>
-              </button>
-              <div className="pos-cart-tools">
-                <button className="btn ghost sm" onClick={holdCurrent} disabled={!cart.length} title="Poner esta venta en espera (F6)"><Pause size={15} /> <span className="hide-sm-cart">En espera</span></button>
-                <button className="btn ghost sm" onClick={() => setPanel('held')} title="Recuperar una venta en espera (F7)">
-                  Recuperar{(heldQ.data?.length || 0) > 0 && <span className="badge amber" style={{ marginLeft: 4 }}>{heldQ.data?.length}</span>}
+            <div className="pos-cart-header">
+              {/* Fila 1: Cliente y Comprobante Fiscal */}
+              <div className="pos-cart-client-row">
+                <button
+                  type="button"
+                  className="btn ghost sm pos-client-btn"
+                  onClick={() => setModal('client')}
+                  title="Cambiar cliente"
+                  aria-label="Seleccionar cliente"
+                >
+                  <div className="pos-client-avatar">
+                    <UserRound size={15} />
+                  </div>
+                  <div className="pos-client-text">
+                    <span className="pos-client-hint">Cliente</span>
+                    <span className="pos-client-name ellipsis">{contactLabel}</span>
+                  </div>
+                  <ChevronDown size={14} className="pos-client-chevron" />
                 </button>
-                <button className="btn ghost sm" onClick={() => setPanel('discount')} disabled={!cart.length} title="Descuento a toda la venta">
-                  <Percent size={15} /> <span className="hide-sm-cart">{globalDisc ? (globalDisc.type === 'pct' ? `${num(globalDisc.value, 1)} %` : money(globalDisc.value)) : 'Descuento'}</span>
-                </button>
+
+                {catalog?.templates?.length > 1 && (
+                  <div className="pos-tpl-wrapper" title="Comprobante Fiscal DGII">
+                    <select
+                      className="input sm pos-tpl-select"
+                      value={templateId ?? ''}
+                      onChange={(e) => setTemplateId(Number(e.target.value))}
+                      aria-label="Comprobante Fiscal"
+                    >
+                      {catalog.templates.map((t: any) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
-              {catalog?.templates?.length > 1 && (
-                <select className="input sm pos-tpl-select" value={templateId ?? ''} onChange={(e) => setTemplateId(Number(e.target.value))} aria-label="Comprobante Fiscal">
-                  {catalog.templates.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+
+              {/* Fila 2: Barra de Acciones Cuadrada (En espera, Recuperar, Descuento, Limpiar) */}
+              <div className="pos-cart-actions-toolbar">
+                <button
+                  type="button"
+                  className="btn ghost sm pos-cart-action-pill"
+                  onClick={holdCurrent}
+                  disabled={!cart.length}
+                  title="Poner esta venta en espera (F6)"
+                >
+                  <Pause size={13} />
+                  <span>En espera</span>
+                  <span className="pos-shortcut-key hide-sm">F6</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn ghost sm pos-cart-action-pill"
+                  onClick={() => setPanel('held')}
+                  title="Recuperar una venta en espera (F7)"
+                >
+                  <span>Recuperar</span>
+                  {(heldQ.data?.length || 0) > 0 ? (
+                    <span className="badge amber sm" style={{ marginLeft: 2, padding: '1px 6px' }}>{heldQ.data?.length}</span>
+                  ) : (
+                    <span className="pos-shortcut-key hide-sm">F7</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  className={`btn ghost sm pos-cart-action-pill ${globalDisc ? 'active-disc' : ''}`}
+                  onClick={() => setPanel('discount')}
+                  disabled={!cart.length}
+                  title="Descuento a toda la venta"
+                >
+                  <Percent size={13} />
+                  <span>{globalDisc ? (globalDisc.type === 'pct' ? `${num(globalDisc.value, 1)}%` : money(globalDisc.value)) : 'Descuento'}</span>
+                </button>
+
+                {!!cart.length && (
+                  <button
+                    type="button"
+                    className="btn ghost sm pos-cart-action-pill danger-hover"
+                    onClick={() => { setCart([]); saleKey.current = newIdempotencyKey(); }}
+                    title="Vaciar carrito completo"
+                    aria-label="Vaciar carrito"
+                  >
+                    <Trash2 size={13} />
+                    <span className="hide-sm-cart">Limpiar</span>
+                  </button>
+                )}
+              </div>
+
+              {listPrices && (
+                <div className="pos-cart-alert info">
+                  <Tag size={13} />
+                  <span>Precios de la lista: <b>{listPrices.name}</b></span>
+                </div>
               )}
-              {listPrices && <div className="muted small" style={{ width: '100%' }}>Precios de la lista «{listPrices.name}»</div>}
-              {needsRnc && <div className="neg small" style={{ width: '100%' }}>El crédito fiscal requiere un cliente con RNC o cédula.</div>}
+              {needsRnc && (
+                <div className="pos-cart-alert warning">
+                  <span>Crédito fiscal requiere cliente con RNC.</span>
+                  <button type="button" className="btn sm primary" onClick={() => setModal('client')}>
+                    Asignar
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="pos-lines">
@@ -571,59 +669,101 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
                     <ShoppingBag size={42} strokeWidth={1.5} />
                   </div>
                   <b>Carrito de venta vacío</b>
-                  <p className="muted small">Toca un producto o presiona F2 para escanear su código de barras.</p>
+                  <p className="muted small">Toca un producto del catálogo o presiona F2 para escanear su código de barras.</p>
                 </div>
               ) : (
                 cart.map((l) => (
                   <div key={l.item.id} className={`pos-line ${highlightId === l.item.id ? 'highlight-add' : ''}`}>
-                    <div className="pos-line-primary">
-                      <div className="pos-line-name" title={l.item.name}>{l.item.name}</div>
-                      <div className="muted small pos-line-rate">
-                        {money(withTax(unitPrice(l), l.item.tax_rate))} c/u{l.price !== undefined ? ' (precio editado)' : ''}{l.discount_pct ? ` · −${num(l.discount_pct)}%` : ''}{l.promo_pct ? ' · promo' : ''}
-                      </div>
-                      {l.note && <div className="muted small" style={{ fontStyle: 'italic' }}>“{l.note}”</div>}
-                    </div>
-
-                    <div className="pos-line-secondary">
-                      <div className="pos-qty">
-                        <button className="btn icon sm pos-qty-btn" aria-label="Disminuir cantidad" onClick={() => setQty(l.item.id, round2(l.quantity - 1))}>
-                          <Minus size={14} />
-                        </button>
-                        <input
-                          className="input sm pos-qty-input"
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={l.quantity}
-                          aria-label="Cantidad"
-                          onChange={(e) => setQty(l.item.id, Number(e.target.value))}
-                        />
-                        <button className="btn icon sm pos-qty-btn" aria-label="Aumentar cantidad" onClick={() => setQty(l.item.id, round2(l.quantity + 1))}>
-                          <Plus size={14} />
-                        </button>
+                    <div className="pos-line-main">
+                      <div className="pos-line-top">
+                        <span className="pos-line-name" title={l.item.name}>{l.item.name}</span>
+                        <span className="pos-line-subtotal"><AnimatedMoney value={lineTotal(l)} /></span>
                       </div>
 
-                      <div className="pos-line-subtotal"><AnimatedMoney value={lineTotal(l)} /></div>
+                      <div className="pos-line-bottom">
+                        <div className="pos-line-details">
+                          <span className="pos-line-rate">{money(withTax(unitPrice(l), l.item.tax_rate))} c/u</span>
+                          {l.price !== undefined && <span className="pos-line-tag">Precio editado</span>}
+                          {l.discount_pct > 0 && <span className="pos-line-tag discount">−{num(l.discount_pct)}%</span>}
+                          {!!l.promo_pct && l.promo_pct > 0 && <span className="pos-line-tag promo">Promo</span>}
+                          {l.note && <span className="pos-line-note" title={l.note}>“{l.note}”</span>}
+                        </div>
 
-                      <button className="btn ghost icon sm" aria-label="Editar línea" title="Cantidad, precio, descuento y nota" onClick={() => setEditLine(l)}>
-                        <Pencil size={15} />
-                      </button>
-                      <button className="btn ghost icon sm pos-line-remove" aria-label="Quitar producto" onClick={() => setQty(l.item.id, 0)}>
-                        <Trash2 size={15} />
-                      </button>
+                        <div className="pos-line-controls">
+                          <div className="pos-qty-stepper">
+                            <button
+                              type="button"
+                              className="btn icon sm pos-qty-step-btn"
+                              aria-label="Disminuir cantidad"
+                              onClick={() => {
+                                if (l.quantity <= 1) {
+                                  setQty(l.item.id, 0);
+                                } else {
+                                  setQty(l.item.id, round2(l.quantity - 1));
+                                }
+                              }}
+                            >
+                              <Minus size={13} />
+                            </button>
+                            <input
+                              className="input sm pos-qty-stepper-input"
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={l.quantity}
+                              aria-label="Cantidad"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === '') return;
+                                const n = Number(val);
+                                if (!isNaN(n)) setQty(l.item.id, n);
+                              }}
+                              onBlur={(e) => {
+                                const n = Number(e.target.value);
+                                if (isNaN(n) || n <= 0) setQty(l.item.id, 1);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn icon sm pos-qty-step-btn"
+                              aria-label="Aumentar cantidad"
+                              onClick={() => {
+                                if (l.item.track_inventory && !l.item.allow_negative && l.quantity >= l.item.quantity) {
+                                  toast(`Stock máximo disponible alcanzado (${l.item.quantity} ${l.item.unit || 'ud'})`, 'error');
+                                  return;
+                                }
+                                setQty(l.item.id, round2(l.quantity + 1));
+                              }}
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="btn ghost icon sm pos-line-action-btn"
+                            aria-label="Editar línea"
+                            title="Editar cantidad, precio, descuento y nota"
+                            onClick={() => setEditLine(l)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn ghost icon sm pos-line-action-btn danger-hover"
+                            aria-label="Quitar producto"
+                            title="Eliminar de la venta"
+                            onClick={() => setQty(l.item.id, 0)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))
               )}
             </div>
-
-            {!!cart.length && (
-              <div className="pos-cart-clear-bar">
-                <button className="btn ghost sm danger-hover" onClick={() => setCart([])}>
-                  <X size={14} /> Vaciar carrito
-                </button>
-              </div>
-            )}
           </div>
 
           <div className="pos-total">
@@ -666,7 +806,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
       </div>
 
       {modal === 'pay' && (
-        <PayModal total={total} shiftId={shift.id} onClose={() => setModal(null)} onPaid={done}
+        <PayModal total={total} shiftId={shift.id} idempotencyKey={saleKey.current} onClose={() => setModal(null)} onPaid={done}
           body={{
             shift_id: shift.id, contact_id: contact?.id || undefined, template_id: templateId || undefined,
             lines: effCart.map((l) => ({ item_id: l.item.id, quantity: l.quantity, price: unitPrice(l), discount_pct: l.manual_pct ?? l.discount_pct, tax_ids: l.item.tax_ids })),
@@ -696,7 +836,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
           onClose={() => { setWeightItem(null); scanRef.current?.focus(); }} onConfirm={(qty) => { add(weightItem, qty); setWeightItem(null); setQ(''); scanRef.current?.focus(); }} />
       )}
       {panel === 'controls' && <PosControlsModal onClose={() => { setPanel(null); settingsQ.reload(); }} />}
-      {modal === 'sales' && <SalesModal shift={shift} onClose={() => setModal(null)} onTicket={setTicketId} />}
+      {modal === 'sales' && <SalesModal shift={shift} onClose={() => setModal(null)} onTicket={setTicketId} onReturnDone={reloadCatalog} />}
       {modal === 'cash' && <CashModal shift={shift} onClose={() => setModal(null)} />}
       {modal === 'report' && <ShiftXZModal shiftId={shift.id} onClose={() => setModal(null)} />}
       {modal === 'close' && <CloseModal shiftId={shift.id} onClose={() => setModal(null)} onClosed={reload} />}
@@ -706,7 +846,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
 }
 
 // ---------- Cobro ----------
-function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total: number; body: any; shiftId: number; onClose: () => void; onPaid: (id: number) => void }) {
+function PayModal({ total: grandTotal, body, shiftId, idempotencyKey, onClose, onPaid }: { total: number; body: any; shiftId: number; idempotencyKey: string; onClose: () => void; onPaid: (id: number) => void }) {
   const toast = useToast();
   const { data: credit } = useFetch<any>(body.contact_id ? `/pos/customers/${body.contact_id}/credit` : null);
   const [useAdv, setUseAdv] = useState(false);
@@ -716,7 +856,7 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
   const advAvail = credit?.advance_total || 0;
   const adv = useAdv ? Math.min(advAvail, grandTotal) : 0;
   const total = Math.max(0, round2(grandTotal - adv));
-  const [pays, setPays] = useState<Pay[]>([{ method: 'cash', amount: '' }]);
+  const [pays, setPays] = useState<Pay[]>([{ method: 'cash', amount: String(total) }]);
   const [busy, setBusy] = useState(false);
   const nonCash = round2(pays.filter((p) => p.method !== 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0));
   const cashGiven = round2(pays.filter((p) => p.method === 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0));
@@ -728,8 +868,20 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
 
   const upd = (i: number, p: Partial<Pay>) => setPays((ps) => ps.map((x, idx) => (idx === i ? { ...x, ...p } : x)));
   const exact = () => setPays([{ method: 'cash', amount: String(total) }]);
-  const quick = [...new Set([total, Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500, Math.ceil(total / 1000) * 1000, 2000])]
-    .filter((v) => v >= total).sort((a, b) => a - b).slice(0, 4);
+
+  const quick = useMemo(() => {
+    const list: number[] = [];
+    const steps = [100, 200, 500, 1000, 2000, 5000];
+    for (const s of steps) {
+      const rounded = Math.ceil(total / s) * s;
+      if (rounded > total && !list.includes(rounded)) {
+        list.push(rounded);
+      }
+    }
+    if (total < 1000 && !list.includes(1000) && total > 0) list.push(1000);
+    if (total < 2000 && !list.includes(2000) && total > 0) list.push(2000);
+    return list.sort((a, b) => a - b).slice(0, 4);
+  }, [total]);
 
   const submit = async (token?: string) => {
     if (!valid) return;
@@ -743,7 +895,7 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
       const r = await api.post('/pos/sales', {
         ...body, payments, cash_tendered: cashGiven || undefined, advance_amount: adv || undefined, credit: onCredit || undefined,
         notes: [body.notes, note.trim()].filter(Boolean).join(' · ') || undefined, auth_token: [...(body.auth_token || []), ...(token ? [token] : [])],
-      });
+      }, { idempotencyKey });
       toast(r.balance > 0 ? `Venta ${r.number || ''} a crédito · pendiente ${money(r.balance)}` : `Venta ${r.number || ''} registrada`);
       onPaid(r.invoice_id);
     } catch (e: any) {
@@ -756,9 +908,9 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
     {askPin && <SupervisorModal action="credit" detail="supera el límite de crédito" shiftId={shiftId} onClose={() => setAskPin(false)} onAuthorized={(t) => { setAskPin(false); submit(t); }} />}
     <Modal title={<>Cobro de Venta · <AnimatedMoney value={grandTotal} /></>} onClose={onClose}
       footer={<>
-        <button className="btn" onClick={onClose}>Cancelar</button>
-        <button className="btn primary" disabled={!valid || busy} onClick={() => submit()}>
-          <CheckCircle2 size={16} /> Confirmar venta
+        <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+        <button type="button" className="btn primary" disabled={!valid || busy} onClick={() => submit()}>
+          <CheckCircle2 size={16} /> Confirmar venta (Enter)
         </button>
       </>}>
       <div className="stack" style={{ gap: 16 }}>
@@ -766,53 +918,124 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
           <div className="card card-pad stack" style={{ gap: 8, background: 'var(--surface-2)' }}>
             <div className="muted small">Cliente: <b>{credit.contact.name}</b>{credit.credit_limit > 0 ? ` · Límite de crédito ${money(credit.credit_limit)} · Debe ${money(credit.owed)}` : credit.owed > 0 ? ` · Debe ${money(credit.owed)}` : ''}</div>
             {advAvail > 0 && (
-              <label className="check"><input type="checkbox" checked={useAdv} onChange={(e) => { setUseAdv(e.target.checked); setPays([{ method: 'cash', amount: '' }]); }} /> Usar crédito a favor del cliente (<b>{money(advAvail)}</b> disponible){useAdv ? ` · se aplican ${money(adv)}` : ''}</label>
+              <label className="check"><input type="checkbox" checked={useAdv} onChange={(e) => { setUseAdv(e.target.checked); setPays([{ method: 'cash', amount: String(Math.max(0, round2(grandTotal - (e.target.checked ? Math.min(advAvail, grandTotal) : 0)))) }]); }} /> Usar crédito a favor del cliente (<b>{money(advAvail)}</b> disponible){useAdv ? ` · se aplican ${money(adv)}` : ''}</label>
             )}
             {credit.allow_credit && (
               <label className="check"><input type="checkbox" checked={onCredit} onChange={(e) => setOnCredit(e.target.checked)} /> Vender a crédito (el saldo queda por cobrar{credit.available_limit != null ? ` · disponible ${money(credit.available_limit)}` : ''})</label>
             )}
           </div>
         )}
+
         {pays.map((p, i) => (
-          <div key={i} className="card card-pad pos-pay-row" style={{ background: '#F8FAFC' }}>
-            <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
-              <Field label="Método de pago" className="grow">
-                <select className="input" value={p.method} onChange={(e) => upd(i, { method: e.target.value as Pay['method'] })}>
-                  {Object.entries(METHOD).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
-                </select>
-              </Field>
-              <Field label={p.method === 'cash' ? 'Efectivo recibido' : 'Monto pagado'} className="grow">
-                <input className="input" type="number" min="0" step="0.01" inputMode="decimal" autoFocus={i === pays.length - 1}
-                  value={p.amount} placeholder={String(i === 0 ? total : missing)}
-                  onChange={(e) => upd(i, { amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && submit()} />
-              </Field>
-              {p.method !== 'cash' && (
-                <Field label="Referencia / Voucher" className="grow">
-                  <input className="input" placeholder="Ej. 4 últimos dígitos" value={p.reference || ''} onChange={(e) => upd(i, { reference: e.target.value })} />
-                </Field>
-              )}
+          <div key={i} className="card card-pad pos-pay-row">
+            <div className="pos-pay-row-header">
+              <span className="pos-pay-row-title">Forma de pago {pays.length > 1 ? `#${i + 1}` : ''}</span>
               {pays.length > 1 && (
-                <button className="btn ghost icon sm danger-hover" aria-label="Quitar pago" onClick={() => setPays(pays.filter((_, idx) => idx !== i))}>
-                  <X size={16} />
+                <button
+                  type="button"
+                  className="btn ghost icon sm danger-hover"
+                  aria-label="Quitar pago"
+                  title="Quitar esta línea de pago"
+                  onClick={() => setPays(pays.filter((_, idx) => idx !== i))}
+                >
+                  <X size={15} />
                 </button>
+              )}
+            </div>
+
+            <div className="pos-pay-method-tabs">
+              {(['cash', 'card', 'transfer'] as const).map((mKey) => (
+                <button
+                  key={mKey}
+                  type="button"
+                  className={`pos-pay-method-btn ${p.method === mKey ? 'active' : ''}`}
+                  onClick={() => upd(i, { method: mKey })}
+                >
+                  {METHOD[mKey].icon}
+                  <span>{METHOD[mKey].label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid g2" style={{ marginTop: 12, alignItems: 'flex-start' }}>
+              <Field label={p.method === 'cash' ? 'Efectivo recibido (RD$)' : 'Monto a pagar (RD$)'}>
+                <input
+                  className="input pos-pay-amount-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  autoFocus={i === 0}
+                  onFocus={(e) => e.target.select()}
+                  value={p.amount}
+                  placeholder={String(i === 0 ? total : missing)}
+                  onChange={(e) => upd(i, { amount: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+              </Field>
+
+              {p.method !== 'cash' ? (
+                <Field label="Referencia / No. Voucher (opcional)">
+                  <input
+                    className="input"
+                    placeholder="Ej. últimos 4 dígitos"
+                    value={p.reference || ''}
+                    onChange={(e) => upd(i, { reference: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        submit();
+                      }
+                    }}
+                  />
+                </Field>
+              ) : (
+                <div className="pos-quick-bills-wrap">
+                  <div className="muted small" style={{ marginBottom: 4 }}>Sugerencias de pago rápido:</div>
+                  <div className="pos-quick-bills-grid">
+                    <button
+                      type="button"
+                      className={`btn sm ${p.amount === String(total) ? 'primary' : 'ghost'}`}
+                      onClick={() => upd(i, { amount: String(total) })}
+                      title="Monto exacto de la venta"
+                    >
+                      Exacto ({money(total)})
+                    </button>
+                    {quick.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        className={`btn sm ${p.amount === String(v) ? 'primary' : 'ghost'}`}
+                        onClick={() => upd(i, { amount: String(v) })}
+                      >
+                        {money(v)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </div>
         ))}
 
-        <Field label="Nota de la venta (opcional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. entregar mañana, pedido por teléfono" /></Field>
-        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-          <button className="btn sm" onClick={exact}>Monto exacto ({money(total)})</button>
-          {quick.map((v) => (
-            <button key={v} className="btn sm" onClick={() => setPays([{ method: 'cash', amount: String(v) }])}>
-              {money(v)}
-            </button>
-          ))}
-          <div className="grow" />
-          <button className="btn ghost sm" onClick={() => setPays([...pays, { method: pays.some((p) => p.method === 'card') ? 'transfer' : 'card', amount: missing ? String(missing) : '' }])}>
-            <Plus size={14} /> Pago mixto
+        <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setPays([...pays, { method: pays.some((p) => p.method === 'card') ? 'transfer' : 'card', amount: missing ? String(missing) : '' }])}
+          >
+            <Plus size={14} /> Agregar otra forma de pago (mixto)
           </button>
         </div>
+
+        <Field label="Nota o comentario de la venta (opcional)">
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. entregar por la tarde, pedido especial" />
+        </Field>
 
         <div className="pos-summary">
           {adv > 0 && <div><span className="muted">Crédito a favor aplicado</span><b>− {money(adv)}</b></div>}
@@ -823,8 +1046,9 @@ function PayModal({ total: grandTotal, body, shiftId, onClose, onPaid }: { total
             <div className="neg"><span className="muted">Faltante por cobrar</span><b><AnimatedMoney value={missing} /></b></div>
           )}
           {change > 0 && (
-            <div className="pos-change" style={{ background: '#ECFDF5', padding: '10px 14px', borderRadius: 8, color: '#065F46' }}>
-              <span>Cambio a devolver</span><b><AnimatedMoney value={change} /></b>
+            <div className="pos-change-banner">
+              <span className="pos-change-label">Cambio a devolver al cliente:</span>
+              <b className="pos-change-val"><AnimatedMoney value={change} /></b>
             </div>
           )}
         </div>
@@ -851,9 +1075,9 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
   return (
     <Modal title="Seleccionar Cliente" onClose={onClose}
       footer={create ? <>
-        <button className="btn" onClick={() => setCreate(null)}>Volver</button>
-        <button className="btn primary" disabled={!create.name} onClick={save}>Guardar cliente</button>
-      </> : undefined}>
+        <button type="button" className="btn" onClick={() => setCreate(null)}>Volver</button>
+        <button type="button" className="btn primary" disabled={!create.name} onClick={save}>Guardar cliente</button>
+      </> : <button type="button" className="btn" onClick={onClose}>Cerrar</button>}>
       {create ? (
         <div className="stack">
           <Field label="Nombre o razón social"><input className="input" autoFocus value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
@@ -870,10 +1094,21 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
         <div className="stack">
           <div className="search">
             <Search size={16} />
-            <input className="input" autoFocus placeholder="Buscar por nombre, RNC o cédula..." value={q} onChange={(e) => setQ(e.target.value)} />
+            <input
+              className="input"
+              autoFocus
+              placeholder="Buscar por nombre, RNC o cédula..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && rows.length === 1) {
+                  onPick(rows[0]);
+                }
+              }}
+            />
           </div>
           <div className="pos-list">
-            <button onClick={() => onPick(null)}>
+            <button type="button" onClick={() => onPick(null)}>
               <div>
                 <b>Consumidor final</b>
                 <span className="muted small" style={{ display: 'block' }}>Sin comprobante fiscal personalizado</span>
@@ -881,7 +1116,7 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               <span className="badge gray">Predeterminado</span>
             </button>
             {rows.map((c) => (
-              <button key={c.id} onClick={() => onPick(c)}>
+              <button key={c.id} type="button" onClick={() => onPick(c)}>
                 <div>
                   <b>{c.name}</b>
                   <span className="muted small" style={{ display: 'block' }}>{c.identification ? `${c.id_type || 'Doc'}: ${c.identification}` : 'Sin documento registrado'}</span>
@@ -890,7 +1125,7 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               </button>
             ))}
           </div>
-          <button className="btn ghost" onClick={() => setCreate({ name: q, identification: '', id_type: 'RNC' })}>
+          <button type="button" className="btn ghost" onClick={() => setCreate({ name: q, identification: '', id_type: 'RNC' })}>
             <Plus size={16} /> Crear nuevo cliente
           </button>
         </div>
@@ -900,10 +1135,10 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
 }
 
 // ---------- Ventas del turno y devoluciones ----------
-function SalesModal({ shift, onClose, onTicket }: { shift: any; onClose: () => void; onTicket: (id: number) => void }) {
+function SalesModal({ shift, onClose, onTicket, onReturnDone }: { shift: any; onClose: () => void; onTicket: (id: number) => void; onReturnDone?: () => void }) {
   const { data, error, reload } = useFetch<any[]>(`/pos/shifts/${shift.id}/sales`);
   const [ret, setRet] = useState<number | null>(null);
-  if (ret) return <ReturnModal invoiceId={ret} shiftId={shift.id} onClose={() => setRet(null)} onDone={() => { setRet(null); reload(); }} />;
+  if (ret) return <ReturnModal invoiceId={ret} shiftId={shift.id} onClose={() => setRet(null)} onDone={() => { setRet(null); reload(); onReturnDone?.(); }} />;
   return (
     <Modal title="Historial de Ventas del Turno" size="lg" onClose={onClose}>
       <ErrorBox error={error} />
@@ -936,6 +1171,7 @@ function SalesModal({ shift, onClose, onTicket }: { shift: any; onClose: () => v
 }
 
 function ReturnModal({ invoiceId, shiftId, onClose, onDone }: { invoiceId: number; shiftId: number; onClose: () => void; onDone: () => void }) {
+  const idempotencyKey = useRef(newIdempotencyKey());
   const toast = useToast();
   const { data: ticket, error } = useFetch<any>(`/pos/sales/${invoiceId}/ticket`);
   const [qty, setQty] = useState<Record<number, string>>({});
@@ -954,7 +1190,7 @@ function ReturnModal({ invoiceId, shiftId, onClose, onDone }: { invoiceId: numbe
     if (!sel.length) return toast('Indica la cantidad a devolver.', 'error');
     setBusy(true);
     try {
-      const r = await api.post('/pos/returns', { invoice_id: invoiceId, shift_id: shiftId, lines: sel, refund_method: method, reason: reason || undefined, auth_token: token });
+      const r = await api.post('/pos/returns', { invoice_id: invoiceId, shift_id: shiftId, lines: sel, refund_method: method, reason: reason || undefined, auth_token: token }, { idempotencyKey: idempotencyKey.current });
       toast(`Devolución ${r.number || ''} registrada con éxito`);
       onDone();
     } catch (e: any) {

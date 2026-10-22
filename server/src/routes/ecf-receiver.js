@@ -28,36 +28,61 @@ const NOT_RECEIVED = { spec: 1, signature: 2, duplicate: 3, buyer: 4 };
 
 const digits = (v) => String(v || '').replace(/\D/g, '');
 
-/** Verifica la firma XMLDSig del documento con el certificado incluido en su KeyInfo. */
-export function verifyXmlSignature(xml) {
+/**
+ * Modo estricto: con la CA de la DGII configurada, o siempre en producción.
+ * En estricto la cadena de confianza es obligatoria y el certificado debe llevar un RNC; sin CA en producción
+ * el receptor falla cerrado (ver `requireTrustAnchor`). Fuera de producción y sin CA se conserva el modo laxo
+ * de desarrollo (cualquier certificado autofirmado sirve), que NUNCA debe llegar a un entorno con datos reales.
+ */
+const strictMode = () => process.env.NODE_ENV === 'production' || Boolean(process.env.ECF_TRUSTED_CA_PEM_DIR);
+
+/** Verifica la firma XMLDSig con el certificado de su KeyInfo y devuelve el RNC que lleva ese certificado. */
+export function signatureDetails(xml) {
+  const invalid = { valid: false, rnc: null };
   try {
     const certMatch = String(xml).match(/<(?:(?:[\w.-]+):)?X509Certificate\b[^>]*>([\s\S]{1,20000}?)<\/(?:(?:[\w.-]+):)?X509Certificate\s*>/i);
-    if (!certMatch) return false;
+    if (!certMatch) return invalid;
     const pem = `-----BEGIN CERTIFICATE-----\n${certMatch[1].replace(/\s+/g, '').match(/.{1,64}/g)?.join('\n')}\n-----END CERTIFICATE-----`;
     const certificate = new crypto.X509Certificate(pem);
     const now = Date.now();
-    if (now < Date.parse(certificate.validFrom) || now > Date.parse(certificate.validTo)) return false;
+    if (now < Date.parse(certificate.validFrom) || now > Date.parse(certificate.validTo)) return invalid;
     const rnc = digits(xmlField(xml, 'RNCEmisor'));
-    const subjectRnc = certificate.subject.match(/(?:serialNumber|RNC)\s*=\s*([^\n,]+)/i)?.[1]?.replace(/\D/g, '');
-    if (subjectRnc && rnc && subjectRnc !== rnc) return false;
+    const subjectRnc = certificate.subject.match(/(?:serialNumber|RNC)\s*=\s*([^\n,]+)/i)?.[1]?.replace(/\D/g, '') || null;
+    const strict = strictMode();
+    // Un certificado sin RNC no se puede atar a ningún contribuyente: en modo estricto no sirve para autenticarse.
+    if (strict && !subjectRnc) return invalid;
+    if (subjectRnc && rnc && subjectRnc !== rnc) return invalid;
     const caDir = process.env.ECF_TRUSTED_CA_PEM_DIR;
     if (caDir) {
       const trusted = fs.readdirSync(caDir).filter((file) => file.toLowerCase().endsWith('.pem')).map((file) => new crypto.X509Certificate(fs.readFileSync(path.join(caDir, file))));
-      if (!trusted.some((ca) => certificate.checkIssued(ca) && certificate.verify(ca.publicKey))) return false;
-    } else if (!verifyXmlSignature.warnedMissingCa) {
-      console.warn('[e-CF] ECF_TRUSTED_CA_PEM_DIR no está configurada; no se valida la cadena de confianza del certificado.');
-      verifyXmlSignature.warnedMissingCa = true;
+      if (!trusted.some((ca) => certificate.checkIssued(ca) && certificate.verify(ca.publicKey))) return invalid;
+    } else if (strict) {
+      return invalid; // producción sin CA configurada: nunca se acepta un certificado sin cadena de confianza
+    } else if (!signatureDetails.warnedMissingCa) {
+      console.warn('[e-CF] ECF_TRUSTED_CA_PEM_DIR no está configurada; no se valida la cadena de confianza del certificado (solo desarrollo).');
+      signatureDetails.warnedMissingCa = true;
     }
     const doc = new DOMParser().parseFromString(xml, 'text/xml');
     const node = xpath.select("//*[local-name(.)='Signature' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']", doc)[0];
-    if (!node) return false;
+    if (!node) return invalid;
     const sig = new SignedXml({ getCertFromKeyInfo: () => pem });
     sig.loadSignature(node);
-    return sig.checkSignature(xml);
+    return sig.checkSignature(xml) ? { valid: true, rnc: subjectRnc } : invalid;
   } catch {
-    return false;
+    return invalid;
   }
 }
+export const verifyXmlSignature = (xml) => signatureDetails(xml).valid;
+
+/** En producción el receptor no atiende ninguna petición si falta la CA de confianza (falla cerrado). */
+function requireTrustAnchor(_req, res, next) {
+  if (process.env.NODE_ENV === 'production' && !process.env.ECF_TRUSTED_CA_PEM_DIR) {
+    if (!requireTrustAnchor.logged) { console.error('[e-CF] Receptor deshabilitado: configura ECF_TRUSTED_CA_PEM_DIR con las CA de la DGII.'); requireTrustAnchor.logged = true; }
+    return res.status(503).json({ error: 'Receptor electrónico no disponible.' });
+  }
+  next();
+}
+ecfReceiver.use(requireTrustAnchor);
 
 /** Empresa receptora según el RNC de la URL; si hay varias con ese RNC, la que tiene certificado. */
 function companyOf(req) {
@@ -70,9 +95,10 @@ function companyOf(req) {
 
 function requireToken(req, company) {
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-  const row = token && get(`SELECT id FROM ecf_receiver_auth WHERE kind='token' AND value=? AND company_id=? AND expires_at > ?`,
+  const row = token && get(`SELECT id, signer_rnc FROM ecf_receiver_auth WHERE kind='token' AND value=? AND company_id=? AND expires_at > ?`,
     token, company.id, new Date().toISOString());
   if (!row) throw new HttpError(401, 'Token inválido o vencido.');
+  return row;
 }
 
 const sendXml = (res, xml, status = 200) => res.status(status).type('application/xml; charset=utf-8').send(xml);
@@ -97,10 +123,12 @@ const validateSeed = h((req, res) => {
   if (!seed) throw new HttpError(400, 'La semilla no es válida o ya venció.');
   // Cada semilla admite un solo intento, aunque la firma falle
   run('UPDATE ecf_receiver_auth SET used=1 WHERE id=?', seed.id);
-  if (!verifyXmlSignature(xml)) throw new HttpError(400, 'La firma digital de la semilla no es válida.');
+  const signer = signatureDetails(xml);
+  if (!signer.valid) throw new HttpError(400, 'La firma digital de la semilla no es válida.');
   const token = crypto.randomBytes(48).toString('hex');
   const expira = new Date(now.getTime() + TOKEN_TTL_MS);
-  insert('ecf_receiver_auth', { company_id: company.id, kind: 'token', value: token, expires_at: expira.toISOString() });
+  // El token queda atado al RNC del certificado que firmó la semilla (en modo laxo de desarrollo puede ser nulo).
+  insert('ecf_receiver_auth', { company_id: company.id, kind: 'token', value: token, expires_at: expira.toISOString(), signer_rnc: signer.rnc });
   res.json({ token, expira: expira.toISOString(), expedido: now.toISOString() });
 });
 ecfReceiver.post('/fe/autenticacion/api/validacioncertificado', inboxBody, validateSeed);
@@ -109,7 +137,7 @@ ecfReceiver.post('/fe/autenticacion/api/validarsemilla', inboxBody, validateSeed
 // ---------- Recepción de e-CF ----------
 ecfReceiver.post('/fe/recepcion/api/ecf', inboxBody, h((req, res) => {
   const company = companyOf(req);
-  requireToken(req, company);
+  const auth = requireToken(req, company);
   const settings = settingsOf(company.id);
   if (!settings.cert_p12) throw new HttpError(503, 'El receptor no tiene un certificado digital configurado para firmar el acuse de recibo.');
   const cert = loadCertificate(settings);
@@ -120,6 +148,7 @@ ecfReceiver.post('/fe/recepcion/api/ecf', inboxBody, h((req, res) => {
   const encf = xmlField(xml, 'eNCF').toUpperCase();
   let motivo = null;
   if (!/<(?:[\w.-]+:)?ECF\b/i.test(xml) || !rncEmisor || !/^E\d{12}$/.test(encf)) motivo = NOT_RECEIVED.spec;
+  else if (auth.signer_rnc && auth.signer_rnc !== rncEmisor) motivo = NOT_RECEIVED.signature; // el token pertenece a otro contribuyente
   else if (!verifyXmlSignature(xml)) motivo = NOT_RECEIVED.signature;
   else if (rncComprador !== digits(company.rnc)) motivo = NOT_RECEIVED.buyer;
   else if (get('SELECT 1 FROM ecf_received WHERE company_id=? AND rnc_emisor=? AND encf=?', company.id, rncEmisor, encf)) motivo = NOT_RECEIVED.duplicate;

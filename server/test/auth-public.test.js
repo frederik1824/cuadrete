@@ -36,6 +36,11 @@ test('recuperación responde igual y el token se usa una sola vez; el registro p
   assert.equal(health.headers['Access-Control-Allow-Origin'], undefined);
   const created = await request('POST', '/auth/register', { name: 'Ana', email: 'ana@example.test', password: 'Strong-pass-22', company_name: 'Ana', accept_terms: true, demo: true });
   assert.equal(created.status, 201);
+  const { get } = await import('../src/db.js');
+  const companyId = created.data.user.company_id;
+  assert.ok(get('SELECT 1 FROM role_profiles WHERE company_id=? AND is_system=1', companyId));
+  assert.ok(get('SELECT 1 FROM accounts WHERE company_id=?', companyId));
+  assert.ok(get('SELECT 1 FROM warehouses WHERE company_id=? AND is_default=1', companyId));
   const existing = await request('POST', '/auth/forgot-password', { email: 'ana@example.test' });
   const missing = await request('POST', '/auth/forgot-password', { email: 'missing@example.test' });
   assert.deepEqual(existing.data, missing.data);

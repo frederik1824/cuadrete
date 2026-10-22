@@ -164,6 +164,62 @@ export function PlatformOverview() {
   );
 }
 
+type PlatformHealthData = {
+  latest_backup_at: string | null;
+  backup_status: string;
+  recent_errors: any[];
+  version: string;
+  schema_version: number;
+  numbering_guards?: { created?: string[]; skipped?: ({ index: string; duplicates: number } | string)[]; existing?: string[] };
+};
+type PlatformMetricsData = {
+  uptime_seconds: number;
+  memory: { rss: number; heapUsed: number };
+  wal_size_bytes: number | null;
+  status_counts: Record<string, number>;
+  event_loop_delay: { p50_ms: number; p99_ms: number; max_ms: number } | null;
+  routes: Record<string, { count: number; p95_ms: string | null; max_ms: number }>;
+  slow_queries: { at: string; duration_ms: number; helper: string; sql: string }[];
+};
+
+const bytes = (value?: number | null) => value == null ? '—' : `${(value / 1024 / 1024).toFixed(1)} MB`;
+const duration = (value?: number | null) => value == null ? '—' : `${Math.floor(value / 86400)} d ${Math.floor((value % 86400) / 3600)} h`;
+
+export function PlatformHealth() {
+  const [health, setHealth] = useState<PlatformHealthData | null>(null);
+  const [metrics, setMetrics] = useState<PlatformMetricsData | null>(null);
+  const [healthError, setHealthError] = useState('');
+  const [metricsError, setMetricsError] = useState('');
+  useEffect(() => {
+    api.get<PlatformHealthData>('/platform/health').then(setHealth).catch((err) => setHealthError(err.message));
+    api.get<PlatformMetricsData>('/platform/metrics').then(setMetrics).catch((err) => setMetricsError(err.message));
+  }, []);
+  const routes = Object.entries(metrics?.routes || {}).sort((a, b) => b[1].count - a[1].count).slice(0, 10);
+  const skipped = health?.numbering_guards?.skipped || [];
+  return <section className="platform-page">
+    <div><h1>Salud del sistema</h1><p className="muted">Estado operativo, respaldo y métricas del servidor.</p></div>
+    {healthError && <ErrorMessage value={`No se pudo cargar la salud del sistema: ${healthError}`} />}
+    {metricsError && <ErrorMessage value={`No se pudieron cargar las métricas: ${metricsError}`} />}
+    {skipped.length > 0 && <div className="alert warn" role="alert"><strong>Índice omitido: hay números duplicados; revisa la conciliación.</strong><ul>{skipped.map((item, index) => <li key={`${typeof item === 'string' ? item : item.index}-${index}`}>{typeof item === 'string' ? item : `${item.index}: ${item.duplicates} grupos duplicados`}</li>)}</ul></div>}
+    <div className="platform-kpis">
+      {[
+        ['Estado de respaldos', health?.backup_status === 'ok' ? 'Correcto' : health ? 'Sin respaldo' : '…'],
+        ['Último respaldo', date(health?.latest_backup_at)], ['Versión', health?.version || '…'],
+        ['Versión del esquema', health?.schema_version ?? '…'], ['Tiempo activo', duration(metrics?.uptime_seconds)],
+        ['Memoria usada', bytes(metrics?.memory.heapUsed)], ['Memoria total', bytes(metrics?.memory.rss)],
+        ['Tamaño WAL', bytes(metrics?.wal_size_bytes)], ['Errores recientes', health?.recent_errors.length ?? '…'],
+      ].map(([label, value]) => <article className="kpi card card-pad" key={label}><span className="muted">{label}</span><strong>{value}</strong></article>)}
+    </div>
+    <div className="platform-grid">
+      <article className="card card-pad"><h2>Respuestas HTTP</h2>{!metrics && !metricsError ? <p className="muted">Cargando métricas…</p> : metrics && Object.keys(metrics.status_counts).length === 0 ? <p className="muted">Aún no hay solicitudes registradas.</p> : <div className="stack">{Object.entries(metrics?.status_counts || {}).map(([status, count]) => <div className="list-row" key={status}><strong>{status}</strong><span>{count}</span></div>)}</div>}</article>
+      <article className="card card-pad"><h2>Demora del event loop</h2><p className="muted">p50: {metrics?.event_loop_delay?.p50_ms?.toFixed(1) ?? '—'} ms · p99: {metrics?.event_loop_delay?.p99_ms?.toFixed(1) ?? '—'} ms · máximo: {metrics?.event_loop_delay?.max_ms?.toFixed(1) ?? '—'} ms</p></article>
+    </div>
+    <article className="card card-pad"><h2>Rutas con más solicitudes</h2>{!metrics && !metricsError ? <p className="muted">Cargando métricas…</p> : routes.length ? <div className="stack">{routes.map(([route, value]) => <div className="list-row" key={route}><code>{route}</code><span>{value.count} · p95 {value.p95_ms ?? '—'} ms · máx. {value.max_ms.toFixed(1)} ms</span></div>)}</div> : <p className="muted">No hay rutas registradas.</p>}</article>
+    <article className="card card-pad"><h2>Consultas lentas recientes</h2>{!metrics && !metricsError ? <p className="muted">Cargando métricas…</p> : metrics?.slow_queries.length ? <div className="stack">{metrics.slow_queries.slice().reverse().map((query, index) => <div className="list-row" key={`${query.at}-${index}`}><span>{date(query.at)} · {query.helper} · {query.duration_ms.toFixed(1)} ms</span><code>{query.sql}</code></div>)}</div> : <p className="muted">No hay consultas lentas registradas.</p>}</article>
+    <article className="card card-pad"><h2>Errores recientes</h2>{!health && !healthError ? <p className="muted">Cargando estado…</p> : health?.recent_errors.length ? <div className="stack">{health.recent_errors.map((error, index) => <div className="list-row" key={index}>{typeof error === 'string' ? error : JSON.stringify(error)}</div>)}</div> : <p className="muted">No hay errores recientes.</p>}</article>
+  </section>;
+}
+
 export function PlatformCompanies() {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');

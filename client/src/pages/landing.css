@@ -5607,7 +5607,7 @@
 
 .cs-wide-floating-overlay {
   position: absolute !important;
-  right: 0;
+  right: -10px;
   bottom: -14px;
   width: 245px !important;
   background: rgba(255, 255, 255, 0.95) !important;

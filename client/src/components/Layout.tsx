@@ -137,7 +137,8 @@ function GlobalSearch() {
 }
 
 export default function Layout() {
-  const { user, company, logout } = useAuth();
+  const { user, company, logout, platformView, setPlatformView } = useAuth();
+  const isPlatform = !!user?.platform_admin && !!user.mfa_verified && platformView === 'platform';
   const { isSimple } = useUiMode();
   const nav = useNavigate();
   const loc = useLocation();
@@ -189,7 +190,7 @@ export default function Layout() {
   };
   const sections = isSimple ? SIMPLE_NAV : ADVANCED_NAV;
   const quickItems = isSimple ? SIMPLE_QUICK : QUICK;
-  const visibleSections = sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => can(moduleForNav(c.to, item.to))) } : item).filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
+  const visibleSections = isPlatform ? [] : sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => can(moduleForNav(c.to, item.to))) } : item).filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
   const quickVisible = quickItems.map((group) => ({ ...group, items: group.items.filter(([, to]) => can(to.startsWith('/ingresos') ? 'sales' : to.startsWith('/gastos') ? 'purchases' : to.startsWith('/contactos') ? 'contacts' : to.startsWith('/inventario') ? 'inventory' : 'accounting', 'write')) })).filter((group) => group.items.length);
   const qRef = useRef<HTMLDivElement>(null);
   const uRef = useRef<HTMLDivElement>(null);
@@ -246,7 +247,7 @@ export default function Layout() {
         </div>
 
         {/* Tarjeta de Workspace Corporativo */}
-        {!mini && (
+        {!mini && !isPlatform && (
           <div className="sidebar-workspace">
             <div className="sidebar-workspace-avatar">
               {company?.logo ? <img src={company.logo} alt="" /> : (company?.name?.[0]?.toUpperCase() || 'D')}
@@ -265,6 +266,19 @@ export default function Layout() {
               <span className="nav-ico"><ChevronRight size={17} /></span>
             </button>
           )}
+          {isPlatform && <div className="platform-side-links">
+            {!mini && <div className="nav-domain">Plataforma</div>}
+            <NavLink to="/plataforma" end title="Resumen"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Resumen</span></NavLink>
+            <NavLink to="/plataforma/clientes" title="Clientes"><span className="nav-ico"><User size={17} /></span><span className="txt">Clientes</span></NavLink>
+            <NavLink to="/plataforma/pagos" title="Pagos"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Pagos</span></NavLink>
+            <NavLink to="/plataforma/planes" title="Planes"><span className="nav-ico"><Settings size={17} /></span><span className="txt">Planes</span></NavLink>
+            <NavLink to="/plataforma/cobros" title="Cobros"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Cobros</span></NavLink>
+            <NavLink to="/plataforma/resenas" title="Reseñas"><span className="nav-ico"><Star size={17} /></span><span className="txt">Reseñas</span></NavLink>
+            <NavLink to="/plataforma/respaldos" title="Respaldos"><span className="nav-ico"><Database size={17} /></span><span className="txt">Respaldos</span></NavLink>
+            <NavLink to="/plataforma/soporte" title="Soporte"><span className="nav-ico"><User size={17} /></span><span className="txt">Soporte</span></NavLink>
+            <NavLink to="/plataforma/bitacora" title="Bitácora"><span className="nav-ico"><FileText size={17} /></span><span className="txt">Bitácora</span></NavLink>
+            <NavLink to="/plataforma/salud" title="Salud del sistema"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Salud del sistema</span></NavLink>
+          </div>}
           {visibleSections.map((sec, sIdx) => (
             <div key={sec.domain} style={{ marginBottom: 6 }}>
               {!mini && <div className="nav-domain">{sec.domain}</div>}
@@ -293,7 +307,7 @@ export default function Layout() {
                   )}
                 </div>
               ))}
-              {sec.domain === 'Sistema' && user?.platform_admin && user.mfa_verified && (
+              {!isPlatform && sec.domain === 'Sistema' && user?.platform_admin && user.mfa_verified && (
                 <div className="platform-side-links">
                   <div className="nav-domain">Plataforma</div>
                   <NavLink to="/plataforma"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Resumen</span></NavLink>
@@ -301,6 +315,9 @@ export default function Layout() {
                   <NavLink to="/plataforma/pagos"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Pagos</span></NavLink>
                   <NavLink to="/plataforma/planes"><span className="nav-ico"><Settings size={17} /></span><span className="txt">Planes</span></NavLink>
                   <NavLink to="/plataforma/inteligencia"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Inteligencia de clientes</span></NavLink>
+                  <NavLink to="/plataforma/inteligencia?tab=Retención"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Retención</span></NavLink>
+                  <NavLink to="/plataforma/inteligencia?tab=Recursos"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Recursos</span></NavLink>
+                  <NavLink to="/plataforma/inteligencia?tab=Seguimiento"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Seguimiento</span></NavLink>
                   <NavLink to="/plataforma/resenas"><span className="nav-ico"><Star size={17} /></span><span className="txt">Reseñas</span></NavLink>
                   <NavLink to="/plataforma/respaldos"><span className="nav-ico"><Database size={17} /></span><span className="txt">Respaldos</span></NavLink>
                   <NavLink to="/plataforma/soporte"><span className="nav-ico"><User size={17} /></span><span className="txt">Soporte</span></NavLink>
@@ -315,8 +332,10 @@ export default function Layout() {
           <div className="sidebar-footer-status">
             <span className="sidebar-footer-dot" />
             <span>CUÁDRATE</span>
-            {!mini && user?.role === 'admin' && <Link className="sidebar-mode-link" to="/configuracion?tab=modo">{isSimple ? 'Cambiar a Avanzado' : 'Cambiar a Simple'}</Link>}
+            {!mini && isPlatform && <button type="button" className="sidebar-mode-link" onClick={() => { setPlatformView('company'); nav('/'); }}>Ver empresa de plataforma</button>}
+            {!mini && !isPlatform && user?.role === 'admin' && <Link className="sidebar-mode-link" to="/configuracion?tab=modo">{isSimple ? 'Cambiar a Avanzado' : 'Cambiar a Simple'}</Link>}
           </div>
+          {mini && isPlatform && <button type="button" className="sidebar-mode-link" title="Ver empresa de plataforma" aria-label="Ver empresa de plataforma" onClick={() => { setPlatformView('company'); nav('/'); }}>⇄</button>}
           <div className="sidebar-credit">
             <b>CUÁDRATE ERP</b>
             <span>Desarrollado por DevsDesign</span>
@@ -330,7 +349,7 @@ export default function Layout() {
           <button className="btn ghost icon menu-btn" onClick={() => setShow(!show)} aria-label="Menú">
             <Menu size={20} />
           </button>
-          {Object.values(user?.permissions || {}).some((v) => v !== 'none') || user?.role === 'admin' ? <div data-tour="search"><GlobalSearch /></div> : null}
+          {!isPlatform && (Object.values(user?.permissions || {}).some((v) => v !== 'none') || user?.role === 'admin') ? <div data-tour="search"><GlobalSearch /></div> : null}
           <div className="grow" />
 
           <button type="button" className="btn ghost icon theme-toggle" onClick={() => setTheme(isDark ? 'light' : 'dark')}
@@ -341,7 +360,7 @@ export default function Layout() {
           <NotificationsBell />
 
           {/* Acceso Rápido / Crear Nuevo */}
-          {quickVisible.length > 0 && <div className="quick-actions" ref={qRef} data-tour="new">
+          {!isPlatform && quickVisible.length > 0 && <div className="quick-actions" ref={qRef} data-tour="new">
             <button
               className="btn primary sm"
               disabled={['readonly', 'suspended', 'canceled'].includes(subscriptionInfo?.status)}
@@ -386,16 +405,18 @@ export default function Layout() {
                     <span className="badge blue small">{user?.role === 'admin' ? 'Administrador' : 'Usuario'}</span>
                   </div>
                 </div>
-                <Link to="/configuracion?tab=empresa">
+                {!isPlatform && <Link to="/configuracion?tab=empresa">
                   <Settings size={15} color="var(--slate-500)" /> Datos de la empresa
-                </Link>
-                <Link to="/configuracion?tab=usuarios">
+                </Link>}
+                {!isPlatform && <Link to="/configuracion?tab=usuarios">
                   <User size={15} color="var(--slate-500)" /> Gestión de usuarios
-                </Link>
+                </Link>}
+                {isPlatform && <button type="button" onClick={() => { setPlatformView('company'); setUserMenu(false); nav('/'); }}>Ver empresa de plataforma</button>}
+                {!isPlatform && user?.platform_admin && user.mfa_verified && <button type="button" onClick={() => { setPlatformView('platform'); setUserMenu(false); nav('/plataforma'); }}>Volver al panel de plataforma</button>}
                 <Link to="/perfil"><User size={15} color="var(--slate-500)" /> Mi perfil</Link>
-                <Link to="/plan" onClick={() => setUserMenu(false)}><CircleDollarSign size={15} color="var(--slate-500)" /> Mi plan</Link>
+                {!isPlatform && <Link to="/plan" onClick={() => setUserMenu(false)}><CircleDollarSign size={15} color="var(--slate-500)" /> Mi plan</Link>}
                 <Link to="/seguridad/2fa"><User size={15} color="var(--slate-500)" /> Verificación en dos pasos</Link>
-                {user?.role === 'admin' && <Link to="/resena"><Star size={15} color="var(--slate-500)" /> Mi reseña</Link>}
+                {!isPlatform && user?.role === 'admin' && <Link to="/resena"><Star size={15} color="var(--slate-500)" /> Mi reseña</Link>}
                 <Link to="/ayuda"><User size={15} color="var(--slate-500)" /> Ayuda y soporte</Link>
                 <div className="theme-picker" role="group" aria-label="Tema de color">
                   <span>Tema</span>

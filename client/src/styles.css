@@ -7033,6 +7033,8 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 @keyframes modesw-spin{to{transform:rotate(360deg)}}
 .sidebar-mode-link{margin-top:7px;color:var(--link);font-size:11px;font-weight:650;text-decoration:none}
 .sidebar-mode-link:hover{text-decoration:underline}
+.sidebar-footer-status button.sidebar-mode-link { border: 0; padding: 0; background: transparent; cursor: pointer; font: inherit; }
+.sidebar-mode-link:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
 :root[data-theme="dark"] .modesw-heading h2,:root[data-theme="dark"] .modesw-option{color:var(--ink)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .modesw-heading h2,:root:not([data-theme="light"]) .modesw-option{color:var(--ink)}}
 @media(max-width:560px){.modesw-options{grid-template-columns:minmax(0,1fr)}.modesw-option{min-height:62px;padding:13px}}
