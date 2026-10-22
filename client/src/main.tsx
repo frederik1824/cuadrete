@@ -7,24 +7,32 @@ import { ToastProvider } from './components/ui';
 import './fonts.css';
 import './styles.css';
 import { installNumberInputBehavior } from './lib/numberInputs';
+import { normalizeSkin, SKIN_STORAGE_KEY } from './lib/skin.mjs';
 
 installNumberInputBehavior();
 try {
   const savedTheme = localStorage.getItem('devs_erp_theme');
   if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
+  if (normalizeSkin(localStorage.getItem(SKIN_STORAGE_KEY)) === 'flox') document.documentElement.setAttribute('data-skin', 'flox');
 } catch { /* tema del sistema */ }
 
 // Al imprimir (facturas, reportes) siempre se usa el tema claro: el papel es blanco aunque la pantalla esté en modo oscuro.
 let themeBeforePrint: string | null | undefined;
+let skinBeforePrint: string | null | undefined;
 window.addEventListener('beforeprint', () => {
   themeBeforePrint = document.documentElement.getAttribute('data-theme');
+  skinBeforePrint = document.documentElement.getAttribute('data-skin');
   document.documentElement.setAttribute('data-theme', 'light');
+  document.documentElement.removeAttribute('data-skin');
 });
 window.addEventListener('afterprint', () => {
   if (themeBeforePrint === undefined) return;
   if (themeBeforePrint) document.documentElement.setAttribute('data-theme', themeBeforePrint);
   else document.documentElement.removeAttribute('data-theme');
+  if (skinBeforePrint) document.documentElement.setAttribute('data-skin', skinBeforePrint);
+  else document.documentElement.removeAttribute('data-skin');
   themeBeforePrint = undefined;
+  skinBeforePrint = undefined;
 });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
