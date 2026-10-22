@@ -99,12 +99,12 @@ test('flujos HTTP registran hitos, ventas, POS, pagos, compra, reporte y configu
   assert.ok(get('SELECT 1 FROM activity_events WHERE company_id=? AND user_id=? AND event_type=? AND module=?', cid, invitedUser, 'user_registered', 'settings'));
   const mfaSetup = await request('POST', '/auth/mfa/setup', token, {});
   assert.equal(mfaSetup.status, 200);
-  const currentStep = Math.floor(Date.now() / 30_000);
-  assert.equal((await request('POST', '/auth/mfa/enable', token, { code: totp(mfaSetup.data.secret, currentStep - 1) })).status, 200);
+  let currentStep = Math.floor(Date.now() / 30_000);
+  assert.equal((await request('POST', '/auth/mfa/enable', token, { code: totp(mfaSetup.data.secret, currentStep) })).status, 200);
   const loginChallenge = await request('POST', '/auth/login', null, { email: 'owner-analytics@test.local', password: 'Strong-secret-123' });
   assert.equal(loginChallenge.status, 200);
   assert.equal(loginChallenge.data.mfa_required, true);
-  const login = await request('POST', '/auth/login/mfa', null, { mfa_token: loginChallenge.data.mfa_token, code: totp(mfaSetup.data.secret, currentStep) });
+  const login = await request('POST', '/auth/login/mfa', null, { mfa_token: loginChallenge.data.mfa_token, code: totp(mfaSetup.data.secret, currentStep + 1) });
   assert.equal(login.status, 200);
   const loginToken = login.data.token;
   assert.ok(get("SELECT 1 FROM activity_events WHERE company_id=? AND event_type='first_login' AND module='settings' AND dedupe_key=?", cid, `first_login:${registered.data.user.id}`));

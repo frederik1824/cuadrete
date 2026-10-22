@@ -16,6 +16,7 @@ import Backups from './Backups';
 import NoAccess from './NoAccess';
 import { processCompanyLogo } from '../lib/logo';
 import ModeSwitcher from '../components/ModeSwitcher';
+import { SKINS } from '../lib/skin.mjs';
 
 const TABS = [
   ['empresa', 'Empresa'], ['numeraciones', 'Numeraciones y NCF'], ['impuestos', 'Impuestos'], ['modo', 'Modo de la interfaz'],
@@ -97,6 +98,34 @@ function RebuildTab() {
       <div><button className="btn primary" disabled={busy} onClick={run}>{busy ? 'Procesando…' : 'Reconstruir asientos'}</button></div>
     </div>
   );
+}
+
+function CompanySkinSwitcher() {
+  const { company, setCompany } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const change = async (skin: 'default' | 'flox') => {
+    if (!company || busy || company.ui_skin === skin) return;
+    const previous = company.ui_skin || 'default';
+    setCompany({ ...company, ui_skin: skin });
+    setBusy(true);
+    try {
+      const result = await api.put<{ ui_skin: 'default' | 'flox' }>('/company/ui-skin', { skin });
+      setCompany({ ...company, ...result });
+      toast('Estilo visual de la empresa actualizado');
+    } catch (error) {
+      setCompany({ ...company, ui_skin: previous });
+      toast(error instanceof Error ? error.message : 'No se pudo cambiar el estilo visual. Inténtalo de nuevo.', 'error');
+    } finally { setBusy(false); }
+  };
+  return <section className="card card-pad modesw" aria-labelledby="company-skin-title">
+    <div className="modesw-heading"><div><h2 id="company-skin-title">Estilo visual de la empresa</h2><p>Es el estilo que verá cada usuario que no haya elegido el suyo.</p></div></div>
+    <div className="modesw-options" role="group" aria-label="Estilo visual de la empresa">
+      {SKINS.map(({ id, label, description }) => <button type="button" className={`modesw-option${(company?.ui_skin || 'default') === id ? ' is-current' : ''}`} key={id} title={description} aria-pressed={(company?.ui_skin || 'default') === id} disabled={busy} onClick={() => void change(id as 'default' | 'flox')}>
+        <span>{label}</span>{(company?.ui_skin || 'default') === id && <span className="modesw-current">Estilo actual</span>}
+      </button>)}
+    </div>
+  </section>;
 }
 
 export default function Settings() {
@@ -202,7 +231,7 @@ export default function Settings() {
       <PageHeader title={activeTabTitle} />
 
       {tab === 'empresa' && <div data-tour="settings-identity"><CompanyTab /></div>}
-      {tab === 'modo' && <ModeSwitcher />}
+      {tab === 'modo' && <><ModeSwitcher /><CompanySkinSwitcher /></>}
       {tab === 'numeraciones' && <TemplatesTab />}
       {tab === 'impuestos' && <TaxesTab />}
       {tab === 'categorias-gasto' && (

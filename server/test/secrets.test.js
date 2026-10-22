@@ -104,7 +104,7 @@ test('el primer arranque posterior a migraciones guarda versión y el siguiente 
   runMigrations({ db, backupDir: path.join(dir, 'backups') });
   assert.deepEqual(migrateSecrets(db), { migrated: true, companies: 0 });
   assert.equal(db.prepare("SELECT value FROM app_state WHERE key='secrets_key_version'").get().value, process.env.SECRETS_ENCRYPTION_KEY_VERSION);
-  db.prepare('INSERT INTO companies VALUES(1,?,?)').run('{"cert_p12":', '');
+  db.prepare('INSERT INTO companies(id,ecf_settings,mail_settings) VALUES(1,?,?)').run('{"cert_p12":', '');
   assert.deepEqual(migrateSecrets(db), { migrated: false, companies: 0 });
 });
 

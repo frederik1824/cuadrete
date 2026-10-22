@@ -4,7 +4,14 @@ export const SKINS = [
 ];
 
 export const SKIN_STORAGE_KEY = 'devs_erp_skin';
+export const COMPANY_SKIN_STORAGE_KEY = 'devs_erp_company_skin';
 
 export function normalizeSkin(value) {
   return value === 'flox' ? 'flox' : 'default';
+}
+
+export function normalizeUserSkin(value) { return value === 'default' || value === 'flox' || value === 'company' ? value : 'company'; }
+export function resolveSkin(userChoice, companySkin) {
+  const choice = normalizeUserSkin(userChoice);
+  return choice === 'company' ? normalizeSkin(companySkin) : choice;
 }

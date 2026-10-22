@@ -59,6 +59,7 @@ export const MIGRATIONS = [
       PRIMARY KEY(user_id, notification_id)
     );`);
   } },
+  { id: 6, name: 'company-ui-skin', up(db) { db.exec("ALTER TABLE companies ADD COLUMN ui_skin TEXT NOT NULL DEFAULT 'default'"); } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

@@ -7,13 +7,14 @@ import { ToastProvider } from './components/ui';
 import './fonts.css';
 import './styles.css';
 import { installNumberInputBehavior } from './lib/numberInputs';
-import { normalizeSkin, SKIN_STORAGE_KEY } from './lib/skin.mjs';
+import { normalizeSkin, normalizeUserSkin, resolveSkin, SKIN_STORAGE_KEY } from './lib/skin.mjs';
 
 installNumberInputBehavior();
 try {
   const savedTheme = localStorage.getItem('devs_erp_theme');
   if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
-  if (normalizeSkin(localStorage.getItem(SKIN_STORAGE_KEY)) === 'flox') document.documentElement.setAttribute('data-skin', 'flox');
+  const skin = resolveSkin(normalizeUserSkin(localStorage.getItem(SKIN_STORAGE_KEY)), normalizeSkin(localStorage.getItem('devs_erp_company_skin')));
+  if (skin === 'flox') document.documentElement.setAttribute('data-skin', 'flox');
 } catch { /* tema del sistema */ }
 
 // Al imprimir (facturas, reportes) siempre se usa el tema claro: el papel es blanco aunque la pantalla esté en modo oscuro.

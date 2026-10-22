@@ -149,7 +149,7 @@ function sessionPayload(userId, verified = false, includeLogo = false) {
   const user = get('SELECT id, name, email, role, company_id, profile_id, email_verified_at FROM users WHERE id=?', userId);
   // Lista blanca: la fila de la empresa guarda el certificado de firma electrónica y su clave (ecf_settings),
   // que nunca deben viajar a los usuarios en el inicio de sesión ni en /auth/me.
-  const company = get(`SELECT id, name, trade_name, rnc, address, city, phone, email, website, currency, regime, invoice_terms, ui_mode, ui_mode_pending,
+  const company = get(`SELECT id, name, trade_name, rnc, address, city, phone, email, website, currency, regime, invoice_terms, ui_mode, ui_mode_pending, ui_skin,
     created_at${includeLogo ? ', logo' : ''} FROM companies WHERE id=?`, user.company_id);
   const accepted = new Map();
   for (const row of all('SELECT slug, version FROM legal_acceptances WHERE user_id=? AND company_id=? ORDER BY accepted_at DESC, id DESC', userId, user.company_id)) {

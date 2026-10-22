@@ -52,5 +52,5 @@ test('modos de interfaz: persistencia, autorización y aislamiento por empresa',
   assert.equal(get('SELECT ui_mode FROM companies WHERE id=?', cidB).ui_mode, 'advanced');
   const fresh = await request('/auth/me', 'GET', undefined, tokenA);
   assert.equal(Object.hasOwn(fresh.data.company, 'ecf_settings'), false);
-  assert.deepEqual(Object.keys(fresh.data.company).sort(), ['address','city','created_at','currency','email','id','invoice_terms','logo','name','phone','regime','rnc','trade_name','ui_mode','ui_mode_pending','website'].sort());
+  assert.deepEqual(Object.keys(fresh.data.company).sort(), ['address','city','created_at','currency','email','id','invoice_terms','logo','name','phone','regime','rnc','trade_name','ui_mode','ui_mode_pending','ui_skin','website'].sort());
 });

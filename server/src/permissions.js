@@ -99,7 +99,7 @@ export const ROUTE_MODULES = [
   ['/api/advances/in', 'sales'], ['/api/advances/out', 'purchases'], ['/api/bank-accounts', 'banks'], ['/api/bank-transactions', 'banks'], ['/api/bank-reconciliation', 'banks'],
   ['/api/accounting', 'accounting'], ['/api/reports/summary', 'dashboard'], ['/api/reports/dashboard', 'dashboard'], ['/api/reports', 'reports'],
   ['/api/recurring', 'sales'],
-  ['/api/delivery', 'settings'], ['/api/mail-settings', 'settings'],
+  ['/api/delivery', 'settings'], ['/api/mail-settings', 'settings'], ['/api/company/ui-skin', 'settings'],
   ['/api/backups', 'settings'],
   ['/api/company', 'settings'], ['/api/users', 'settings'], ['/api/team-activity', 'settings'], ['/api/profiles', 'settings'],
   ['/api/taxes', 'settings'], ['/api/retentions', 'settings'], ['/api/number-templates', 'settings'], ['/api/expense-categories', 'settings'], ['/api/cost-centers', 'settings'], ['/api/print-settings', 'settings'],

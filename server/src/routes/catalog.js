@@ -11,6 +11,7 @@ import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '.
 import { assertUserSeatAvailable } from '../subscription.js';
 import { imageUsage, normalizeProductImage } from '../images.js';
 import { recordActivity, recordConfiguredIfReady } from '../analytics/events.js';
+import { isValidSkin } from '../lib/ui-skins.js';
 
 export const catalog = Router();
 
@@ -480,7 +481,7 @@ crud('bank-accounts', 'bank_accounts',
   });
 
 // Empresa
-catalog.get('/company', h((req, res) => res.json(get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms,created_at,ui_mode,ui_mode_pending FROM companies WHERE id=?', req.cid))));
+catalog.get('/company', h((req, res) => res.json(get('SELECT id,name,trade_name,rnc,address,city,phone,email,website,currency,regime,invoice_terms,created_at,ui_mode,ui_mode_pending,ui_skin FROM companies WHERE id=?', req.cid))));
 catalog.put('/company/ui-mode', requireAdmin, h((req, res) => {
   const mode = req.body?.mode;
   if (mode !== 'simple' && mode !== 'advanced') throw new HttpError(400, 'El modo debe ser simple o advanced.');
@@ -489,6 +490,13 @@ catalog.put('/company/ui-mode', requireAdmin, h((req, res) => {
   teamEvents(req.cid, req.user.id, 'cambió_modo_interfaz', { ui_mode: mode });
   if (previousMode !== mode) recordActivity(req.cid, 'mode_changed', { module: 'settings', userId: req.user.id, dedupeKey: `mode_changed:${new Date().toISOString()}`, meta: { to: mode } });
   res.json(get('SELECT ui_mode,ui_mode_pending FROM companies WHERE id=?', req.cid));
+}));
+catalog.put('/company/ui-skin', requireAdmin, h((req, res) => {
+  const skin = req.body?.skin;
+  if (!isValidSkin(skin)) throw new HttpError(400, 'El estilo visual debe ser default o flox.');
+  run('UPDATE companies SET ui_skin=? WHERE id=?', skin, req.cid);
+  teamEvents(req.cid, req.user.id, 'cambió_estilo_visual', { ui_skin: skin });
+  res.json(get('SELECT ui_skin FROM companies WHERE id=?', req.cid));
 }));
 catalog.put('/company', requireAdmin, h((req, res) => {
   const data = pick(req.body || {}, ['name', 'trade_name', 'rnc', 'address', 'city', 'phone', 'email', 'website', 'currency', 'regime', 'invoice_terms']);
