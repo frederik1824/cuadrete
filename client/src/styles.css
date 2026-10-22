@@ -1,4 +1,29 @@
 :root {
+  /* Fase 3: tokens conservados del tema predeterminado. */
+  --focus-ring: rgba(54, 213, 190, 0.28);
+  --input-radius: 10px;
+  --table-row-active: rgba(226, 232, 240, 0.7);
+  --switch-knob: #ffffff;
+  --switch-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --date-filter-active-bg: #E0F2FE;
+  --date-filter-active-ink: #0284C7;
+  --date-filter-active-bg-dark: rgba(56, 189, 248, 0.16);
+  --date-filter-active-ink-dark: #38BDF8;
+  --date-filter-focus-bg: rgba(2, 132, 199, 0.07);
+  --date-filter-clear-hover-bg: #FEE2E2;
+  --date-filter-clear-hover-ink: #DC2626;
+  --stamp-paid-ink: #047857; --stamp-paid-bg: #ecfdf5; --stamp-paid-border: #a7f3d0;
+  --stamp-open-ink: #0369a1; --stamp-open-bg: #f0f9ff; --stamp-open-border: #bae6fd;
+  --stamp-void-bg: #fef2f2;
+  --status-dot-ok: #10B981; --status-dot-danger: #DC2626; --status-dot-amber: #F59E0B;
+  --status-dot-info: #64748B; --status-dot-cyan: #0284C7;
+  --pill-asset-bg: #dcfce7; --pill-asset-ink: #166534;
+  --pill-liability-bg: #ffedd5; --pill-liability-ink: #9a3412;
+  --pill-equity-bg: #dbeafe; --pill-equity-ink: #1e40af;
+  --pill-income-bg: #cffafe; --pill-income-ink: #155e75;
+  --pill-cost-bg: #f3e8ff; --pill-cost-ink: #6b21a8;
+  --pill-expense-bg: #fef9c3; --pill-expense-ink: #854d0e;
+  --btn-radius-sm: 12px; --btn-radius-icon: 50%;
   /* Tokens de botones, navegación y tablero (valores originales del tema predeterminado). */
   --btn-primary-top: #2DABA9;
   --btn-primary-bottom: #229391;
@@ -1588,19 +1613,19 @@ h4 { font-size: 13.5px; }
   height: 32px;
   padding: 0 14px;
   font-size: 12.5px;
-  border-radius: 12px;
+  border-radius: var(--btn-radius-sm);
 }
 .btn.icon {
   width: 38px;
   height: 38px;
   padding: 0;
-  border-radius: 50% !important;
+  border-radius: var(--btn-radius-icon) !important;
 }
 .btn.sm.icon {
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 50% !important;
+  border-radius: var(--btn-radius-icon) !important;
 }
 
 /* Campos de Formulario */
@@ -1622,7 +1647,7 @@ label.field .hint {
   height: 38px;
   padding: 0 13px;
   border: 1px solid var(--slate-300);
-  border-radius: var(--radius-md);
+  border-radius: var(--input-radius);
   background: var(--surface);
   font: inherit;
   font-size: 13.5px;
@@ -1645,7 +1670,7 @@ textarea.input {
 }
 .input:focus, select.input:focus, textarea.input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(54, 213, 190, 0.28), 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 0 0 3px var(--focus-ring), 0 1px 2px rgba(15, 23, 42, 0.04);
   background-color: var(--surface);
 }
 .input.sm {
@@ -1726,7 +1751,7 @@ table.table {
   background: var(--slate-100);
 }
 .table tbody tr.click:active td {
-  background: rgba(226, 232, 240, 0.7);
+  background: var(--table-row-active);
 }
 
 .table .num {
@@ -2310,7 +2335,7 @@ table.table {
 }
 .doc-date-range-group:focus-within {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(54, 213, 190, 0.28), 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 0 0 3px var(--focus-ring), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .doc-date-range-icon {
   width: 26px;
@@ -2326,13 +2351,13 @@ table.table {
 }
 .doc-date-range-group.has-value .doc-date-range-icon,
 .doc-date-range-group:focus-within .doc-date-range-icon {
-  background: #E0F2FE;
-  color: #0284C7;
+  background: var(--date-filter-active-bg);
+  color: var(--date-filter-active-ink);
 }
 html[data-theme="dark"] .doc-date-range-group.has-value .doc-date-range-icon,
 html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon {
-  background: rgba(56, 189, 248, 0.16);
-  color: #38BDF8;
+  background: var(--date-filter-active-bg-dark);
+  color: var(--date-filter-active-ink-dark);
 }
 .doc-date-segment {
   display: inline-flex;
@@ -2349,7 +2374,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   background: var(--slate-50);
 }
 .doc-date-segment:focus-within {
-  background: rgba(2, 132, 199, 0.07);
+  background: var(--date-filter-focus-bg);
 }
 .doc-date-range-label {
   font-size: 10.5px;
@@ -2420,8 +2445,8 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 .doc-date-clear:hover {
-  background: #FEE2E2;
-  color: #DC2626;
+  background: var(--date-filter-clear-hover-bg);
+  color: var(--date-filter-clear-hover-ink);
   transform: scale(1.06);
 }
 .doc-date-clear:focus-visible {
@@ -2599,9 +2624,9 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   letter-spacing: 0.08em;
   padding: 3px 10px;
   border-radius: 4px;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: var(--stamp-paid-ink);
+  background: var(--stamp-paid-bg);
+  border: 1px solid var(--stamp-paid-border);
 }
 .stamp-open {
   display: inline-block;
@@ -2610,9 +2635,9 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   letter-spacing: 0.08em;
   padding: 3px 10px;
   border-radius: 4px;
-  color: #0369a1;
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
+  color: var(--stamp-open-ink);
+  background: var(--stamp-open-bg);
+  border: 1px solid var(--stamp-open-border);
 }
 .stamp-draft {
   display: inline-block;
@@ -2634,7 +2659,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   font-size: 11px;
   letter-spacing: 0.1em;
   display: inline-block;
-  background: #fef2f2;
+  background: var(--stamp-void-bg);
 }
 
 .doc-meta-cards {
@@ -2761,12 +2786,12 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   font-size: 12px;
   font-weight: 600;
 }
-.pill.asset { background: #dcfce7; color: #166534; }
-.pill.liability { background: #ffedd5; color: #9a3412; }
-.pill.equity { background: #dbeafe; color: #1e40af; }
-.pill.income { background: #cffafe; color: #155e75; }
-.pill.cost { background: #f3e8ff; color: #6b21a8; }
-.pill.expense { background: #fef9c3; color: #854d0e; }
+.pill.asset { background: var(--pill-asset-bg); color: var(--pill-asset-ink); }
+.pill.liability { background: var(--pill-liability-bg); color: var(--pill-liability-ink); }
+.pill.equity { background: var(--pill-equity-bg); color: var(--pill-equity-ink); }
+.pill.income { background: var(--pill-income-bg); color: var(--pill-income-ink); }
+.pill.cost { background: var(--pill-cost-bg); color: var(--pill-cost-ink); }
+.pill.expense { background: var(--pill-expense-bg); color: var(--pill-expense-ink); }
 
 .hub-card {
   display: flex;
@@ -2900,9 +2925,9 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--switch-knob);
   transition: left var(--duration) var(--ease);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--switch-shadow);
 }
 .switch.on { background: var(--primary); }
 .switch.on::after { left: 21px; }
@@ -3316,12 +3341,12 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   display: inline-block;
   flex-shrink: 0;
 }
-.status-dot.ok { background: #10B981; }
-.status-dot.danger { background: #DC2626; }
-.status-dot.amber { background: #F59E0B; }
-.status-dot.info { background: #64748B; }
+.status-dot.ok { background: var(--status-dot-ok); }
+.status-dot.danger { background: var(--status-dot-danger); }
+.status-dot.amber { background: var(--status-dot-amber); }
+.status-dot.info { background: var(--status-dot-info); }
 .status-dot.navy { background: var(--brand); }
-.status-dot.cyan { background: #0284C7; }
+.status-dot.cyan { background: var(--status-dot-cyan); }
 .status-dot.muted { background: var(--slate-300); }
 
 .dash-kpi-foot {
@@ -3849,8 +3874,8 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #E0F2FE;
-  color: #0284C7;
+  background: var(--date-filter-active-bg);
+  color: var(--date-filter-active-ink);
   font-weight: 750;
   font-size: 12px;
   display: grid;
@@ -4363,7 +4388,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
   display: grid;
   place-items: center;
   background: linear-gradient(135deg, #F1F5F9, #E2E8F0);
-  color: #0284C7;
+  color: var(--date-filter-active-ink);
 }
 
 .pos-tile-content {
@@ -4564,7 +4589,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 .pos-cart-action-pill.danger-hover:hover:not(:disabled) {
   background: #FEF2F2;
   border-color: #FECACA;
-  color: #DC2626;
+  color: var(--date-filter-clear-hover-ink);
 }
 .pos-shortcut-key {
   font-size: 10px;
@@ -7517,6 +7542,24 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 
 /* Tema visual FLOX */
 :root[data-skin="flox"] {
+  --focus-ring: rgba(19, 80, 236, 0.28); --input-radius: 14px; --btn-radius-sm: 999px; --btn-radius-icon: 999px;
+  --table-row-active: #E6ECFE;
+  --pill-asset-bg: #D8F3E3; --pill-asset-ink: #0E5F36;
+  --pill-liability-bg: #FDE9C7; --pill-liability-ink: #7A4306;
+  --pill-equity-bg: #E6ECFE; --pill-equity-ink: #0B36B0;
+  --pill-income-bg: #DDF2FA; --pill-income-ink: #0B5A7A;
+  --pill-cost-bg: #E7DFFD; --pill-cost-ink: #4B33C6;
+  --pill-expense-bg: #FEF3C7; --pill-expense-ink: #7A5A06;
+  --stamp-paid-ink: #0E5F36; --stamp-paid-bg: #D8F3E3; --stamp-paid-border: #A9E3C3;
+  --stamp-open-ink: #0B5A7A; --stamp-open-bg: #DDF2FA; --stamp-open-border: #9CCFE0;
+  --stamp-void-bg: #FDE7E4;
+  --status-dot-ok: #0E5F36; --status-dot-danger: #B42318; --status-dot-amber: #7A4306;
+  --status-dot-info: #39465C; --status-dot-cyan: #1350EC;
+  --date-filter-active-bg: #E6ECFE; --date-filter-active-ink: #1350EC;
+  --date-filter-active-bg-dark: #1A2548; --date-filter-active-ink-dark: #6C93FF;
+  --date-filter-focus-bg: rgba(19, 80, 236, 0.08);
+  --date-filter-clear-hover-bg: #FDE7E4; --date-filter-clear-hover-ink: #B42318;
+
   --btn-primary-top: #2A63F0; --btn-primary-bottom: #1350EC; --btn-primary-border: #0F43C7;
   --btn-primary-hover-top: #1350EC; --btn-primary-hover-bottom: #0B36B0; --btn-primary-hover-border: #092C94;
   --btn-primary-ink: #FFFFFF; --btn-primary-glow: 19, 80, 236; --btn-radius: 999px;
@@ -7556,6 +7599,24 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 }
 
 :root[data-skin="flox"][data-theme="dark"] {
+  --focus-ring: rgba(108, 147, 255, 0.40); --input-radius: 14px; --btn-radius-sm: 999px; --btn-radius-icon: 999px;
+  --table-row-active: #1A2548;
+  --pill-asset-bg: #0F2E24; --pill-asset-ink: #5FD99A;
+  --pill-liability-bg: #3A2E12; --pill-liability-ink: #FCD34D;
+  --pill-equity-bg: #1A2548; --pill-equity-ink: #B5C8FF;
+  --pill-income-bg: #0F2F3D; --pill-income-ink: #7DD3F0;
+  --pill-cost-bg: #241F4A; --pill-cost-ink: #C4B5FD;
+  --pill-expense-bg: #3A3312; --pill-expense-ink: #F5E08A;
+  --stamp-paid-ink: #5FD99A; --stamp-paid-bg: #0F2E24; --stamp-paid-border: #1F6B4A;
+  --stamp-open-ink: #7DD3F0; --stamp-open-bg: #0F2F3D; --stamp-open-border: #28596A;
+  --stamp-void-bg: #3A1A1F;
+  --status-dot-ok: #5FD99A; --status-dot-danger: #FF9C93; --status-dot-amber: #FCD34D;
+  --status-dot-info: #A4AFCB; --status-dot-cyan: #6C93FF;
+  --date-filter-active-bg: #1A2548; --date-filter-active-ink: #6C93FF;
+  --date-filter-active-bg-dark: #1A2548; --date-filter-active-ink-dark: #6C93FF;
+  --date-filter-focus-bg: rgba(108, 147, 255, 0.16);
+  --date-filter-clear-hover-bg: #3A1A1F; --date-filter-clear-hover-ink: #FF9C93;
+
   --btn-primary-top: #85A5FF; --btn-primary-bottom: #6C93FF; --btn-primary-border: #A9C0FF;
   --btn-primary-hover-top: #A3BBFF; --btn-primary-hover-bottom: #85A5FF; --btn-primary-hover-border: #C6D5FF;
   --btn-primary-ink: #05070D; --btn-primary-glow: 108, 147, 255; --btn-radius: 999px;
@@ -7595,6 +7656,24 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 
 @media (prefers-color-scheme: dark) {
   :root[data-skin="flox"]:not([data-theme="light"]) {
+  --focus-ring: rgba(108, 147, 255, 0.40); --input-radius: 14px; --btn-radius-sm: 999px; --btn-radius-icon: 999px;
+  --table-row-active: #1A2548;
+  --pill-asset-bg: #0F2E24; --pill-asset-ink: #5FD99A;
+  --pill-liability-bg: #3A2E12; --pill-liability-ink: #FCD34D;
+  --pill-equity-bg: #1A2548; --pill-equity-ink: #B5C8FF;
+  --pill-income-bg: #0F2F3D; --pill-income-ink: #7DD3F0;
+  --pill-cost-bg: #241F4A; --pill-cost-ink: #C4B5FD;
+  --pill-expense-bg: #3A3312; --pill-expense-ink: #F5E08A;
+  --stamp-paid-ink: #5FD99A; --stamp-paid-bg: #0F2E24; --stamp-paid-border: #1F6B4A;
+  --stamp-open-ink: #7DD3F0; --stamp-open-bg: #0F2F3D; --stamp-open-border: #28596A;
+  --stamp-void-bg: #3A1A1F;
+  --status-dot-ok: #5FD99A; --status-dot-danger: #FF9C93; --status-dot-amber: #FCD34D;
+  --status-dot-info: #A4AFCB; --status-dot-cyan: #6C93FF;
+  --date-filter-active-bg: #1A2548; --date-filter-active-ink: #6C93FF;
+  --date-filter-active-bg-dark: #1A2548; --date-filter-active-ink-dark: #6C93FF;
+  --date-filter-focus-bg: rgba(108, 147, 255, 0.16);
+  --date-filter-clear-hover-bg: #3A1A1F; --date-filter-clear-hover-ink: #FF9C93;
+
   --btn-primary-top: #85A5FF; --btn-primary-bottom: #6C93FF; --btn-primary-border: #A9C0FF;
   --btn-primary-hover-top: #A3BBFF; --btn-primary-hover-bottom: #85A5FF; --btn-primary-hover-border: #C6D5FF;
   --btn-primary-ink: #05070D; --btn-primary-glow: 108, 147, 255; --btn-radius: 999px;
