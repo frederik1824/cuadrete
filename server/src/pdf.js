@@ -30,6 +30,20 @@ export const formatRnc = (v) => {
 
 export const docTitle = (d) => (d.number && FISCAL_TITLES[d.number.slice(0, 3)]) || DOC_TITLES[d.doc_type] || 'Documento';
 
+export function invoicePdfReturnState({ status, total, credited, doc_type = 'invoice' }) {
+  const credit = Number(credited) || 0;
+  if (doc_type !== 'invoice' || status === 'void' || status === 'draft' || credit <= 0.004) return 'none';
+  return credit >= Number(total) - 0.005 ? 'full' : 'partial';
+}
+
+export function invoicePdfStatusLabel(document) {
+  const state = invoicePdfReturnState(document);
+  if (state === 'full') return 'DEVUELTA';
+  const docType = document.doc_type || 'invoice';
+  return document.status === 'closed' ? (docType === 'invoice' ? 'COBRADA' : 'COMPLETADA')
+    : document.status === 'void' ? 'ANULADA' : document.status === 'draft' ? 'BORRADOR' : 'PENDIENTE';
+}
+
 /** Imagen del logo como Buffer (pdfkit solo admite PNG y JPG). */
 function logoBuffer(dataUrl) {
   const m = /^data:image\/(png|jpe?g);base64,(.+)$/.exec(dataUrl || '');
@@ -45,6 +59,9 @@ function lineTaxes(l) {
  * Genera el PDF de un documento de venta (objeto devuelto por loadDoc) y resuelve con un Buffer.
  */
 export async function salesDocPdf(cid, d) {
+  const credited = d.doc_type === 'invoice' ? get(`SELECT COALESCE(SUM(total),0) total FROM sales_docs
+    WHERE company_id=? AND related_id=? AND doc_type='credit_note' AND status<>'void'`, cid, d.id).total : 0;
+  const returnState = invoicePdfReturnState({ status: d.status, total: d.total, credited, doc_type: d.doc_type });
   const company = get('SELECT * FROM companies WHERE id=?', cid);
   const ps = { ...PRINT_DEFAULTS, ...JSON.parse(company.print_settings || '{}') };
   const brandColor = /^#[0-9a-f]{6}$/i.test(ps.color) ? ps.color : PRINT_DEFAULTS.color;
@@ -118,18 +135,22 @@ export async function salesDocPdf(cid, d) {
 
   // Estado del documento con badge
   const statusLabels = {
-    closed: { text: d.doc_type === 'invoice' ? 'COBRADA' : 'COMPLETADA', bg: '#ecfdf5', textCol: '#059669', border: '#a7f3d0' },
+    closed: { text: invoicePdfStatusLabel({ ...d, credited }), bg: returnState === 'full' ? '#f1f5f9' : '#ecfdf5', textCol: returnState === 'full' ? '#64748b' : '#059669', border: returnState === 'full' ? '#cbd5e1' : '#a7f3d0' },
     open: { text: 'PENDIENTE', bg: '#fffbeb', textCol: '#b45309', border: '#fde68a' },
     void: { text: 'ANULADA', bg: '#fef2f2', textCol: '#dc2626', border: '#fecaca' },
     draft: { text: 'BORRADOR', bg: '#f1f5f9', textCol: '#64748b', border: '#cbd5e1' },
   };
-  const st = statusLabels[d.status] || statusLabels.open;
+  const st = returnState === 'full' ? statusLabels.closed : statusLabels[d.status] || statusLabels.open;
   const badgeW = 90;
   const badgeH = 15;
   const badgeX = fiscalBoxX + (fiscalBoxWidth - badgeW) / 2;
   doc.roundedRect(badgeX, fy, badgeW, badgeH, 4).fillAndStroke(st.bg, st.border);
   doc.font('Helvetica-Bold').fontSize(7.5).fillColor(st.textCol)
     .text(st.text, badgeX, fy + 3.5, { width: badgeW, align: 'center', characterSpacing: 0.5 });
+  if (returnState === 'partial') {
+    doc.font('Helvetica').fontSize(7).fillColor(muted)
+      .text(`DEVOLUCIÓN PARCIAL · ${money(credited)}`, fiscalBoxX + boxPad, fy + 18, { width: fiscalBoxWidth - boxPad * 2, align: 'center' });
+  }
 
   // Datos de la empresa (lado izquierdo)
   let cy = startY;

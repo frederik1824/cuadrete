@@ -9,7 +9,16 @@ const dir = mkdtempSync(path.join(tmpdir(), 'invoice-pdf-'));
 process.env.DB_PATH = path.join(dir, 'db.sqlite');
 const { app } = await import('../src/index.js');
 const { insert } = await import('../src/db.js');
-const { salesDocPdf } = await import('../src/pdf.js');
+const { salesDocPdf, invoicePdfReturnState, invoicePdfStatusLabel } = await import('../src/pdf.js');
+
+test('el sello PDF reconoce devoluciones totales y parciales sin cambiar otros estados', () => {
+  assert.equal(invoicePdfReturnState({ status: 'closed', total: 200, credited: 200 }), 'full');
+  assert.equal(invoicePdfReturnState({ status: 'closed', total: 200, credited: 100 }), 'partial');
+  assert.equal(invoicePdfReturnState({ status: 'closed', total: 200, credited: 0 }), 'none');
+  assert.equal(invoicePdfReturnState({ status: 'void', total: 200, credited: 200 }), 'none');
+  assert.equal(invoicePdfStatusLabel({ status: 'closed', total: 200, credited: 200 }), 'DEVUELTA');
+  assert.equal(invoicePdfStatusLabel({ status: 'closed', total: 200, credited: 100 }), 'COBRADA');
+});
 
 function request(method, url, token, body) {
   return new Promise((resolve) => {

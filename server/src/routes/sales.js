@@ -47,9 +47,9 @@ export function loadDoc(cid, id) {
      JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id
      WHERE a.sales_doc_id=? ORDER BY p.date`, id);
   d.credit_notes = all(
-    `SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='credit_note' ORDER BY date`, id);
+    `SELECT id, number, date, total, status FROM sales_docs WHERE company_id=? AND related_id=? AND doc_type='credit_note' ORDER BY date`, cid, id);
   d.credit_total = Math.round(d.credit_notes.filter((n) => n.status !== 'void').reduce((sum, n) => sum + n.total, 0) * 100) / 100;
-  d.debit_notes = all(`SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='sales_debit_note' ORDER BY date`, id);
+  d.debit_notes = all(`SELECT id, number, date, total, status FROM sales_docs WHERE company_id=? AND related_id=? AND doc_type='sales_debit_note' ORDER BY date`, cid, id);
   d.payments.push(...all(`SELECT p.id, a.id application_id, p.number, a.date, 'advance' kind, p.method, p.status, a.amount, b.name account_name
     FROM advance_applications a JOIN payments p ON p.id=a.payment_id JOIN bank_accounts b ON b.id=p.account_id
     WHERE a.sales_doc_id=? ORDER BY a.date`, id));
@@ -70,6 +70,8 @@ sales.get('/:type/summary', h((req, res) => {
   let where = 'd.company_id=? AND d.doc_type=?';
   const p = [req.cid, type];
   if (status === 'overdue') { where += " AND d.status='open' AND d.due_date < ?"; p.push(today()); }
+  else if (status === 'returned' && type === 'invoice') where += " AND d.status NOT IN ('void','draft') AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') >= d.total - 0.005 AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') > 0.004";
+  else if (status === 'closed' && type === 'invoice') where += " AND d.status='closed' AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') < d.total - 0.005";
   else if (status) { where += ' AND d.status=?'; p.push(status); }
   if (contact_id) { where += ' AND d.contact_id=?'; p.push(contact_id); }
   if (from) { where += ' AND d.date>=?'; p.push(from); }
@@ -82,8 +84,8 @@ sales.get('/:type/summary', h((req, res) => {
     SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN 1 ELSE 0 END) overdue_count,
     COALESCE(SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN d.total-d.paid ELSE 0 END),0) overdue_balance,
     SUM(CASE WHEN d.status='open' THEN 1 ELSE 0 END) open_count,
-    SUM(CASE WHEN d.status='closed' THEN 1 ELSE 0 END) closed_count
-    FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}`, today(), today(), ...p);
+    SUM(CASE WHEN d.status='closed' AND (?<>'invoice' OR (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') < d.total - 0.005) THEN 1 ELSE 0 END) closed_count
+    FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}`, today(), today(), type, ...p);
   res.json(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v || 0])));
 }));
 
@@ -93,6 +95,8 @@ sales.get('/:type', h((req, res) => {
   let where = 'd.company_id=? AND d.doc_type=?';
   const p = [req.cid, type];
   if (status === 'overdue') { where += ` AND d.status='open' AND d.due_date < ?`; p.push(today()); }
+  else if (status === 'returned' && type === 'invoice') where += " AND d.status NOT IN ('void','draft') AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') >= d.total - 0.005 AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') > 0.004";
+  else if (status === 'closed' && type === 'invoice') where += " AND d.status='closed' AND (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') < d.total - 0.005";
   else if (status) { where += ' AND d.status=?'; p.push(status); }
   if (contact_id) { where += ' AND d.contact_id=?'; p.push(contact_id); }
   if (from) { where += ' AND d.date>=?'; p.push(from); }
@@ -102,7 +106,7 @@ sales.get('/:type', h((req, res) => {
   const whereSql = where;
   const select = `SELECT d.id, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.subtotal, d.contact_id,
       c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance,
-      (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total`;
+      (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total`;
   const page = parsePaging(req.query, { sortWhitelist: SORTS, defaultOrder: 'd.date DESC, d.id DESC' });
   const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;
   if (page.paged) setPageHeaders(res, count);

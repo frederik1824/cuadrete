@@ -8,7 +8,7 @@ import {
 import { api, newIdempotencyKey } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fdate, fdatetime, hhmm, money, num, round2 } from '../lib/format';
-import { Combo, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useFetch, useToast } from '../components/ui';
+import { Combo, Empty, ErrorBox, Field, Loading, Modal, StatusBadge, useConfirm, useFetch, useToast } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { SendDocActions } from '../components/SendDoc';
 import { combinePct, DiscountModal, GlobalDiscount, HeldModal, HeldSale, LineEditModal, PosControlsModal, PosSettings, Promo, PromotionsModal, promoLabel, promoPct, SupervisorAction, SupervisorModal, WeightModal } from '../components/PosExtras';
@@ -1145,7 +1145,7 @@ function SalesModal({ shift, onClose, onTicket, onReturnDone }: { shift: any; on
       {!data ? <Loading /> : !data.length ? <Empty title="Aún no hay ventas en este turno" text="Las ventas realizadas en esta sesión aparecerán aquí organizadas cronológicamente." /> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Hora</th><th>Comprobante</th><th>Cliente</th><th className="right">Total</th><th className="right">Devuelto</th><th /></tr></thead>
+            <thead><tr><th>Hora</th><th>Comprobante</th><th>Cliente</th><th className="right">Total</th><th>Estado</th><th className="right">Devuelto</th><th /></tr></thead>
             <tbody>
               {data.map((s) => (
                 <tr key={s.id}>
@@ -1153,6 +1153,7 @@ function SalesModal({ shift, onClose, onTicket, onReturnDone }: { shift: any; on
                   <td className="mono" style={{ fontWeight: 600 }}>{s.number}</td>
                   <td>{s.contact_name}</td>
                   <td className="right nowrap" style={{ fontWeight: 600 }}>{money(s.total)}</td>
+                  <td><StatusBadge status={s.status} type="invoice" credited={s.returned_total} total={s.total} /></td>
                   <td className="right nowrap">{s.returned_total ? money(s.returned_total) : '—'}</td>
                   <td className="right nowrap">
                     <button className="btn ghost icon sm" aria-label="Ticket" title="Reimprimir ticket" onClick={() => onTicket(s.id)}><Printer size={15} /></button>

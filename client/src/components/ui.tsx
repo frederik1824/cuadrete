@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, Calendar, Inbox, Loader2, Search, X } from 'lucide-react';
 import { api } from '../lib/api';
-import { statusInfo } from '../lib/format';
+import { invoiceReturnState, statusInfo } from '../lib/format';
 
 // ---------- Toasts ----------
 type Toast = { id: number; text: string; kind: 'ok' | 'error' };
@@ -74,13 +74,13 @@ export function Empty({ title, text, action, icon }: { title: string; text?: str
 
 /** `credited` = suma de notas de crédito (devoluciones) de la factura: si cubre todo el total se muestra «Devuelta»; si es parcial, se añade «Devolución parcial». */
 export function StatusBadge({ status, due, type, credited, total }: { status: string; due?: string | null; type?: string; credited?: number; total?: number }) {
-  const returned = type === 'invoice' && status !== 'void' && status !== 'draft' && (credited || 0) > 0.004;
-  if (returned && (total || 0) > 0 && (credited as number) >= (total as number) - 0.005) return <span className="badge gray" title="Todo lo vendido en esta factura fue devuelto">Devuelta</span>;
+  const returned = invoiceReturnState({ status, type, total, credited });
+  if (returned === 'full') return <span className="badge gray" title="Todo lo vendido en esta factura fue devuelto">Devuelta</span>;
   const s = statusInfo(status, due, type);
   return (
     <>
       <span className={`badge ${s.tone}`}>{s.label}</span>
-      {returned && <span className="badge amber" style={{ marginLeft: 4 }} title="Parte de lo vendido fue devuelto">Devolución parcial</span>}
+      {returned === 'partial' && <span className="badge amber" style={{ marginLeft: 4 }} title="Parte de lo vendido fue devuelto">Devolución parcial</span>}
     </>
   );
 }

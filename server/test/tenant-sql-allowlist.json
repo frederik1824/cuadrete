@@ -816,27 +816,7 @@
   },
   {
     "file": "routes/sales.js",
-    "sql": "SELECT COUNT(*) count, COALESCE(SUM(d.total),0) total, COALESCE(SUM(d.paid),0) paid, COALESCE(SUM(d.total-d.paid),0) balance, SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN 1 ELSE 0 END) overdue_count, COALESCE(SUM(CASE WHEN d.status='open' AND d.due_date < ? THEN d.total-d.paid ELSE 0 END),0) overdue_balance, SUM(CASE WHEN d.status='open' THEN 1 ELSE 0 END) open_count, SUM(CASE WHEN d.status='closed' THEN 1 ELSE 0 END) closed_count FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}",
-    "reason": "pendiente de clasificar"
-  },
-  {
-    "file": "routes/sales.js",
-    "sql": "SELECT d.id, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.subtotal, d.contact_id, c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance, (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total",
-    "reason": "pendiente de clasificar"
-  },
-  {
-    "file": "routes/sales.js",
     "sql": "SELECT event, detail, created_at FROM ecf_events WHERE sales_doc_id=? ORDER BY id DESC",
-    "reason": "pendiente de clasificar"
-  },
-  {
-    "file": "routes/sales.js",
-    "sql": "SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='credit_note' ORDER BY date",
-    "reason": "pendiente de clasificar"
-  },
-  {
-    "file": "routes/sales.js",
-    "sql": "SELECT id, number, date, total, status FROM sales_docs WHERE related_id=? AND doc_type='sales_debit_note' ORDER BY date",
     "reason": "pendiente de clasificar"
   },
   {

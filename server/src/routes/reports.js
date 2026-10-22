@@ -83,7 +83,7 @@ reports.get('/dashboard', h((req, res) => {
      AND active=1 AND min_quantity IS NOT NULL AND quantity <= min_quantity ORDER BY quantity LIMIT 8`, cid);
   const recentInvoices = all(
     `SELECT d.id, d.number, d.date, d.total, d.paid, d.status, d.due_date, c.name contact_name,
-       (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total FROM sales_docs d
+       (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total FROM sales_docs d
      JOIN contacts c ON c.id=d.contact_id WHERE d.company_id=? AND d.doc_type='invoice' ORDER BY d.id DESC LIMIT 6`, cid);
   const ncfAlerts = all(
     `SELECT id, name, prefix, next_number, end_number, valid_until FROM number_templates

@@ -350,7 +350,7 @@ pos.get('/shifts/:id/sales', h((req, res) => {
   const total = get("SELECT COUNT(*) count FROM sales_docs WHERE company_id=? AND shift_id=? AND doc_type='invoice'", req.cid, s.id).count;
   const rows = all(
     `SELECT d.id, d.number, d.date, d.created_at, c.name contact_name, d.total, d.status,
-       COALESCE((SELECT SUM(n.total) FROM sales_docs n WHERE n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void'),0) returned_total
+       COALESCE((SELECT SUM(n.total) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void'),0) returned_total
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
      WHERE d.company_id=? AND d.shift_id=? AND d.doc_type='invoice' ORDER BY d.id DESC LIMIT ?`, req.cid, s.id, cap);
   if (total > cap) setTruncatedHeaders(res, total, { route: '/pos/shifts/:id/sales', companyId: req.cid, limit: cap });
