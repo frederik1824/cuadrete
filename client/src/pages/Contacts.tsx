@@ -423,7 +423,7 @@ function DocMiniTable({ rows, base, type }: { rows: any[]; base: string; type: s
               <td>{fdate(d.due_date)}</td>
               <td className="num"><span className="mono font-semibold">{money(d.total)}</span></td>
               <td className="num"><span className="mono" style={{ fontWeight: 650, color: d.balance > 0 ? '#DC2626' : 'inherit' }}>{money(d.status === 'void' ? 0 : d.balance)}</span></td>
-              <td><StatusBadge status={d.status} due={d.due_date} type={type} /></td>
+              <td><StatusBadge status={d.status} due={d.due_date} type={type} credited={d.credit_total} total={d.total} /></td>
             </tr>
           ))}
         </tbody>

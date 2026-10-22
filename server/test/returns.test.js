@@ -62,6 +62,7 @@ test('devoluciones: reembolso, crédito a favor, factura pendiente, límites y a
   assert.ok(Math.abs(after.credit_total - x.data.total) < 0.01);
   const listed = (await request('/sales/invoice')).data.find((r) => r.id === inv.id);
   assert.ok(Math.abs(listed.credit_total - x.data.total) < 0.01 && listed.credit_total < listed.total);
+  assert.ok(!(await request('/sales/invoice?status=returned')).data.some((d) => d.id === inv.id), 'la devolución parcial no entra al filtro de devueltas');
   // Asientos balanceados
   for (const e of all('SELECT id FROM journal_entries WHERE company_id=?', cid)) { const z = get('SELECT SUM(debit) dr, SUM(credit) cr FROM journal_lines WHERE entry_id=?', e.id); assert.ok(Math.abs(z.dr - z.cr) < 0.01); }
 
@@ -101,4 +102,15 @@ test('devoluciones: reembolso, crédito a favor, factura pendiente, límites y a
   assert.equal((await request(`/returns/invoice/${inv4.id}`, 'GET', undefined, other.data.token)).status, 404);
   assert.equal((await request(`/returns/invoice/${inv4.id}`, 'POST', { lines: [{ line_id: i4.data.lines[0].line_id, quantity: 1 }], resolution: 'refund', account_id: cash }, other.data.token)).status, 404);
   assert.equal((await request('/returns/invoice/999999')).status, 404);
+
+  // La factura pagada completamente devuelta solo aparece en el filtro derivado.
+  const closedBefore = (await request('/sales/invoice/summary?status=closed')).data.closed_count;
+  x = await request(`/returns/invoice/${inv.id}`, 'POST', { lines: [{ line_id: info.data.lines[0].line_id, quantity: 1 }], resolution: 'refund', account_id: cash, method: 'cash' });
+  assert.equal(x.status, 201, JSON.stringify(x.data));
+  const returned = (await request('/sales/invoice?status=returned')).data;
+  assert.ok(returned.some((d) => d.id === inv.id && Math.abs(d.credit_total - d.total) < 0.01));
+  assert.ok(!(await request('/sales/invoice?status=closed')).data.some((d) => d.id === inv.id));
+  assert.equal((await request('/sales/invoice/summary?status=closed')).data.closed_count, closedBefore - 1);
+  assert.equal((await request('/sales/invoice?contact_id=' + client)).data.find((d) => d.id === inv.id).credit_total, inv.total);
+  assert.equal((await request('/sales/invoice?status=returned', 'GET', undefined, other.data.token)).data.some((d) => d.id === inv.id), false);
 });

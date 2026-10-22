@@ -119,6 +119,8 @@ export function statusInfo(status: string, dueDate?: string | null, docType?: st
   return { label: docType === 'bill' ? 'Por pagar' : 'Por cobrar', tone: 'amber' };
 }
 
+export { invoiceReturnState } from './invoice-return-state.mjs';
+
 export function downloadText(filename: string, content: string, type = 'text/plain') {
   const blob = new Blob([content], { type: `${type};charset=utf-8` });
   const a = document.createElement('a');

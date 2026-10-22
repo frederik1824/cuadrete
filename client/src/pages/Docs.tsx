@@ -5,7 +5,7 @@ import {
   Filter, Link2, MoreHorizontal, Pencil, Plus, Printer, Trash2, TrendingUp, Undo2, Wallet,
 } from 'lucide-react';
 import { api, qs } from '../lib/api';
-import { DOC_LABELS, EXPENSE_TYPES, fdate, fdatetime, formatRnc, money, num, PAYMENT_METHODS, today } from '../lib/format';
+import { DOC_LABELS, EXPENSE_TYPES, fdate, fdatetime, formatRnc, invoiceReturnState, money, num, PAYMENT_METHODS, today } from '../lib/format';
 import { apiBase, kindOf } from '../lib/docs';
 import { useAuth } from '../lib/auth';
 import {
@@ -22,7 +22,7 @@ import { useCan } from '../lib/permissions';
 import { DataTable, DataColumn } from '../components/DataTable';
 
 const STATUS_TABS: Record<string, [string, string][]> = {
-  invoice: [['', 'Todas'], ['open', 'Por cobrar'], ['overdue', 'Vencidas'], ['closed', 'Cobradas'], ['draft', 'Borradores'], ['void', 'Anuladas']],
+  invoice: [['', 'Todas'], ['open', 'Por cobrar'], ['overdue', 'Vencidas'], ['closed', 'Cobradas'], ['returned', 'Devueltas'], ['draft', 'Borradores'], ['void', 'Anuladas']],
   bill: [['', 'Todas'], ['open', 'Por pagar'], ['overdue', 'Vencidas'], ['closed', 'Pagadas'], ['void', 'Anuladas']],
   quote: [['', 'Todas'], ['open', 'Pendientes'], ['closed', 'Facturadas'], ['void', 'Anuladas']],
   order: [['', 'Todas'], ['open', 'Pendientes'], ['closed', 'Facturadas'], ['void', 'Anuladas']],
@@ -557,12 +557,17 @@ export function DocView({ type }: { type: string }) {
             <div className="doc-stamp-wrap">
               {d.status === 'void' ? (
                 <span className="stamp-void">ANULADA</span>
+              ) : invoiceReturnState({ status: d.status, type, credited: d.credit_total, total: d.total }) === 'full' ? (
+                <span className="stamp-paid">DEVUELTA</span>
               ) : d.status === 'closed' ? (
                 <span className="stamp-paid">{type === 'bill' ? 'PAGADA' : 'COBRADA'}</span>
               ) : d.status === 'open' ? (
                 <span className="stamp-open">PENDIENTE</span>
               ) : (
                 <span className="stamp-draft">BORRADOR</span>
+              )}
+              {invoiceReturnState({ status: d.status, type, credited: d.credit_total, total: d.total }) === 'partial' && (
+                <div className="small muted" style={{ marginTop: 3 }}>DEVOLUCIÓN PARCIAL · {money(d.credit_total)}</div>
               )}
             </div>
           </div>
