@@ -1406,7 +1406,7 @@ function ShiftReport({ shift, onClose }: { shift: any; onClose: () => void }) {
         <button className="btn primary" onClick={onClose}>Listo</button>
       </>}>
       <div className="stack" style={{ gap: 14 }}>
-        <div className="muted small" style={{ background: '#F8FAFC', padding: '8px 12px', borderRadius: 6 }}>
+        <div className="muted small" style={{ background: 'var(--pos-note-bg)', padding: '8px 12px', borderRadius: 6 }}>
           {shift.register?.name} · {shift.user_name} · {dt(shift.opened_at)} – {hhmm(shift.closed_at)}
         </div>
         <ShiftTotals shift={shift} />
@@ -1488,7 +1488,7 @@ function ShiftXZModal({ shiftId, onClose }: { shiftId: number; onClose: () => vo
                 {r.hours.map((h: any) => (
                   <div key={h.hour} style={{ display: 'grid', gridTemplateColumns: '52px 1fr 130px', gap: 10, alignItems: 'center', fontSize: 13 }}>
                     <span className="muted mono">{HOUR(h.hour)}</span>
-                    <div style={{ background: 'var(--line, #E2E8F0)', borderRadius: 4, height: 10 }}><div style={{ width: `${(h.total / maxHour) * 100}%`, height: '100%', borderRadius: 4, background: 'var(--accent, #14B8A6)' }} /></div>
+                    <div style={{ background: 'var(--line, #E2E8F0)', borderRadius: 4, height: 10 }}><div style={{ width: `${(h.total / maxHour) * 100}%`, height: '100%', borderRadius: 4, background: 'var(--accent, var(--pos-bar-fill))' }} /></div>
                     <span className="right nowrap">{money(h.total)} · {h.n}</span>
                   </div>
                 ))}

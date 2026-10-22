@@ -35,7 +35,7 @@ const HUB = [
   {
     title: 'Facturación y NCF',
     icon: Receipt,
-    color: '#1B8C7E',
+    color: 'var(--identity-teal)',
     bg: '#E0F2FE',
     desc: 'Secuencias de NCF autorizadas por DGII y facturación electrónica.',
     links: [['Numeraciones y NCF', 'numeraciones'], ['Facturación electrónica (e-CF)', 'facturacion-electronica'], ['Términos y condiciones', 'empresa']]

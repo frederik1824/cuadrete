@@ -621,11 +621,11 @@ export default function Dashboard() {
               <div className="dash-kpi-bar" aria-label="Distribución entre bancos y efectivo">
                 <div
                   className="dash-kpi-bar-fill"
-                  style={{ width: `${bankSharePercent}%`, background: '#132C35' }}
+                  style={{ width: `${bankSharePercent}%`, background: 'var(--bank-share-a)' }}
                 />
                 <div
                   className="dash-kpi-bar-fill"
-                  style={{ width: `${100 - bankSharePercent}%`, background: '#0284C7' }}
+                  style={{ width: `${100 - bankSharePercent}%`, background: 'var(--bank-share-b)' }}
                 />
               </div>
 
@@ -711,8 +711,8 @@ export default function Dashboard() {
                 >
                   <defs>
                     <linearGradient id="dashSalesGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#289E9C" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#289E9C" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor="var(--chart-trend)" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="var(--chart-trend)" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3" />
@@ -741,12 +741,12 @@ export default function Dashboard() {
                     type="monotone"
                     dataKey="total"
                     name="Facturación diaria"
-                    stroke="#289E9C"
+                    stroke="var(--chart-trend)"
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#dashSalesGrad)"
-                    dot={{ r: 3, fill: '#289E9C', stroke: 'var(--surface)', strokeWidth: 1.5 }}
-                    activeDot={{ r: 6, fill: '#1CC9CF', stroke: '#ffffff', strokeWidth: 2 }}
+                    dot={{ r: 3, fill: 'var(--chart-trend)', stroke: 'var(--surface)', strokeWidth: 1.5 }}
+                    activeDot={{ r: 6, fill: 'var(--chart-trend-active)', stroke: '#ffffff', strokeWidth: 2 }}
                     isAnimationActive={!window.matchMedia('(prefers-reduced-motion: reduce)').matches}
                   />
                 </AreaChart>
@@ -784,7 +784,7 @@ export default function Dashboard() {
           </div>
           {chartTab === 'daily' && peakDay && (peakDay.total || 0) > 0 && (
             <div className="dash-chart-legend" aria-label="Leyenda del gráfico">
-              <span><i className="lg-bar" style={{ background: '#289E9C' }} /> Tendencia diaria</span>
+              <span><i className="lg-bar" style={{ background: 'var(--chart-trend)' }} /> Tendencia diaria</span>
               <span><i className="lg-peak" /> Día pico ({peakDay.label})</span>
               {avgDaily > 0 && <span><i className="lg-avg" /> Promedio diario</span>}
             </div>
@@ -1216,7 +1216,7 @@ export default function Dashboard() {
                       <div className="dash-progress-track">
                         <div
                           className="dash-progress-fill"
-                          style={{ width: `${percent}%`, background: 'linear-gradient(90deg, #132C35, #0284C7)' }}
+                          style={{ width: `${percent}%`, background: 'linear-gradient(90deg, var(--progress-a), var(--progress-b))' }}
                         />
                       </div>
                     </div>

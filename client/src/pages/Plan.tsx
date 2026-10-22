@@ -763,7 +763,7 @@ export default function PlanPage() {
         {/* Columna Derecha: Reportar Pago */}
         <section className="card card-pad stack">
           <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
-            <div className="plan-bank-avatar" style={{ background: '#EAFBF8', color: '#0B7A6B' }}>
+            <div className="plan-bank-avatar" style={{ background: 'var(--plan-bank-icon-bg)', color: 'var(--plan-bank-icon-ink)' }}>
               <CreditCard size={22} />
             </div>
             <div>

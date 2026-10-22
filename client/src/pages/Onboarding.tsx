@@ -32,7 +32,7 @@ const steps = [
     to: '/configuracion?tab=numeraciones',
     action: 'Configurar NCF',
     icon: Receipt,
-    color: '#1B8C7E',
+    color: 'var(--identity-teal)',
     bg: '#E0F2FE',
   },
   {

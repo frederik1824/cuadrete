@@ -524,7 +524,7 @@ export default function Profile() {
       {activeTab === 'permissions' && (
         <section className="card card-pad stack profile-content-card">
           <div className="profile-section-head">
-            <div className="profile-icon-box" style={{ background: '#EAFBF8', color: '#0B7A6B' }}>
+            <div className="profile-icon-box" style={{ background: 'var(--profile-icon-bg)', color: 'var(--profile-icon-ink)' }}>
               <Shield size={20} />
             </div>
             <div>

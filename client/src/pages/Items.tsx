@@ -737,7 +737,7 @@ export function Adjustments() {
         actions={writable ? <button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nuevo ajuste</button> : undefined} />
 
       <div className="doc-kpis-bar" style={{ marginBottom: 20 }}>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, #1B8C7E)' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, var(--identity-teal))' }}>
           <div className="doc-kpi-label">Ajustes Registrados</div>
           <div className="doc-kpi-value mono">{totalAdjustments}</div>
           <div className="doc-kpi-sub muted">Comprobantes correlativos AJ emitidos</div>

@@ -121,7 +121,7 @@ export function BanksList() {
                 <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: '#f8fafc' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="inflow" name="Ingresos" fill="#1B8C7E" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="outflow" name="Egresos" fill="#132C35" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="outflow" name="Egresos" fill="var(--bank-outflow)" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -136,7 +136,7 @@ export function BanksList() {
             <div className="small muted" style={{ fontWeight: 600 }}>Compromisos en tarjetas de crédito</div>
             <div style={{ fontSize: 22, color: '#DC2626', marginTop: 4 }} className="mono font-semibold">{money(debt)}</div>
           </div>
-          <div className="card-pad" style={{ borderLeft: '3.5px solid var(--c-brand-500, #1B8C7E)' }}>
+          <div className="card-pad" style={{ borderLeft: '3.5px solid var(--c-brand-500, var(--identity-teal))' }}>
             <div className="small muted" style={{ fontWeight: 600 }}>Liquidez neta</div>
             <div style={{ fontSize: 22, color: 'var(--brand)', marginTop: 4 }} className="mono font-semibold">{money(cash - debt)}</div>
           </div>
@@ -256,7 +256,7 @@ export function BankDetail() {
           <div className="doc-kpi-value mono" style={{ color: '#DC2626' }}>{money(outflow)}</div>
           <div className="doc-kpi-sub muted">Desembolsos y pagos</div>
         </div>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, #1B8C7E)' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, var(--identity-teal))' }}>
           <div className="doc-kpi-label">Saldo Disponible</div>
           <div className="doc-kpi-value mono font-semibold" style={{ color: a.balance < 0 ? '#DC2626' : '#047857' }}>{money(a.balance)}</div>
           <div className="doc-kpi-sub muted">Balance conciliado en libros</div>

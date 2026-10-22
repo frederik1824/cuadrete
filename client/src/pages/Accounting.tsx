@@ -551,7 +551,7 @@ export function ClosingPeriods() {
         </>} />
 
       <div className="doc-kpis-bar" style={{ marginBottom: 20 }}>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: yearClosed ? '#10B981' : 'var(--c-brand-500, #1B8C7E)' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: yearClosed ? '#10B981' : 'var(--c-brand-500, var(--identity-teal))' }}>
           <div className="doc-kpi-label">Ejercicio Fiscal {year}</div>
           <div className="doc-kpi-value" style={{ fontSize: 20, color: yearClosed ? '#047857' : 'var(--ink)' }}>
             {yearClosed ? `Cerrado (CY-${year})` : 'En Curso (Abierto)'}

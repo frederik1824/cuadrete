@@ -374,7 +374,7 @@ export function ContactDetail() {
           <div className="doc-kpi-value mono" style={{ color: payable > 0 ? '#D97706' : 'inherit' }}>{money(payable)}</div>
           <div className="doc-kpi-sub muted">Facturas de proveedor pendientes</div>
         </div>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, #1B8C7E)' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, var(--identity-teal))' }}>
           <div className="doc-kpi-label">Condición Comercial</div>
           <div className="doc-kpi-value" style={{ fontSize: 18 }}>{c.payment_term_days ? `${c.payment_term_days} días` : 'De contado'}</div>
           <div className="doc-kpi-sub muted">{c.credit_limit ? `Límite: ${money(c.credit_limit)}` : 'Sin límite de crédito establecido'}</div>

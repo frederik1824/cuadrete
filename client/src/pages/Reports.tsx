@@ -630,7 +630,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
                 formatter={(val: any) => [money(val), 'Valor de existencias']}
                 labelFormatter={(_: any, payload: any) => payload?.[0]?.payload?.fullName || ''}
               />
-              <Bar dataKey="value" fill="#1B8C7E" radius={[4, 4, 0, 0]} maxBarSize={48} />
+              <Bar dataKey="value" fill="var(--identity-teal)" radius={[4, 4, 0, 0]} maxBarSize={48} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -790,7 +790,7 @@ export function ReportsIndex() {
                 <div className="row" style={{ gap: 10, alignItems: 'center' }}>
                   <div style={{
                     width: 34, height: 34, borderRadius: 8, display: 'grid', placeItems: 'center',
-                    background: 'var(--c-brand-50, #E6F0F8)', color: 'var(--c-brand-700, #1B8C7E)', flexShrink: 0,
+                    background: 'var(--c-brand-50, #E6F0F8)', color: 'var(--c-brand-700, var(--identity-teal))', flexShrink: 0,
                   }}>
                     <FileSpreadsheet size={18} />
                   </div>
@@ -798,7 +798,7 @@ export function ReportsIndex() {
                 </div>
                 <div className="muted small" style={{ marginTop: 10, lineHeight: 1.5 }}>{r.desc}</div>
               </div>
-              <div className="small link-title" style={{ marginTop: 14, color: 'var(--c-brand-600, #1B8C7E)', fontWeight: 600 }}>
+              <div className="small link-title" style={{ marginTop: 14, color: 'var(--c-brand-600, var(--identity-teal))', fontWeight: 600 }}>
                 Consultar reporte →
               </div>
             </Link>
@@ -956,7 +956,7 @@ function ItbisSummary() {
       {!d ? <Loading /> : (
         <>
           <div className="doc-kpis-bar">
-            <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, #1B8C7E)' }}>
+            <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--c-brand-500, var(--identity-teal))' }}>
               <div className="doc-kpi-label">ITBIS Cobrado en Ventas</div>
               <div className="doc-kpi-value mono" style={{ color: 'var(--brand)' }}>{money(d.itbis_charged)}</div>
               <div className="doc-kpi-sub muted">Base imponible: <span className="mono">{money(d.sales_base)}</span></div>
