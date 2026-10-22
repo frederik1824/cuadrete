@@ -9,6 +9,7 @@ export const EXEMPT_ROUTE_REGISTRY = [
   { method: 'GET', path: '/api/notifications/', guard: 'requiere sesión; filtra por req.cid y req.user.id' },
   { method: 'POST', path: '/api/notifications/read', guard: 'requiere sesión; notificación de la empresa' },
   { method: 'POST', path: '/api/notifications/unread', guard: 'requiere sesión; notificación de la empresa' },
+  { method: 'POST', path: '/api/notifications/dismiss', guard: 'requiere sesión; ids recalculados y ligados al usuario' },
   { method: 'GET', path: '/api/subscription/', guard: 'requiere sesión; datos propios de req.cid' },
   { method: 'GET', path: '/api/subscription/history', guard: 'requiere sesión; datos propios de req.cid' },
   { method: 'GET', path: '/api/subscription/plans', guard: 'requiere sesión' },

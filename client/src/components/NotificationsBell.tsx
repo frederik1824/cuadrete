@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Bell, Check, CheckCheck, AlertTriangle, AlertCircle, Package,
+  Bell, Check, CheckCheck, AlertTriangle, AlertCircle, Package, X,
   FileText, CreditCard, Clock, ChevronRight, ShieldAlert, Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -106,6 +106,18 @@ export default function NotificationsBell() {
     }
   };
 
+  const dismiss = async (ids: string[]) => {
+    const before = notifications;
+    const removed = before.filter((item) => ids.includes(item.id));
+    setNotifications(before.filter((item) => !ids.includes(item.id)));
+    setUnreadCount((count) => Math.max(0, count - removed.filter((item) => !item.read).length));
+    try { await api.post('/notifications/dismiss', { all: true, ids }); }
+    catch {
+      setNotifications(before);
+      setUnreadCount(before.filter((item) => !item.read).length);
+    }
+  };
+
   const handleAction = (item: NotificationItem) => {
     if (!item.read) {
       markAsRead(item.id);
@@ -203,6 +215,18 @@ export default function NotificationsBell() {
             >
               No leídas ({unreadCount})
             </button>
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                className="btn ghost sm notif-mark-all notif-clear-all"
+                onClick={() => dismiss(notifications.map((item) => item.id))}
+                disabled={loading}
+                aria-label="Limpiar todas las notificaciones"
+                title="Limpiar todas las notificaciones"
+              >
+                Limpiar todas
+              </button>
+            )}
           </div>
 
           {/* Lista de Notificaciones */}
@@ -275,6 +299,7 @@ export default function NotificationsBell() {
                           </span>
                         )}
                       </button>
+                      <button type="button" className="notif-read-toggle" aria-label="Eliminar notificación" title="Eliminar notificación" onClick={(e) => { e.stopPropagation(); dismiss([item.id]); }}><X size={14} /></button>
                     </div>
                   </div>
                 </div>

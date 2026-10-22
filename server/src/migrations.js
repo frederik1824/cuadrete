@@ -52,6 +52,13 @@ export const MIGRATIONS = [
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );`);
   } },
+  { id: 5, name: 'notification-dismissals', up(db) {
+    db.exec(`CREATE TABLE user_notification_dismissals (
+      user_id INTEGER NOT NULL, notification_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+      dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY(user_id, notification_id)
+    );`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

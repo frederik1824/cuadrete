@@ -375,6 +375,21 @@ export function ItemsList() {
     setSp(next);
   };
   const [edit, setEdit] = useState<any>(null);
+  const [requestedItemHandled, setRequestedItemHandled] = useState('');
+  useEffect(() => {
+    const requested = sp.get('item');
+    if (!requested || requestedItemHandled === requested) return;
+    setRequestedItemHandled(requested);
+    const next = new URLSearchParams(sp); next.delete('item'); setSp(next, { replace: true });
+    api.get<any>(`/items/${encodeURIComponent(requested)}`).then((product) => {
+      if (writable) setEdit(product);
+      else {
+        setSearchText(product.name || '');
+        const params = new URLSearchParams(sp); params.delete('item'); params.set('q', product.name || ''); params.delete('page');
+        setSp(params, { replace: true });
+      }
+    }).catch(() => toast('No se encontró el producto solicitado', 'error'));
+  }, [sp, requestedItemHandled, writable, setSp, toast]);
   useEffect(() => {
     if (!sp.get('nuevo')) return;
     if (writable) setEdit({});
