@@ -7231,6 +7231,7 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .simple-mode-notice{background:var(--cq-bg);color:var(--ink)}}
 
 .modesw{display:grid;gap:18px;max-width:760px}
+.modesw + .modesw { margin-top: 18px; }
 .modesw-heading h2{margin:0 0 5px;color:var(--cq-petrol);font-size:19px}
 .modesw-heading p{margin:0;color:var(--muted);font-size:14px}
 .modesw-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
