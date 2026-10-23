@@ -7861,3 +7861,729 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
   --shadow-md: 0 0 0 1px #364177; --shadow-lg: 0 0 0 1px #364177; --shadow-xl: 0 0 0 1px #46538F; --shadow-card-hover: 0 0 0 1px #46538F;
   }
 }
+
+/* ==========================================================================
+   FLOX FASE 6 — ESTILO DE COMPONENTES (ETAPA A · SOLO CSS BAJO data-skin="flox")
+   ========================================================================== */
+
+:root[data-skin="flox"] {
+  --flox-chip-bg: #F1F3F9;
+  --flox-chip-hover-bg: #E4E9F5;
+  --flox-chip-ink: #26324A;
+  --flox-chip-border: #DDE2EE;
+  --flox-chip-active-bg: #05070D;
+  --flox-chip-active-ink: #FFFFFF;
+  --flox-chip-active-shadow: 0 4px 12px rgba(5, 7, 13, 0.18);
+  --flox-search-bg: #F3F5FB;
+  --flox-search-ring: inset 0 0 0 1px #DDE2EE;
+  --flox-input-bg: #F6F7FB;
+  --flox-input-ring: inset 0 0 0 1px #DDE2EE;
+  --flox-icon-btn-bg: #FFFFFF;
+  --flox-icon-btn-border: #DDE2EE;
+  --flox-icon-btn-shadow: 0 2px 8px rgba(40, 50, 90, 0.07);
+  --flox-row-line: #E8ECF6;
+  --flox-row-hover: #F3F6FC;
+  --flox-card-border: #E2E7F2;
+}
+
+:root[data-skin="flox"][data-theme="dark"] {
+  --flox-chip-bg: #1B2440;
+  --flox-chip-hover-bg: #243056;
+  --flox-chip-ink: #D4DAEE;
+  --flox-chip-border: #28325A;
+  --flox-chip-active-bg: #EEF1FA;
+  --flox-chip-active-ink: #05070D;
+  --flox-chip-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  --flox-search-bg: #1B2440;
+  --flox-search-ring: inset 0 0 0 1px #28325A;
+  --flox-input-bg: #1B2440;
+  --flox-input-ring: inset 0 0 0 1px #2E3A68;
+  --flox-icon-btn-bg: #1B2440;
+  --flox-icon-btn-border: #28325A;
+  --flox-icon-btn-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --flox-row-line: #1E2848;
+  --flox-row-hover: #18213D;
+  --flox-card-border: #28325A;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="flox"]:not([data-theme="light"]) {
+    --flox-chip-bg: #1B2440;
+    --flox-chip-hover-bg: #243056;
+    --flox-chip-ink: #D4DAEE;
+    --flox-chip-border: #28325A;
+    --flox-chip-active-bg: #EEF1FA;
+    --flox-chip-active-ink: #05070D;
+    --flox-chip-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+    --flox-search-bg: #1B2440;
+    --flox-search-ring: inset 0 0 0 1px #28325A;
+    --flox-input-bg: #1B2440;
+    --flox-input-ring: inset 0 0 0 1px #2E3A68;
+    --flox-icon-btn-bg: #1B2440;
+    --flox-icon-btn-border: #28325A;
+    --flox-icon-btn-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --flox-row-line: #1E2848;
+    --flox-row-hover: #18213D;
+    --flox-card-border: #28325A;
+  }
+}
+
+/* 1. Tipografía: títulos más ligeros y amplios, cifras protagonistas tabulares y etiquetas con aire */
+:root[data-skin="flox"] .page-head h1,
+:root[data-skin="flox"] .dash-welcome-title,
+:root[data-skin="flox"] .sd-heading h1,
+:root[data-skin="flox"] .plan-hero-title,
+:root[data-skin="flox"] .profile-hero-name,
+:root[data-skin="flox"] .pos-open-title {
+  font-weight: 600;
+  font-size: clamp(24px, 2.1vw, 29px);
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .card-head h2,
+:root[data-skin="flox"] .card-head h3,
+:root[data-skin="flox"] .dash-chart-header h2,
+:root[data-skin="flox"] .dash-health-head h2,
+:root[data-skin="flox"] .dv-title,
+:root[data-skin="flox"] .section-title,
+:root[data-skin="flox"] .sd-card h2,
+:root[data-skin="flox"] .modal-head h2,
+:root[data-skin="flox"] .modal-head h3,
+:root[data-skin="flox"] .hub-card h3 {
+  font-weight: 600;
+  font-size: 16.5px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .dash-kpi-value,
+:root[data-skin="flox"] .kpi .value,
+:root[data-skin="flox"] .doc-kpi-val,
+:root[data-skin="flox"] .doc-kpi-value,
+:root[data-skin="flox"] .sd-kpi strong,
+:root[data-skin="flox"] .plan-hero-price-amount,
+:root[data-skin="flox"] .plan-card-price .price-val,
+:root[data-skin="flox"] .ai-kpi strong {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 2.1vw, 31px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .doc-kpi-paid-value { color: var(--green); }
+:root[data-skin="flox"] .doc-kpi-balance-value { color: var(--amber); }
+:root[data-skin="flox"] .doc-kpi-conversion-value { color: var(--primary); }
+:root[data-skin="flox"] .doc-kpi-overdue-value { color: var(--red); }
+
+:root[data-skin="flox"] .stat-box-val,
+:root[data-skin="flox"] .dash-health-net-row strong,
+:root[data-skin="flox"] .dash-panel-footer b,
+:root[data-skin="flox"] .totals .grand,
+:root[data-skin="flox"] .doc-totals-box .row.grand,
+:root[data-skin="flox"] .plan-meter-number,
+:root[data-skin="flox"] .team-kpi-val-row strong,
+:root[data-skin="flox"] .dv-trend-head b {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+  letter-spacing: -0.025em;
+}
+
+:root[data-skin="flox"] .stat-box-val {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .totals .grand {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+:root[data-skin="flox"] .dash-kpi-eyebrow,
+:root[data-skin="flox"] .kpi .label,
+:root[data-skin="flox"] .doc-kpi-label,
+:root[data-skin="flox"] .stat-box-label,
+:root[data-skin="flox"] .nav-domain,
+:root[data-skin="flox"] .dash-section-eyebrow,
+:root[data-skin="flox"] .table th,
+:root[data-skin="flox"] .dash-compact-table th,
+:root[data-skin="flox"] .menu .menu-title,
+:root[data-skin="flox"] .doc-meta-card-title,
+:root[data-skin="flox"] .doc-fiscal-tag {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+  color: var(--muted);
+}
+
+/* 2. Pestañas y filtros -> chips en píldora (activo #05070D claro / #EEF1FA oscuro) */
+:root[data-skin="flox"] .tabs,
+:root[data-skin="flox"] .doc-list-tabs,
+:root[data-skin="flox"] .dash-period-pills,
+:root[data-skin="flox"] .dash-chart-tabs,
+:root[data-skin="flox"] .seg,
+:root[data-skin="flox"] .ai-tabs {
+  border: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  padding: 2px;
+  gap: 8px;
+  align-items: center;
+}
+
+:root[data-skin="flox"] .notif-filters {
+  background: transparent !important;
+  border-bottom: 1px solid var(--flox-row-line);
+  padding: 8px 14px;
+  gap: 6px;
+}
+
+:root[data-skin="flox"] .tabs button,
+:root[data-skin="flox"] .doc-list-tabs button,
+:root[data-skin="flox"] .dash-period-pill,
+:root[data-skin="flox"] .dash-chart-tab,
+:root[data-skin="flox"] .seg button,
+:root[data-skin="flox"] .notif-filter-tab,
+:root[data-skin="flox"] .pos-cat,
+:root[data-skin="flox"] .ai-tabs [role="tab"] {
+  border-radius: 999px !important;
+  border: 1px solid var(--flox-chip-border);
+  background: var(--flox-chip-bg);
+  color: var(--flox-chip-ink);
+  padding: 6px 16px;
+  min-height: 36px;
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+:root[data-skin="flox"] .tabs button:hover:not(.active),
+:root[data-skin="flox"] .doc-list-tabs button:hover:not(.active),
+:root[data-skin="flox"] .dash-period-pill:hover:not(.active),
+:root[data-skin="flox"] .dash-chart-tab:hover:not(.active),
+:root[data-skin="flox"] .seg button:hover:not(.active),
+:root[data-skin="flox"] .notif-filter-tab:hover:not(.active),
+:root[data-skin="flox"] .pos-cat:hover:not(.on),
+:root[data-skin="flox"] .ai-tabs [role="tab"]:hover:not([aria-selected="true"]) {
+  background: var(--flox-chip-hover-bg);
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+
+:root[data-skin="flox"] .tabs button.active,
+:root[data-skin="flox"] .doc-list-tabs button.active,
+:root[data-skin="flox"] .dash-period-pill.active,
+:root[data-skin="flox"] .dash-chart-tab.active,
+:root[data-skin="flox"] .seg button.active,
+:root[data-skin="flox"] .notif-filter-tab.active,
+:root[data-skin="flox"] .pos-cat.on,
+:root[data-skin="flox"] .ai-tabs [role="tab"][aria-selected="true"] {
+  background: var(--flox-chip-active-bg) !important;
+  color: var(--flox-chip-active-ink) !important;
+  border-color: var(--flox-chip-active-bg) !important;
+  box-shadow: var(--flox-chip-active-shadow) !important;
+  font-weight: 650;
+}
+
+:root[data-skin="flox"] .dash-period-bar {
+  background: transparent;
+  border-top: 1px solid var(--flox-row-line);
+  padding: 12px 24px;
+}
+
+:root[data-skin="flox"] .dash-period-bar::after {
+  display: none;
+}
+
+/* 3. Barra superior: buscador en píldora con fondo suave y anillo; iconos redondos (~44 px) */
+:root[data-skin="flox"] .topbar {
+  height: 68px;
+  padding: 0 32px;
+  gap: 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--flox-row-line);
+}
+
+:root[data-skin="flox"] .topbar .gsearch {
+  flex: 0 1 460px;
+  max-width: 460px;
+}
+
+:root[data-skin="flox"] .topbar .gsearch svg,
+:root[data-skin="flox"] .search svg {
+  left: 14px;
+}
+
+:root[data-skin="flox"] .topbar .gsearch input.input,
+:root[data-skin="flox"] .search input.input,
+:root[data-skin="flox"] .team-search input.input {
+  height: 42px;
+  padding-left: 40px !important;
+  border-radius: 999px !important;
+  background-color: var(--flox-search-bg) !important;
+  border: 1px solid transparent !important;
+  box-shadow: var(--flox-search-ring) !important;
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .topbar .gsearch input.input {
+  padding-right: 52px !important;
+}
+
+:root[data-skin="flox"] .topbar .gsearch input.input:focus,
+:root[data-skin="flox"] .search input.input:focus,
+:root[data-skin="flox"] .team-search input.input:focus {
+  background-color: var(--surface) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+:root[data-skin="flox"] .topbar .gsearch .kbd-hint {
+  border-radius: 999px;
+  right: 12px;
+  padding: 2px 8px;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+:root[data-skin="flox"] .pos-scan {
+  border-radius: 999px;
+  background: var(--flox-search-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--flox-search-ring);
+}
+
+:root[data-skin="flox"] .topbar .notif-bell-btn,
+:root[data-skin="flox"] .topbar .theme-toggle,
+:root[data-skin="flox"] .topbar .btn.menu-btn,
+:root[data-skin="flox"] .pos-back-btn {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 999px !important;
+  background: var(--flox-icon-btn-bg);
+  border: 1px solid var(--flox-icon-btn-border);
+  box-shadow: var(--flox-icon-btn-shadow);
+  color: var(--ink-2);
+}
+
+:root[data-skin="flox"] .topbar .notif-bell-btn:hover,
+:root[data-skin="flox"] .topbar .notif-bell-btn.active,
+:root[data-skin="flox"] .topbar .theme-toggle:hover,
+:root[data-skin="flox"] .topbar .btn.menu-btn:hover,
+:root[data-skin="flox"] .pos-back-btn:hover {
+  background: var(--primary-light);
+  border-color: var(--ui-accent-border);
+  color: var(--primary);
+}
+
+:root[data-skin="flox"] .topbar .chip,
+:root[data-skin="flox"] .pos-user-chip {
+  height: 42px;
+  padding: 0 14px 0 6px;
+  border-radius: 999px;
+  background: var(--flox-icon-btn-bg);
+  border: 1px solid var(--flox-icon-btn-border);
+  box-shadow: var(--flox-icon-btn-shadow);
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .topbar .chip .avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+}
+
+/* 4. Listas y tablas: filas altas con separación suave, hover redondeado y 1.ª celda fuerte */
+:root[data-skin="flox"] .table th,
+:root[data-skin="flox"] .dash-compact-table th,
+:root[data-skin="flox"] .dash-compact-table thead {
+  background: transparent;
+  border-bottom: 1px solid var(--flox-row-line);
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) th {
+  padding: 13px 18px;
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) td {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--flox-row-line);
+  color: var(--ink-2);
+}
+
+:root[data-skin="flox"] .dash-compact-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--flox-row-line);
+}
+
+:root[data-skin="flox"] .table tr:last-child td {
+  border-bottom: 0;
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr.click:hover td,
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr:hover td {
+  background: var(--flox-row-hover);
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr.click:hover td:first-child,
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr:hover td:first-child {
+  border-top-left-radius: 14px;
+  border-bottom-left-radius: 14px;
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr.click:hover td:last-child,
+:root[data-skin="flox"] .table:not(.doc-lines) tbody tr:hover td:last-child {
+  border-top-right-radius: 14px;
+  border-bottom-right-radius: 14px;
+}
+
+:root[data-skin="flox"] .table:not(.doc-lines) tbody td:first-child,
+:root[data-skin="flox"] .dash-cell-primary,
+:root[data-skin="flox"] .link-title {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] .avatar-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--primary-light);
+  color: var(--ui-accent-ink);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+:root[data-skin="flox"] .dash-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--ui-accent-ink);
+  font-weight: 700;
+}
+
+/* 5. Tarjetas y formularios: más aire interior y entre tarjetas; campos con anillo suave */
+:root[data-skin="flox"] .content {
+  padding: 34px 42px 68px;
+}
+
+:root[data-skin="flox"] .grid,
+:root[data-skin="flox"] .dash-kpis-grid,
+:root[data-skin="flox"] .dash-analytics-grid,
+:root[data-skin="flox"] .dash-ops-grid-3,
+:root[data-skin="flox"] .dash-ops-grid-2,
+:root[data-skin="flox"] .dash-visual-grid,
+:root[data-skin="flox"] .doc-kpis-bar,
+:root[data-skin="flox"] .plan-meters-grid {
+  gap: 20px;
+}
+
+:root[data-skin="flox"] .dash-hero-header,
+:root[data-skin="flox"] .dash-kpis-grid,
+:root[data-skin="flox"] .dash-analytics-grid,
+:root[data-skin="flox"] .doc-kpis-bar {
+  margin-bottom: 22px;
+}
+
+:root[data-skin="flox"] .card,
+:root[data-skin="flox"] .dash-hero-header,
+:root[data-skin="flox"] .dash-kpi-card,
+:root[data-skin="flox"] .dash-chart-card,
+:root[data-skin="flox"] .dash-health-card,
+:root[data-skin="flox"] .dash-panel-card,
+:root[data-skin="flox"] .hub-card {
+  border-radius: var(--radius-lg);
+  border-color: var(--flox-card-border);
+  box-shadow: var(--shadow);
+}
+
+:root[data-skin="flox"] .card-pad {
+  padding: 26px;
+}
+
+:root[data-skin="flox"] .card-head,
+:root[data-skin="flox"] .card-head.doc-list-head {
+  padding: 20px 26px;
+  border-bottom-color: var(--flox-row-line);
+}
+
+:root[data-skin="flox"] .dash-hero-top {
+  padding: 20px 26px;
+}
+
+:root[data-skin="flox"] .dash-kpi-card {
+  padding: 22px 24px;
+  gap: 14px;
+}
+
+:root[data-skin="flox"] .dash-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+
+:root[data-skin="flox"] .kpi {
+  padding: 22px 24px;
+}
+
+:root[data-skin="flox"] .kpi .ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+:root[data-skin="flox"] .doc-kpi-card {
+  padding: 20px 22px;
+  border-radius: 22px;
+  border: 1px solid var(--flox-card-border);
+  border-left: 1px solid var(--flox-card-border) !important;
+  box-shadow: var(--shadow);
+}
+
+:root[data-skin="flox"] .dash-kpi-breakdown,
+:root[data-skin="flox"] .dash-chart-stat-box,
+:root[data-skin="flox"] .dash-health-block,
+:root[data-skin="flox"] .dash-fiscal-row {
+  border-radius: 16px;
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+:root[data-skin="flox"] .dash-panel-footer {
+  background: var(--surface-2);
+  border-top-color: var(--flox-row-line);
+  padding: 13px 20px;
+}
+
+:root[data-skin="flox"] .modal {
+  border-radius: 28px;
+  border-color: var(--flox-card-border);
+  box-shadow: var(--shadow-xl);
+}
+
+:root[data-skin="flox"] .modal-head {
+  padding: 22px 28px;
+  border-bottom-color: var(--flox-row-line);
+}
+
+:root[data-skin="flox"] .modal-body {
+  padding: 24px 28px;
+}
+
+:root[data-skin="flox"] .modal-foot {
+  padding: 18px 28px;
+  background: var(--surface-2);
+  border-top-color: var(--flox-row-line);
+  border-radius: 0 0 28px 28px;
+}
+
+:root[data-skin="flox"] .notif-flyout,
+:root[data-skin="flox"] .menu {
+  border-radius: 24px;
+  border-color: var(--flox-card-border);
+  box-shadow: var(--shadow-xl);
+}
+
+:root[data-skin="flox"] .menu .theme-picker button {
+  border-radius: 10px;
+  font-size: 12px;
+  padding: 6px 6px;
+}
+
+:root[data-skin="flox"] .menu .theme-picker button[aria-pressed="true"] {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--ui-accent-ink);
+  font-weight: 650;
+}
+
+:root[data-skin="flox"] input.input:not([type="checkbox"]):not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input),
+:root[data-skin="flox"] select.input:not(.pos-tpl-select),
+:root[data-skin="flox"] textarea.input {
+  border-radius: 14px;
+  background-color: var(--flox-input-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--flox-input-ring);
+  color: var(--ink);
+}
+
+:root[data-skin="flox"] input.input:not(.sm):not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input),
+:root[data-skin="flox"] select.input:not(.sm):not(.pos-tpl-select) {
+  height: 42px;
+  padding: 0 15px;
+}
+
+:root[data-skin="flox"] input.input:not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input):focus,
+:root[data-skin="flox"] select.input:not(.pos-tpl-select):focus,
+:root[data-skin="flox"] textarea.input:focus {
+  background-color: var(--surface);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+:root[data-skin="flox"] .doc-date-range-group {
+  border-radius: 999px;
+  min-height: 42px;
+  padding: 3px 10px 3px 8px;
+  background: var(--flox-input-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--flox-input-ring);
+}
+
+:root[data-skin="flox"] .doc-date-range-icon {
+  border-radius: 999px;
+  width: 28px;
+  height: 28px;
+}
+
+/* 6. Barras de progreso y de reparto del tablero: extremos redondos y degradado azul->lila */
+:root[data-skin="flox"] .dash-kpi-bar,
+:root[data-skin="flox"] .dash-health-track,
+:root[data-skin="flox"] .dash-progress-track,
+:root[data-skin="flox"] .dv-track,
+:root[data-skin="flox"] .plan-meter-bar-track,
+:root[data-skin="flox"] .onboarding-progress-track,
+:root[data-skin="flox"] .team-cap-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+:root[data-skin="flox"] .dash-kpi-bar-fill,
+:root[data-skin="flox"] .dash-health-fill,
+:root[data-skin="flox"] .dash-progress-fill,
+:root[data-skin="flox"] .dv-track > span,
+:root[data-skin="flox"] .plan-meter-bar-fill,
+:root[data-skin="flox"] .onboarding-progress-bar,
+:root[data-skin="flox"] .team-cap-progress {
+  border-radius: 999px;
+  filter: none;
+}
+
+:root[data-skin="flox"] .dash-progress-fill,
+:root[data-skin="flox"] .dash-health-fill.fill-navy,
+:root[data-skin="flox"] .plan-meter-bar-fill.is-normal,
+:root[data-skin="flox"] .onboarding-progress-bar,
+:root[data-skin="flox"] .dash-kpi-bar > .dash-kpi-bar-fill:first-child,
+:root[data-skin="flox"] .dv-legend-bars li:first-child .dv-track > span {
+  background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%) !important;
+}
+
+/* 7. Móvil (390 px): sin desbordes horizontales y chips con scroll horizontal */
+@media (max-width: 900px) {
+  :root[data-skin="flox"] .content {
+    padding: 18px 16px 48px;
+  }
+  :root[data-skin="flox"] .topbar {
+    padding: 0 16px;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 768px) {
+  :root[data-skin="flox"] .tabs,
+  :root[data-skin="flox"] .doc-list-tabs,
+  :root[data-skin="flox"] .dash-period-pills,
+  :root[data-skin="flox"] .dash-chart-tabs,
+  :root[data-skin="flox"] .seg,
+  :root[data-skin="flox"] .pos-cats {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    min-width: 0;
+    scrollbar-width: none;
+  }
+  :root[data-skin="flox"] .tabs button,
+  :root[data-skin="flox"] .doc-list-tabs button,
+  :root[data-skin="flox"] .dash-period-pill,
+  :root[data-skin="flox"] .dash-chart-tab,
+  :root[data-skin="flox"] .seg button,
+  :root[data-skin="flox"] .pos-cat {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  :root[data-skin="flox"] .doc-date-range-group {
+    border-radius: 18px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root[data-skin="flox"] .content {
+    padding: 14px 12px 40px;
+  }
+  :root[data-skin="flox"] .topbar {
+    height: 60px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  :root[data-skin="flox"] .grid,
+  :root[data-skin="flox"] .dash-kpis-grid,
+  :root[data-skin="flox"] .dash-analytics-grid,
+  :root[data-skin="flox"] .dash-ops-grid-3,
+  :root[data-skin="flox"] .dash-ops-grid-2,
+  :root[data-skin="flox"] .dash-visual-grid,
+  :root[data-skin="flox"] .doc-kpis-bar {
+    gap: 12px;
+  }
+  :root[data-skin="flox"] .card-pad {
+    padding: 18px;
+  }
+  :root[data-skin="flox"] .card-head,
+  :root[data-skin="flox"] .card-head.doc-list-head,
+  :root[data-skin="flox"] .dash-hero-top {
+    padding: 14px 16px;
+  }
+  :root[data-skin="flox"] .dash-period-bar {
+    padding: 10px 14px;
+  }
+  :root[data-skin="flox"] .dash-kpi-card {
+    padding: 14px;
+    gap: 8px;
+    border-radius: 20px;
+  }
+  :root[data-skin="flox"] .dash-kpi-value {
+    font-size: clamp(18px, 4.8vw, 21px);
+  }
+  :root[data-skin="flox"] .doc-kpi-card {
+    padding: 16px 18px;
+    border-radius: 18px;
+  }
+  :root[data-skin="flox"] .table:not(.doc-lines) th,
+  :root[data-skin="flox"] .table:not(.doc-lines) td {
+    padding: 12px 12px;
+  }
+  :root[data-skin="flox"] .dash-compact-table td {
+    padding: 9px 10px;
+  }
+  :root[data-skin="flox"] .modal-head,
+  :root[data-skin="flox"] .modal-body,
+  :root[data-skin="flox"] .modal-foot {
+    padding: 16px 18px;
+  }
+}
+
