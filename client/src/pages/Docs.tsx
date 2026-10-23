@@ -20,6 +20,7 @@ import { EcfInboxModal } from '../components/EcfInboxModal';
 import { ReturnModal } from '../components/ReturnModal';
 import { useCan } from '../lib/permissions';
 import { DataTable, DataColumn } from '../components/DataTable';
+import { avatarClass, initials } from '../lib/initials.mjs';
 
 const STATUS_TABS: Record<string, [string, string][]> = {
   invoice: [['', 'Todas'], ['open', 'Por cobrar'], ['overdue', 'Vencidas'], ['closed', 'Cobradas'], ['returned', 'Devueltas'], ['draft', 'Borradores'], ['void', 'Anuladas']],
@@ -109,6 +110,7 @@ export function DocList({ type }: { type: string }) {
     {
       key: 'contact_name', label: kindOf(type) === 'sales' ? 'Cliente' : 'Proveedor', sortable: true,
       render: (d) => <>
+        <span className={avatarClass(d.contact_name)} aria-hidden="true">{initials(d.contact_name)}</span>
         <div className="doc-contact">{d.contact_name}</div>
         {d.contact_identification && <div className="muted small mono">{d.contact_identification}</div>}
       </>,

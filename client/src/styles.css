@@ -30,6 +30,7 @@
   --plan-bank-icon-ink: #0B7A6B;
   --profile-icon-bg: #EAFBF8;
   --profile-icon-ink: #0B7A6B;
+  --bank-inflow: #1B8C7E;
   --bank-outflow: #132C35;
   /* Fase 4: tokens con los valores literales originales del tema predeterminado. */
   --overlay-bg: rgba(15, 23, 42, 0.58);
@@ -8586,4 +8587,138 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
     padding: 16px 18px;
   }
 }
+
+/* ==========================================================================
+   FLOX FASE 6 — ETAPA B · INICIALES EN CUADRO DE COLOR Y AJUSTES DE GRÁFICOS
+   ========================================================================== */
+
+/* Oculto en el tema predeterminado */
+.skin-avatar {
+  display: none;
+}
+
+:root[data-skin="flox"] {
+  --bank-inflow: #8E7CF3;
+  /* 5 tonos pastel (azul, lila, ámbar, coral, verde pastel) con contraste >= 4.5:1 */
+  --flox-avatar-0-bg: #E6ECFE;
+  --flox-avatar-0-ink: #0B36B0;
+  --flox-avatar-1-bg: #ECE6FE;
+  --flox-avatar-1-ink: #462EC2;
+  --flox-avatar-2-bg: #FDECC8;
+  --flox-avatar-2-ink: #784005;
+  --flox-avatar-3-bg: #FDE6E2;
+  --flox-avatar-3-ink: #A62216;
+  --flox-avatar-4-bg: #DCF5E6;
+  --flox-avatar-4-ink: #0C5932;
+}
+
+:root[data-skin="flox"][data-theme="dark"] {
+  --bank-inflow: #A99BFF;
+  --flox-avatar-0-bg: #182754;
+  --flox-avatar-0-ink: #B8CEFF;
+  --flox-avatar-1-bg: #261F52;
+  --flox-avatar-1-ink: #D4C6FF;
+  --flox-avatar-2-bg: #382A10;
+  --flox-avatar-2-ink: #FDE08D;
+  --flox-avatar-3-bg: #3B1B20;
+  --flox-avatar-3-ink: #FFB8B0;
+  --flox-avatar-4-bg: #103125;
+  --flox-avatar-4-ink: #8CE8B8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="flox"]:not([data-theme="light"]) {
+    --bank-inflow: #A99BFF;
+    --flox-avatar-0-bg: #182754;
+    --flox-avatar-0-ink: #B8CEFF;
+    --flox-avatar-1-bg: #261F52;
+    --flox-avatar-1-ink: #D4C6FF;
+    --flox-avatar-2-bg: #382A10;
+    --flox-avatar-2-ink: #FDE08D;
+    --flox-avatar-3-bg: #3B1B20;
+    --flox-avatar-3-ink: #FFB8B0;
+    --flox-avatar-4-bg: #103125;
+    --flox-avatar-4-ink: #8CE8B8;
+  }
+}
+
+:root[data-skin="flox"] .skin-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+  background: var(--flox-avatar-0-bg);
+  color: var(--flox-avatar-0-ink);
+}
+
+:root[data-skin="flox"] .skin-avatar--0 {
+  background: var(--flox-avatar-0-bg);
+  color: var(--flox-avatar-0-ink);
+}
+
+:root[data-skin="flox"] .skin-avatar--1 {
+  background: var(--flox-avatar-1-bg);
+  color: var(--flox-avatar-1-ink);
+}
+
+:root[data-skin="flox"] .skin-avatar--2 {
+  background: var(--flox-avatar-2-bg);
+  color: var(--flox-avatar-2-ink);
+}
+
+:root[data-skin="flox"] .skin-avatar--3 {
+  background: var(--flox-avatar-3-bg);
+  color: var(--flox-avatar-3-ink);
+}
+
+:root[data-skin="flox"] .skin-avatar--4 {
+  background: var(--flox-avatar-4-bg);
+  color: var(--flox-avatar-4-ink);
+}
+
+/* En Contactos y Bancos se sustituye visualmente el cuadro fijo por el avatar tintado */
+:root[data-skin="flox"] .contact-identity > .avatar-chip,
+:root[data-skin="flox"] .row > div:has(+ .skin-avatar) {
+  display: none !important;
+}
+
+/* En Facturas de venta/compra el avatar se posiciona junto al nombre y RNC sin alterar la celda */
+:root[data-skin="flox"] .table:not(.doc-lines) td:has(> .skin-avatar) {
+  position: relative;
+  padding-left: 66px;
+}
+
+:root[data-skin="flox"] .table td > .skin-avatar {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+:root[data-skin="flox"] .table td > .skin-avatar + .doc-contact {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  :root[data-skin="flox"] .table:not(.doc-lines) td:has(> .skin-avatar) {
+    padding-left: 58px;
+  }
+  :root[data-skin="flox"] .table td > .skin-avatar {
+    left: 12px;
+  }
+}
+
+:root[data-skin="flox"] .sd-chart .recharts-bar-rectangle path {
+  fill: var(--accent);
+}
+
 

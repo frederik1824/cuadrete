@@ -10,6 +10,7 @@ import {
 import { DataColumn, DataTable } from '../components/DataTable';
 import MoreOptions from '../components/MoreOptions';
 import { useUiMode } from '../lib/mode';
+import { avatarClass, initials } from '../lib/initials.mjs';
 
 const PROVINCES = [
   'Distrito Nacional', 'Azua', 'Bahoruco', 'Barahona', 'Dajabón', 'Duarte', 'El Seibo', 'Elías Piña', 'Espaillat', 'Hato Mayor',
@@ -221,6 +222,7 @@ export function ContactsList() {
       key: 'name', label: 'Nombre', className: 'contact-name-cell', sortable: true,
       render: (contact) => <div className="contact-identity">
         <div className="avatar-chip">{getInitials(contact.name)}</div>
+        <span className={avatarClass(contact.name)} aria-hidden="true">{initials(contact.name)}</span>
         <div className="contact-identity-copy">
           <div className="contact-name">{contact.name}</div>
           <div className="muted small contact-secondary">{contact.email || contact.city || '—'}</div>

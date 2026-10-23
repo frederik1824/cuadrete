@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useCan } from '../lib/permissions';
 import { fdate, money, num, today } from '../lib/format';
 import { Combo, ErrorBox, Field, Loading, Modal, PageHeader, SearchInput, useConfirm, useFetch, useToast } from '../components/ui';
+import { avatarClass, initials } from '../lib/initials.mjs';
 
 const TYPE_LABEL: Record<string, string> = { bank: 'Banco', cash: 'Efectivo', credit_card: 'Tarjeta de crédito' };
 const TypeIcon = ({ t }: { t: string }) => (t === 'cash' ? <Banknote size={20} /> : t === 'credit_card' ? <CreditCard size={20} /> : <Landmark size={20} />);
@@ -120,7 +121,7 @@ export function BanksList() {
                 <YAxis tickLine={false} axisLine={false} fontSize={12} stroke="#64748b" width={70} tickFormatter={(v) => (v >= 1000 ? num(v / 1000, 0) + 'k' : num(v, 0))} />
                 <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: '#f8fafc' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="inflow" name="Ingresos" fill="#1B8C7E" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="inflow" name="Ingresos" fill="var(--bank-inflow)" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="outflow" name="Egresos" fill="var(--bank-outflow)" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -160,6 +161,7 @@ export function BanksList() {
                       }}>
                         <TypeIcon t={a.type} />
                       </div>
+                      <span className={avatarClass(a.name)} aria-hidden="true">{initials(a.name)}</span>
                       <div>
                         <div style={{ fontWeight: 650, color: 'var(--ink)' }}>{a.name}</div>
                         {a.bank_name && a.bank_name !== TYPE_LABEL[a.type] ? <div className="muted small">{a.bank_name}</div> : null}
