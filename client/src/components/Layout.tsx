@@ -411,7 +411,7 @@ export default function Layout() {
               <ChevronDown size={15} color="var(--slate-400)" />
             </button>
             {userMenu && (
-              <div className="menu">
+              <div className="menu user-menu">
                 <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--line)' }}>
                   <div style={{ fontWeight: 650, color: 'var(--ink)' }}>{user?.name}</div>
                   <div className="muted small">{user?.email}</div>
@@ -419,34 +419,51 @@ export default function Layout() {
                     <span className="badge blue small">{user?.role === 'admin' ? 'Administrador' : 'Usuario'}</span>
                   </div>
                 </div>
-                {!isPlatform && <Link to="/configuracion?tab=empresa">
-                  <Settings size={15} color="var(--slate-500)" /> Datos de la empresa
-                </Link>}
-                {!isPlatform && <Link to="/configuracion?tab=usuarios">
-                  <User size={15} color="var(--slate-500)" /> Gestión de usuarios
-                </Link>}
-                {isPlatform && <button type="button" onClick={() => { setPlatformView('company'); setUserMenu(false); nav('/'); }}>Ver empresa de plataforma</button>}
-                {!isPlatform && user?.platform_admin && user.mfa_verified && <button type="button" onClick={() => { setPlatformView('platform'); setUserMenu(false); nav('/plataforma'); }}>Volver al panel de plataforma</button>}
-                <Link to="/perfil"><User size={15} color="var(--slate-500)" /> Mi perfil</Link>
-                {!isPlatform && <Link to="/plan" onClick={() => setUserMenu(false)}><CircleDollarSign size={15} color="var(--slate-500)" /> Mi plan</Link>}
-                <Link to="/seguridad/2fa"><User size={15} color="var(--slate-500)" /> Verificación en dos pasos</Link>
-                {!isPlatform && user?.role === 'admin' && <Link to="/resena"><Star size={15} color="var(--slate-500)" /> Mi reseña</Link>}
-                <Link to="/ayuda"><User size={15} color="var(--slate-500)" /> Ayuda y soporte</Link>
-                <div className="theme-picker" role="group" aria-label="Tema de color">
-                  <span>Tema</span>
-                  {(['light', 'dark', 'system'] as const).map((value) => <button type="button" key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>{value === 'light' ? 'Claro' : value === 'dark' ? 'Oscuro' : 'Sistema'}</button>)}
+                <div className="menu-section">
+                  <div className="menu-title">Cuenta</div>
+                  <Link to="/perfil"><User size={15} color="var(--slate-500)" /> Mi perfil</Link>
+                  {!isPlatform && <Link to="/plan" onClick={() => setUserMenu(false)}><CircleDollarSign size={15} color="var(--slate-500)" /> Mi plan</Link>}
+                  <Link to="/seguridad/2fa"><User size={15} color="var(--slate-500)" /> Verificación en dos pasos</Link>
+                  {!isPlatform && user?.role === 'admin' && <Link to="/resena"><Star size={15} color="var(--slate-500)" /> Mi reseña</Link>}
                 </div>
-                <div className="theme-picker" role="group" aria-label="Estilo visual">
-                  <span>Estilo visual</span>
-                  <button type="button" title="Usar el estilo de la empresa" aria-pressed={skinChoice === 'company'} onClick={() => setSkinChoice('company')}>Empresa</button>
-                  {SKINS.map(({ id, label, description }) => <button type="button" key={id} title={description} aria-label={label} aria-pressed={skinChoice === id} onClick={() => setSkinChoice(id)}>{label}</button>)}
+                {!isPlatform && <div className="menu-section">
+                  <div className="menu-title">Empresa</div>
+                  <Link to="/configuracion?tab=empresa"><Settings size={15} color="var(--slate-500)" /> Datos de la empresa</Link>
+                  <Link to="/configuracion?tab=usuarios"><User size={15} color="var(--slate-500)" /> Gestión de usuarios</Link>
+                </div>}
+                {(isPlatform || (user?.platform_admin && user.mfa_verified)) && <div className="menu-section">
+                  <div className="menu-title">Plataforma</div>
+                  {isPlatform && <button type="button" onClick={() => { setPlatformView('company'); setUserMenu(false); nav('/'); }}>Ver empresa de plataforma</button>}
+                  {!isPlatform && user?.platform_admin && user.mfa_verified && <button type="button" onClick={() => { setPlatformView('platform'); setUserMenu(false); nav('/plataforma'); }}>Volver al panel de plataforma</button>}
+                  {user?.platform_admin && user.mfa_verified && <><Link to="/plataforma/soporte"><User size={15} color="var(--slate-500)" /> Soporte de plataforma</Link><Link to="/plataforma/bitacora"><User size={15} color="var(--slate-500)" /> Bitácora</Link></>}
+                </div>}
+                <div className="menu-section">
+                  <div className="menu-title">Apariencia</div>
+                  <div className="theme-picker" role="group" aria-label="Tema de color">
+                    <span>Tema</span>
+                    <div className="theme-picker-options">
+                      {(['light', 'dark', 'system'] as const).map((value) => <button type="button" key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>{value === 'light' ? 'Claro' : value === 'dark' ? 'Oscuro' : 'Sistema'}</button>)}
+                    </div>
+                  </div>
+                  <div className="theme-picker" role="group" aria-label="Estilo visual">
+                    <span>Estilo visual</span>
+                    <div className="theme-picker-options">
+                      <button type="button" title="Usar el estilo de la empresa" aria-pressed={skinChoice === 'company'} onClick={() => setSkinChoice('company')}>Empresa</button>
+                      {SKINS.map(({ id, label, description }) => <button type="button" key={id} title={description} aria-label={label} aria-pressed={skinChoice === id} onClick={() => setSkinChoice(id)}>{label}</button>)}
+                    </div>
+                  </div>
                 </div>
-                <Link to="/guias" onClick={() => setUserMenu(false)}><BookOpen size={15} color="var(--slate-500)" /> Guías y ayuda</Link>
-                {user?.platform_admin && user.mfa_verified && <><Link to="/plataforma/soporte"><User size={15} color="var(--slate-500)" /> Soporte de plataforma</Link><Link to="/plataforma/bitacora"><User size={15} color="var(--slate-500)" /> Bitácora</Link></>}
-                <div className="menu-sep" />
-                <button className="danger" onClick={() => { logout(); nav('/login'); }}>
-                  <LogOut size={15} /> Cerrar sesión
-                </button>
+                <div className="menu-section">
+                  <div className="menu-title">Ayuda</div>
+                  <Link to="/guias" onClick={() => setUserMenu(false)}><BookOpen size={15} color="var(--slate-500)" /> Guías y ayuda</Link>
+                  <Link to="/ayuda"><User size={15} color="var(--slate-500)" /> Ayuda y soporte</Link>
+                </div>
+                <div className="user-menu-footer">
+                  <div className="menu-sep" />
+                  <button className="danger" onClick={() => { logout(); nav('/login'); }}>
+                    <LogOut size={15} /> Cerrar sesión
+                  </button>
+                </div>
               </div>
             )}
           </div>

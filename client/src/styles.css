@@ -1377,6 +1377,10 @@ h4 { font-size: 13.5px; }
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);
   min-width: 250px;
+  max-height: calc(100vh - 80px);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   z-index: 70;
   animation: menuIn 0.16s var(--ease-out);
@@ -1428,6 +1432,15 @@ h4 { font-size: 13.5px; }
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+.menu-section + .menu-section { border-top: 1px solid var(--line); }
+.user-menu-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -6px -6px;
+  padding: 0 6px 6px;
+  background: var(--surface);
+}
+.user-menu-footer .menu-sep { margin-top: 5px; }
 .menu-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6390,8 +6403,10 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 .dash-kpi-subrow { align-items: flex-start; }
 .dash-kpi-subrow b { white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .dash-chart-card .recharts-surface { outline: none; }
-.theme-picker { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); align-items: center; }
-.theme-picker button { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); cursor: pointer; }
+.theme-picker { display: grid; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.theme-picker > span { font-size: 12px; color: var(--muted); }
+.theme-picker-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.menu .theme-picker button { display: inline-flex; justify-content: center; width: auto; min-width: 0; min-height: 36px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); cursor: pointer; white-space: nowrap; }
 .theme-picker button[aria-pressed="true"] { border-color: var(--primary); color: var(--link); }
 .dash-notice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .dash-notice-more { border: 1px solid var(--line); color: var(--brand); background: var(--surface); border-radius: 7px; padding: 7px 10px; cursor: pointer; }
