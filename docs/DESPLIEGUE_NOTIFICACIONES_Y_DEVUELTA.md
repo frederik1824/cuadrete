@@ -1,9 +1,10 @@
 # Despliegue: notificaciones descartables y factura devuelta
 
-Estado: preparado el 2026-10-22. **No se ejecuta nada sin la autorización explícita del propietario.** Rama de revisión en GitHub: `release/notificaciones-y-devuelta` (2 commits sobre `main` = `2491966`). Verificado: suite 233/233, build del cliente limpio, prueba unitaria de la regla de «Devuelta».
+Estado: preparado el 2026-10-22. **No se ejecuta nada sin la autorización explícita del propietario.** Rama de revisión en GitHub: `release/notificaciones-devuelta-y-temas` (10 commits sobre `main` = `2491966`; sustituye a `release/notificaciones-y-devuelta`, que solo tenía los 2 primeros). Verificado en el clon de GitHub: suite 235/235, build del cliente limpio, pruebas unitarias del cliente 4/4; el tema predeterminado se comparó con el build original (auditoría de estilos calculados y 34 capturas A/B sin diferencias).
 
 ## Qué cambia en producción
-- **Esquema 4 → 5:** una tabla nueva (`user_notification_dismissals`). Solo agrega; no toca datos existentes. Al arrancar se crea sola una copia previa `premigracion-v4-a-v5-<fecha>.db` en `/data/backups`.
+- **Esquema 4 → 6** (dos migraciones seguidas en el mismo arranque): la 5 crea una tabla (`user_notification_dismissals`) y la 6 añade la columna `companies.ui_skin` con valor `default`. Solo agregan; no tocan datos existentes. Al arrancar se crea sola una copia previa `premigracion-v4-a-v6-<fecha>.db` en `/data/backups`.
+- **Temas visuales (nuevo en este despliegue):** selector «Estilo visual» en el menú de cada usuario y, para el administrador, «Estilo visual de la empresa» en Configuración → Modo de la interfaz. **Todas las empresas quedan en el estilo actual** hasta que un administrador elija FLOX; nadie ve cambios por sí solo.
 - **Notificaciones:** botón para eliminar cada una y «Limpiar todas»; cada notificación abre su objeto (producto, factura de venta o de compra, numeración).
 - **Facturas:** una factura totalmente devuelta se ve «Devuelta» en todas las pantallas y en el PDF; filtro nuevo «Devueltas»; «Cobradas» ya no las incluye.
 - No cambia: facturación electrónica, claves, variables de entorno, respaldos externos.
@@ -43,14 +44,16 @@ Se crea **una etiqueta en GitHub sobre el código que corre hoy**, antes de fusi
 1. **Navegador:** GitHub → fusionar la rama a `main` (o te lo hace Claude con tu orden). Esto **no despliega**.
 2. **Navegador:** Dokploy → aplicación de CUÁDRATE → **Deploy** (manual). Observa los registros de compilación.
 3. Espera a que el servicio quede `healthy`.
-4. **Navegador:** en los registros del contenedor deben aparecer `Migración 5 (notification-dismissals) aplicada` y `Devs_ERP API escuchando`.
+4. **Navegador:** en los registros del contenedor deben aparecer `Migración 5 (notification-dismissals) aplicada`, `Migración 6 (company-ui-skin) aplicada` y `Devs_ERP API escuchando`.
 
 ## 5. Comprobaciones inmediatas (≤ 15 minutos)
 | Comprobación | Esperado |
 |---|---|
 | `https://app.cuadrate.cloud/api/health` en el navegador | respuesta con `"ok":true` y `"db":"ok"` |
 | Inicio de sesión del superadministrador con 2FA | Entra |
-| Salud del sistema | `schema_version` = 5 |
+| Salud del sistema | `schema_version` = 6 |
+| Estilo visual: menú del usuario → «Estilo visual» | Muestra Empresa / CUÁDRATE / FLOX; sin elegir nada la app se ve igual que antes |
+| Configuración → Modo de la interfaz (administrador) | Aparece «Estilo visual de la empresa»; si lo cambias a FLOX en una empresa de PRUEBA, se ve al recargar; vuelve a «CUÁDRATE» al terminar |
 | Inicio de sesión de un usuario de empresa | Entra y ve sus datos |
 | Campana de notificaciones | Se ven las notificaciones; la X elimina una y desaparece al recargar; «Limpiar todas» las quita |
 | Una notificación de producto sin existencias | «Ver producto» abre ese producto |
@@ -62,7 +65,7 @@ Se crea **una etiqueta en GitHub sobre el código que corre hoy**, antes de fusi
 Copia previa de la migración (VPS, solo lectura):
 
 ```bash
-docker exec $(docker ps -q --filter name=cuadrate-cuadrateerp) sh -c 'ls -l /data/backups/premigracion-v4-a-v5-*'
+docker exec $(docker ps -q --filter name=cuadrate-cuadrateerp) sh -c 'ls -l /data/backups/premigracion-v4-a-v6-*'
 ```
 
 Debe listar un archivo con la hora del arranque.
@@ -73,7 +76,7 @@ Debe listar un archivo con la hora del arranque.
 - Alguien no puede iniciar sesión, o faltan datos / hay errores en facturas, pagos o inventario.
 - El respaldo externo deja de quedar «externo: correcto» y no se resuelve en 30 minutos.
 
-**Cómo revertir:** en Dokploy, apuntar la aplicación a la etiqueta `estable-pre-notificaciones` y pulsar **Deploy**. No hace falta restaurar la base: la tabla nueva solo agrega y el código anterior la ignora. Solo si hubiera datos dañados, restaurar el respaldo previo o `premigracion-v4-a-v5-…` (decisión tuya, con confirmación).
+**Cómo revertir:** en Dokploy, apuntar la aplicación a la etiqueta `estable-pre-notificaciones` y pulsar **Deploy**. No hace falta restaurar la base: la tabla y la columna nuevas solo agregan y el código anterior las ignora. Solo si hubiera datos dañados, restaurar el respaldo previo o `premigracion-v4-a-v6-…` (decisión tuya, con confirmación).
 
 ## 7. Después
 - Anotar fecha y resultado en `docs/bitacora-respaldos/`.
