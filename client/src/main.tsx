@@ -14,7 +14,7 @@ try {
   const savedTheme = localStorage.getItem('devs_erp_theme');
   if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
   const skin = resolveSkin(normalizeUserSkin(localStorage.getItem(SKIN_STORAGE_KEY)), normalizeSkin(localStorage.getItem('devs_erp_company_skin')));
-  if (skin === 'flox') document.documentElement.setAttribute('data-skin', 'flox');
+  if (skin !== 'default') document.documentElement.setAttribute('data-skin', skin);
 } catch { /* tema del sistema */ }
 
 // Al imprimir (facturas, reportes) siempre se usa el tema claro: el papel es blanco aunque la pantalla esté en modo oscuro.

@@ -6407,6 +6407,7 @@ html[data-theme="dark"] .doc-date-range-group:focus-within .doc-date-range-icon 
 .theme-picker { display: grid; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .theme-picker > span { font-size: 12px; color: var(--muted); }
 .theme-picker-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.theme-picker-options.skin-picker-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .menu .theme-picker button { display: inline-flex; justify-content: center; width: auto; min-width: 0; min-height: 36px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); cursor: pointer; white-space: nowrap; }
 .theme-picker button[aria-pressed="true"] { border-color: var(--primary); color: var(--link); }
 .dash-notice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -8722,3 +8723,2087 @@ h1, h2, h3, .auth-side h2 { font-family: var(--font-display); }
 }
 
 
+
+/* ==========================================================================
+   TEMA VISUAL FISCAL PRO
+   ========================================================================== */
+
+:root[data-skin="fiscalpro"] {
+  --ui-accent: #DC2626; --ui-accent-ink: #B91C1C; --ui-accent-strong: #DC2626; --ui-accent-soft: #FEF2F2; --ui-accent-border: #FECACA;
+  --brand-petrol: #DC2626; --progress-normal-a: #DC2626; --progress-normal-b: #EF4444;
+  --identity-teal: #DC2626;
+  --focus-outline: #DC2626;
+  --onboard-bg: linear-gradient(90deg, #FEF2F2 0%, #FAFAF9 100%);
+  --onboard-border: #FECACA; --onboard-icon-bg: #FEF2F2; --onboard-icon-ink: #DC2626; --onboard-done-ink: #15803D;
+  --mode-accent: #DC2626; --mode-accent-ink: #B91C1C; --mode-check-bg: #DC2626; --mode-check-ink: #FFFFFF;
+  --chart-trend: #DC2626; --chart-trend-active: #B91C1C;
+  --bank-share-a: #DC2626; --bank-share-b: #EF4444; --progress-a: #DC2626; --progress-b: #EF4444;
+  --pos-note-bg: #F5F5F4; --pos-bar-fill: #DC2626;
+  --plan-bank-icon-bg: #FEF2F2; --plan-bank-icon-ink: #B91C1C; --profile-icon-bg: #FEF2F2; --profile-icon-ink: #B91C1C;
+  --bank-outflow: #DC2626;
+  --chart-primary: #DC2626; --chart-secondary: #F59E0B;
+  --chart-1: #DC2626; --chart-2: #0284C7; --chart-3: #15803D; --chart-4: #D97706; --chart-5: #71717A;
+  --health-fill-navy-end: #B91C1C; --progress-fill-end: #B91C1C; --health-fill-amber-start: #D97706; --health-fill-amber-end: #F59E0B;
+  --overlay-bg: rgba(24, 24, 27, 0.45);
+  --auth-side-from: #18181B; --auth-side-via: #27272A; --auth-side-to: #DC2626; --auth-side-glow: rgba(220, 38, 38, 0.35);
+  --notif-tint: rgba(220, 38, 38, 0.10); --notif-tint-hover: rgba(220, 38, 38, 0.08); --notif-glow: rgba(220, 38, 38, 0.40);
+  --pos-shadow: rgba(220, 38, 38, 0.25); --pos-shadow-hover: rgba(220, 38, 38, 0.35); --pos-category-shadow: rgba(220, 38, 38, 0.20);
+  --notif-accent: #DC2626; --notif-accent-ink: #B91C1C; --notif-unread-bg: rgba(220, 38, 38, 0.06); --notif-unread-border: rgba(220, 38, 38, 0.20);
+  --notif-blue-bg: #F0F9FF; --notif-blue-ink: #0369A1;
+  --notif-red-bg: #FEF2F2; --notif-red-ink: #DC2626; --notif-header-red-ink: #DC2626; --notif-danger-icon-ink: #DC2626;
+  --notif-amber-bg: #FFFBEB; --notif-amber-ink: #B45309; --notif-warning-icon-ink: #B45309;
+  --notif-orange-bg: #FFFBEB; --notif-orange-ink: #B45309;
+  --notif-purple-bg: #FAF5FF; --notif-purple-ink: #7E22CE;
+  --pos-charge-start: #EF4444; --pos-charge-end: #DC2626; --pos-charge-hover-start: #DC2626; --pos-charge-hover-end: #B91C1C;
+  --focus-ring: rgba(220, 38, 38, 0.25); --input-radius: 8px; --btn-radius-sm: 6px; --btn-radius-icon: 8px;
+  --table-row-active: #FEF2F2;
+  --pill-asset-bg: #F0FDF4; --pill-asset-ink: #15803D;
+  --pill-liability-bg: #FFFBEB; --pill-liability-ink: #B45309;
+  --pill-equity-bg: #F0F9FF; --pill-equity-ink: #0369A1;
+  --pill-income-bg: #F0FDF4; --pill-income-ink: #15803D;
+  --pill-cost-bg: #FAF5FF; --pill-cost-ink: #7E22CE;
+  --pill-expense-bg: #FEF2F2; --pill-expense-ink: #DC2626;
+  --stamp-paid-ink: #15803D; --stamp-paid-bg: #F0FDF4; --stamp-paid-border: #BBF7D0;
+  --stamp-open-ink: #0369A1; --stamp-open-bg: #F0F9FF; --stamp-open-border: #BAE6FD;
+  --stamp-void-bg: #FEF2F2;
+  --status-dot-ok: #15803D; --status-dot-danger: #DC2626; --status-dot-amber: #B45309;
+  --status-dot-info: #52525B; --status-dot-cyan: #0284C7;
+  --date-filter-active-bg: #FEF2F2; --date-filter-active-ink: #DC2626;
+  --date-filter-active-bg-dark: #2A1616; --date-filter-active-ink-dark: #FCA5A5;
+  --date-filter-focus-bg: rgba(220, 38, 38, 0.08);
+  --date-filter-clear-hover-bg: #FEF2F2; --date-filter-clear-hover-ink: #DC2626;
+
+  --btn-primary-top: #EF4444; --btn-primary-bottom: #DC2626; --btn-primary-border: #B91C1C;
+  --btn-primary-hover-top: #DC2626; --btn-primary-hover-bottom: #B91C1C; --btn-primary-hover-border: #991B1B;
+  --btn-primary-ink: #FFFFFF; --btn-primary-glow: 220, 38, 38; --btn-radius: 8px;
+  --side-bg-color: #FFFFFF; --side-brand-bg: #FAFAF9; --side-shadow: 0 0 25px rgba(0, 0, 0, 0.04);
+  --side-active-bg: #FEF2F2; --side-active-ink: #DC2626; --side-hover-bg: #F5F5F4;
+  --side-icon-bg: #F5F5F4; --side-icon-ink: #18181B; --side-icon-hover-bg: #E7E5E4; --side-icon-hover-ink: #18181B; --side-active-icon-bg: #DC2626; --side-active-icon-ink: #FFFFFF;
+  --kpi-icon-navy-bg: #FEF2F2; --kpi-icon-navy-ink: #DC2626;
+  --kpi-icon-emerald-bg: #F0FDF4; --kpi-icon-emerald-ink: #15803D;
+  --kpi-icon-amber-bg: #FFFBEB; --kpi-icon-amber-ink: #B45309;
+  --kpi-icon-red-bg: #FEF2F2; --kpi-icon-red-ink: #DC2626;
+  --kpi-icon-cyan-bg: #F0F9FF; --kpi-icon-cyan-ink: #0369A1;
+  --kpi-icon-slate-bg: #F5F5F4; --kpi-icon-slate-ink: #18181B;
+  --side-active-shadow: 0 2px 6px rgba(220, 38, 38, 0.18); --side-active-marker-shadow: 0 0 6px rgba(220, 38, 38, 0.20);
+  --side-head-active-ink: #DC2626; --side-head-active-icon-ink: #DC2626; --side-head-active-icon-bg: #FEF2F2;
+  --side-sub-active-bg: #FEF2F2; --side-sub-active-ink: #DC2626;
+  --side-brand-pill-ink: #DC2626; --side-brand-pill-bg: #FEF2F2; --side-brand-pill-border: #FECACA;
+  --side-workspace-avatar-start: #EF4444; --side-workspace-avatar-end: #DC2626; --side-workspace-avatar-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+  --side-workspace-badge-ink: #DC2626; --side-workspace-badge-bg: #FEF2F2; --side-workspace-badge-border: #FECACA;
+  --side-footer-dot: #DC2626; --side-footer-dot-shadow: 0 0 8px rgba(220, 38, 38, 0.50);
+  --dash-period-active-shadow: 0 1px 3px rgba(220, 38, 38, 0.20); --dash-fiscal-tag-bg: #FEF2F2;
+  --dash-fiscal-tag-ink: #DC2626;
+  --surface-2: #F5F5F4; --on-brand: #FFFFFF;
+  --primary: #DC2626; --primary-hover: #B91C1C; --link: #DC2626; --link-hover: #B91C1C;
+  --primary-focus: rgba(220, 38, 38, 0.35); --primary-light: #FEF2F2;
+  --accent: #EF4444; --accent-600: #DC2626; --accent-50: #FEF2F2;
+  --slate-950: #18181B; --slate-900: #18181B; --slate-800: #27272A; --slate-700: #3F3F46; --slate-600: #52525B; --slate-500: #71717A; --slate-400: #A1A1AA; --slate-300: #D4D4D8; --slate-200: #E4E4E7; --slate-100: #F4F4F5; --slate-50: #FAFAFA;
+  --ink: #18181B; --ink-2: #3F3F46; --muted: #71717A; --line: #E7E5E4; --line-2: #F5F5F4; --bg: #FAFAF9; --card: #FFFFFF;
+  --side: #FFFFFF; --side-bg: #FAFAF9; --side-2: #F5F5F4; --side-ink: #3F3F46; --side-line: #E7E5E4;
+  --green: #15803D; --green-bg: #F0FDF4; --green-border: #BBF7D0;
+  --red: #DC2626; --red-bg: #FEF2F2; --red-border: #FECACA;
+  --amber: #B45309; --amber-bg: #FFFBEB; --amber-border: #FDE68A;
+  --blue: #0284C7; --blue-bg: #F0F9FF; --blue-border: #BAE6FD; --gray-bg: #F5F5F4;
+  --radius-md: 8px; --radius: 12px; --radius-lg: 16px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04); --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04); --shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03); --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.07); --shadow-xl: 0 24px 56px -8px rgba(0, 0, 0, 0.12); --shadow-card-hover: 0 12px 30px rgba(0, 0, 0, 0.08);
+  --shadow-focus-cyan: 0 0 0 3px rgba(220, 38, 38, 0.25); --shadow-focus-primary: 0 0 0 3px rgba(220, 38, 38, 0.25);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] {
+  --ui-accent: #EF4444; --ui-accent-ink: #FCA5A5; --ui-accent-strong: #EF4444; --ui-accent-soft: #2A1616; --ui-accent-border: #7F1D1D;
+  --brand-petrol: #EF4444; --progress-normal-a: #EF4444; --progress-normal-b: #F87171;
+  --identity-teal: #EF4444;
+  --focus-outline: #EF4444;
+  --onboard-bg: #18181B; --onboard-border: #27272A; --onboard-icon-bg: #2A1616; --onboard-icon-ink: #EF4444; --onboard-done-ink: #4ADE80;
+  --mode-accent: #EF4444; --mode-accent-ink: #FCA5A5; --mode-check-bg: #EF4444; --mode-check-ink: #0A0A0A;
+  --chart-trend: #EF4444; --chart-trend-active: #F87171;
+  --bank-share-a: #EF4444; --bank-share-b: #F87171; --progress-a: #EF4444; --progress-b: #F87171;
+  --pos-note-bg: #27272A; --pos-bar-fill: #EF4444;
+  --plan-bank-icon-bg: #2A1616; --plan-bank-icon-ink: #FCA5A5; --profile-icon-bg: #2A1616; --profile-icon-ink: #FCA5A5;
+  --bank-outflow: #EF4444;
+  --chart-primary: #EF4444; --chart-secondary: #FBBF24;
+  --chart-1: #EF4444; --chart-2: #38BDF8; --chart-3: #4ADE80; --chart-4: #F59E0B; --chart-5: #A1A1AA;
+  --health-fill-navy-end: #F87171;
+  --notif-icon-danger-dark-bg: #3A1A1A; --notif-icon-danger-dark-ink: #FCA5A5; --notif-icon-warning-dark-bg: #3A2E12; --notif-icon-warning-dark-ink: #FDE68A; --notif-subscription-dark-bg: #2A1616; --notif-subscription-dark-ink: #FCA5A5; --notif-sales-dark-bg: #3A1A1A; --notif-sales-dark-ink: #FCA5A5; --notif-purchases-dark-bg: #3A2E12; --notif-purchases-dark-ink: #FDE68A; --notif-inventory-dark-bg: #3A2E12; --notif-inventory-dark-ink: #FDE68A; --notif-tax-dark-bg: #2D1830; --notif-tax-dark-ink: #E9D5FF; --notif-action-dark-bg: rgba(239, 68, 68, 0.20); --notif-action-dark-ink: #FCA5A5; --notif-message-dark-ink: #A1A1AA; --progress-fill-end: #F87171; --health-fill-amber-start: #F59E0B; --health-fill-amber-end: #FBBF24;
+  --overlay-bg: rgba(0, 0, 0, 0.65);
+  --auth-side-from: #0A0A0A; --auth-side-via: #18181B; --auth-side-to: #7F1D1D; --auth-side-glow: rgba(239, 68, 68, 0.35);
+  --notif-tint: rgba(239, 68, 68, 0.16); --notif-tint-hover: rgba(239, 68, 68, 0.14); --notif-glow: rgba(239, 68, 68, 0.50);
+  --pos-shadow: rgba(239, 68, 68, 0.30); --pos-shadow-hover: rgba(239, 68, 68, 0.40); --pos-category-shadow: rgba(239, 68, 68, 0.35);
+  --notif-accent: #EF4444; --notif-accent-ink: #FCA5A5; --notif-unread-bg: rgba(239, 68, 68, 0.10); --notif-unread-border: rgba(239, 68, 68, 0.30);
+  --notif-blue-bg: #082F49; --notif-blue-ink: #7DD3FC;
+  --notif-red-bg: #3A1A1A; --notif-red-ink: #FCA5A5; --notif-header-red-ink: #FCA5A5; --notif-danger-icon-ink: #FCA5A5;
+  --notif-amber-bg: #3A2E12; --notif-amber-ink: #FDE68A; --notif-warning-icon-ink: #FDE68A;
+  --notif-orange-bg: #3A2E12; --notif-orange-ink: #FDE68A;
+  --notif-purple-bg: #2D1830; --notif-purple-ink: #E9D5FF;
+  --pos-charge-start: #F87171; --pos-charge-end: #EF4444; --pos-charge-hover-start: #FCA5A5; --pos-charge-hover-end: #F87171;
+  --focus-ring: rgba(239, 68, 68, 0.35); --input-radius: 8px; --btn-radius-sm: 6px; --btn-radius-icon: 8px;
+  --table-row-active: #2A1616;
+  --pill-asset-bg: #052E16; --pill-asset-ink: #4ADE80;
+  --pill-liability-bg: #3A2E12; --pill-liability-ink: #FDE68A;
+  --pill-equity-bg: #082F49; --pill-equity-ink: #7DD3FC;
+  --pill-income-bg: #052E16; --pill-income-ink: #4ADE80;
+  --pill-cost-bg: #2D1830; --pill-cost-ink: #E9D5FF;
+  --pill-expense-bg: #3A1A1A; --pill-expense-ink: #FCA5A5;
+  --stamp-paid-ink: #4ADE80; --stamp-paid-bg: #052E16; --stamp-paid-border: #15803D;
+  --stamp-open-ink: #7DD3FC; --stamp-open-bg: #082F49; --stamp-open-border: #0369A1;
+  --stamp-void-bg: #3A1A1A;
+  --status-dot-ok: #4ADE80; --status-dot-danger: #FCA5A5; --status-dot-amber: #FDE68A;
+  --status-dot-info: #A1A1AA; --status-dot-cyan: #38BDF8;
+  --date-filter-active-bg: #2A1616; --date-filter-active-ink: #EF4444;
+  --date-filter-active-bg-dark: #2A1616; --date-filter-active-ink-dark: #EF4444;
+  --date-filter-focus-bg: rgba(239, 68, 68, 0.16);
+  --date-filter-clear-hover-bg: #3A1A1A; --date-filter-clear-hover-ink: #FCA5A5;
+
+  --btn-primary-top: #F87171; --btn-primary-bottom: #EF4444; --btn-primary-border: #FCA5A5;
+  --btn-primary-hover-top: #FCA5A5; --btn-primary-hover-bottom: #F87171; --btn-primary-hover-border: #FEE2E2;
+  --btn-primary-ink: #0A0A0A; --btn-primary-glow: 239, 68, 68; --btn-radius: 8px;
+  --side-bg-color: #0A0A0A; --side-brand-bg: #18181B; --side-shadow: 0 0 0 1px #27272A;
+  --side-active-bg: #2A1616; --side-active-ink: #FCA5A5; --side-hover-bg: #1F1F23;
+  --side-icon-bg: #27272A; --side-icon-ink: #FAFAFA; --side-icon-hover-bg: #3F3F46; --side-icon-hover-ink: #FAFAFA; --side-active-icon-bg: #EF4444; --side-active-icon-ink: #FFFFFF;
+  --kpi-icon-navy-bg: #2A1616; --kpi-icon-navy-ink: #FCA5A5;
+  --kpi-icon-emerald-bg: #052E16; --kpi-icon-emerald-ink: #4ADE80;
+  --kpi-icon-amber-bg: #3A2E12; --kpi-icon-amber-ink: #FDE68A;
+  --kpi-icon-red-bg: #3A1A1A; --kpi-icon-red-ink: #FCA5A5;
+  --kpi-icon-cyan-bg: #082F49; --kpi-icon-cyan-ink: #7DD3FC;
+  --kpi-icon-slate-bg: #27272A; --kpi-icon-slate-ink: #E4E4E7;
+  --side-active-shadow: 0 2px 8px rgba(239, 68, 68, 0.40); --side-active-marker-shadow: 0 0 8px rgba(239, 68, 68, 0.60);
+  --side-head-active-ink: #FCA5A5; --side-head-active-icon-ink: #EF4444; --side-head-active-icon-bg: #2A1616;
+  --side-sub-active-bg: #2A1616; --side-sub-active-ink: #FCA5A5;
+  --side-brand-pill-ink: #FCA5A5; --side-brand-pill-bg: #2A1616; --side-brand-pill-border: #7F1D1D;
+  --side-workspace-avatar-start: #EF4444; --side-workspace-avatar-end: #F87171; --side-workspace-avatar-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+  --side-workspace-badge-ink: #FCA5A5; --side-workspace-badge-bg: #2A1616; --side-workspace-badge-border: #7F1D1D;
+  --side-footer-dot: #EF4444; --side-footer-dot-shadow: 0 0 8px rgba(239, 68, 68, 0.80);
+  --dash-period-active-shadow: 0 1px 3px rgba(239, 68, 68, 0.30); --dash-fiscal-tag-bg: #2A1616;
+  --dash-fiscal-tag-ink: #FCA5A5;
+  color-scheme: dark;
+  --ink: #FAFAFA; --ink-2: #E4E4E7; --muted: #A1A1AA; --surface-2: #27272A; --on-brand: #0A0A0A;
+  --line: #27272A; --line-2: #3F3F46; --bg: #0A0A0A; --card: #18181B; --surface: #18181B;
+  --side: #18181B; --side-bg: #0A0A0A; --side-2: #27272A; --side-ink: #FAFAFA; --side-line: #27272A;
+  --brand: #EF4444; --brand-600: #F87171; --brand-700: #FCA5A5; --brand-50: #2A1616; --brand-100: #3F1919;
+  --accent: #F87171; --accent-600: #EF4444; --accent-50: #2A1616;
+  --primary: #EF4444; --primary-hover: #F87171; --primary-light: #2A1616; --link: #EF4444; --link-hover: #F87171;
+  --green: #4ADE80; --green-bg: #052E16; --green-border: #15803D;
+  --red: #FCA5A5; --red-bg: #3A1A1A; --red-border: #7F1D1D;
+  --amber: #FDE68A; --amber-bg: #3A2E12; --amber-border: #78350F;
+  --blue: #38BDF8; --blue-bg: #082F49; --blue-border: #0369A1; --gray-bg: #27272A;
+  --slate-950: #FAFAFA; --slate-900: #FAFAFA; --slate-800: #E4E4E7; --slate-700: #D4D4D8; --slate-600: #A1A1AA; --slate-500: #71717A; --slate-400: #52525B; --slate-300: #3F3F46; --slate-200: #27272A; --slate-100: #1F1F23; --slate-50: #18181B;
+  --shadow-xs: 0 0 0 1px #27272A; --shadow-sm: 0 0 0 1px #27272A; --shadow: 0 0 0 1px #27272A;
+  --shadow-md: 0 0 0 1px #3F3F46; --shadow-lg: 0 0 0 1px #3F3F46; --shadow-xl: 0 0 0 1px #52525B; --shadow-card-hover: 0 0 0 1px #52525B;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) {
+    --ui-accent: #EF4444; --ui-accent-ink: #FCA5A5; --ui-accent-strong: #EF4444; --ui-accent-soft: #2A1616; --ui-accent-border: #7F1D1D;
+    --brand-petrol: #EF4444; --progress-normal-a: #EF4444; --progress-normal-b: #F87171;
+    --identity-teal: #EF4444;
+    --focus-outline: #EF4444;
+    --onboard-bg: #18181B; --onboard-border: #27272A; --onboard-icon-bg: #2A1616; --onboard-icon-ink: #EF4444; --onboard-done-ink: #4ADE80;
+    --mode-accent: #EF4444; --mode-accent-ink: #FCA5A5; --mode-check-bg: #EF4444; --mode-check-ink: #0A0A0A;
+    --chart-trend: #EF4444; --chart-trend-active: #F87171;
+    --bank-share-a: #EF4444; --bank-share-b: #F87171; --progress-a: #EF4444; --progress-b: #F87171;
+    --pos-note-bg: #27272A; --pos-bar-fill: #EF4444;
+    --plan-bank-icon-bg: #2A1616; --plan-bank-icon-ink: #FCA5A5; --profile-icon-bg: #2A1616; --profile-icon-ink: #FCA5A5;
+    --bank-outflow: #EF4444;
+    --chart-primary: #EF4444; --chart-secondary: #FBBF24;
+    --chart-1: #EF4444; --chart-2: #38BDF8; --chart-3: #4ADE80; --chart-4: #F59E0B; --chart-5: #A1A1AA;
+    --health-fill-navy-end: #F87171;
+    --notif-icon-danger-dark-bg: #3A1A1A; --notif-icon-danger-dark-ink: #FCA5A5; --notif-icon-warning-dark-bg: #3A2E12; --notif-icon-warning-dark-ink: #FDE68A; --notif-subscription-dark-bg: #2A1616; --notif-subscription-dark-ink: #FCA5A5; --notif-sales-dark-bg: #3A1A1A; --notif-sales-dark-ink: #FCA5A5; --notif-purchases-dark-bg: #3A2E12; --notif-purchases-dark-ink: #FDE68A; --notif-inventory-dark-bg: #3A2E12; --notif-inventory-dark-ink: #FDE68A; --notif-tax-dark-bg: #2D1830; --notif-tax-dark-ink: #E9D5FF; --notif-action-dark-bg: rgba(239, 68, 68, 0.20); --notif-action-dark-ink: #FCA5A5; --notif-message-dark-ink: #A1A1AA; --progress-fill-end: #F87171; --health-fill-amber-start: #F59E0B; --health-fill-amber-end: #FBBF24;
+    --overlay-bg: rgba(0, 0, 0, 0.65);
+    --auth-side-from: #0A0A0A; --auth-side-via: #18181B; --auth-side-to: #7F1D1D; --auth-side-glow: rgba(239, 68, 68, 0.35);
+    --notif-tint: rgba(239, 68, 68, 0.16); --notif-tint-hover: rgba(239, 68, 68, 0.14); --notif-glow: rgba(239, 68, 68, 0.50);
+    --pos-shadow: rgba(239, 68, 68, 0.30); --pos-shadow-hover: rgba(239, 68, 68, 0.40); --pos-category-shadow: rgba(239, 68, 68, 0.35);
+    --notif-accent: #EF4444; --notif-accent-ink: #FCA5A5; --notif-unread-bg: rgba(239, 68, 68, 0.10); --notif-unread-border: rgba(239, 68, 68, 0.30);
+    --notif-blue-bg: #082F49; --notif-blue-ink: #7DD3FC;
+    --notif-red-bg: #3A1A1A; --notif-red-ink: #FCA5A5; --notif-header-red-ink: #FCA5A5; --notif-danger-icon-ink: #FCA5A5;
+    --notif-amber-bg: #3A2E12; --notif-amber-ink: #FDE68A; --notif-warning-icon-ink: #FDE68A;
+    --notif-orange-bg: #3A2E12; --notif-orange-ink: #FDE68A;
+    --notif-purple-bg: #2D1830; --notif-purple-ink: #E9D5FF;
+    --pos-charge-start: #F87171; --pos-charge-end: #EF4444; --pos-charge-hover-start: #FCA5A5; --pos-charge-hover-end: #F87171;
+    --focus-ring: rgba(239, 68, 68, 0.35); --input-radius: 8px; --btn-radius-sm: 6px; --btn-radius-icon: 8px;
+    --table-row-active: #2A1616;
+    --pill-asset-bg: #052E16; --pill-asset-ink: #4ADE80;
+    --pill-liability-bg: #3A2E12; --pill-liability-ink: #FDE68A;
+    --pill-equity-bg: #082F49; --pill-equity-ink: #7DD3FC;
+    --pill-income-bg: #052E16; --pill-income-ink: #4ADE80;
+    --pill-cost-bg: #2D1830; --pill-cost-ink: #E9D5FF;
+    --pill-expense-bg: #3A1A1A; --pill-expense-ink: #FCA5A5;
+    --stamp-paid-ink: #4ADE80; --stamp-paid-bg: #052E16; --stamp-paid-border: #15803D;
+    --stamp-open-ink: #7DD3FC; --stamp-open-bg: #082F49; --stamp-open-border: #0369A1;
+    --stamp-void-bg: #3A1A1A;
+    --status-dot-ok: #4ADE80; --status-dot-danger: #FCA5A5; --status-dot-amber: #FDE68A;
+    --status-dot-info: #A1A1AA; --status-dot-cyan: #38BDF8;
+    --date-filter-active-bg: #2A1616; --date-filter-active-ink: #EF4444;
+    --date-filter-active-bg-dark: #2A1616; --date-filter-active-ink-dark: #EF4444;
+    --date-filter-focus-bg: rgba(239, 68, 68, 0.16);
+    --date-filter-clear-hover-bg: #3A1A1A; --date-filter-clear-hover-ink: #FCA5A5;
+
+    --btn-primary-top: #F87171; --btn-primary-bottom: #EF4444; --btn-primary-border: #FCA5A5;
+    --btn-primary-hover-top: #FCA5A5; --btn-primary-hover-bottom: #F87171; --btn-primary-hover-border: #FEE2E2;
+    --btn-primary-ink: #0A0A0A; --btn-primary-glow: 239, 68, 68; --btn-radius: 8px;
+    --side-bg-color: #0A0A0A; --side-brand-bg: #18181B; --side-shadow: 0 0 0 1px #27272A;
+    --side-active-bg: #2A1616; --side-active-ink: #FCA5A5; --side-hover-bg: #1F1F23;
+    --side-icon-bg: #27272A; --side-icon-ink: #FAFAFA; --side-icon-hover-bg: #3F3F46; --side-icon-hover-ink: #FAFAFA; --side-active-icon-bg: #EF4444; --side-active-icon-ink: #FFFFFF;
+    --kpi-icon-navy-bg: #2A1616; --kpi-icon-navy-ink: #FCA5A5;
+    --kpi-icon-emerald-bg: #052E16; --kpi-icon-emerald-ink: #4ADE80;
+    --kpi-icon-amber-bg: #3A2E12; --kpi-icon-amber-ink: #FDE68A;
+    --kpi-icon-red-bg: #3A1A1A; --kpi-icon-red-ink: #FCA5A5;
+    --kpi-icon-cyan-bg: #082F49; --kpi-icon-cyan-ink: #7DD3FC;
+    --kpi-icon-slate-bg: #27272A; --kpi-icon-slate-ink: #E4E4E7;
+    --side-active-shadow: 0 2px 8px rgba(239, 68, 68, 0.40); --side-active-marker-shadow: 0 0 8px rgba(239, 68, 68, 0.60);
+    --side-head-active-ink: #FCA5A5; --side-head-active-icon-ink: #EF4444; --side-head-active-icon-bg: #2A1616;
+    --side-sub-active-bg: #2A1616; --side-sub-active-ink: #FCA5A5;
+    --side-brand-pill-ink: #FCA5A5; --side-brand-pill-bg: #2A1616; --side-brand-pill-border: #7F1D1D;
+    --side-workspace-avatar-start: #EF4444; --side-workspace-avatar-end: #F87171; --side-workspace-avatar-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+    --side-workspace-badge-ink: #FCA5A5; --side-workspace-badge-bg: #2A1616; --side-workspace-badge-border: #7F1D1D;
+    --side-footer-dot: #EF4444; --side-footer-dot-shadow: 0 0 8px rgba(239, 68, 68, 0.80);
+    --dash-period-active-shadow: 0 1px 3px rgba(239, 68, 68, 0.30); --dash-fiscal-tag-bg: #2A1616;
+    --dash-fiscal-tag-ink: #FCA5A5;
+    color-scheme: dark;
+    --ink: #FAFAFA; --ink-2: #E4E4E7; --muted: #A1A1AA; --surface-2: #27272A; --on-brand: #0A0A0A;
+    --line: #27272A; --line-2: #3F3F46; --bg: #0A0A0A; --card: #18181B; --surface: #18181B;
+    --side: #18181B; --side-bg: #0A0A0A; --side-2: #27272A; --side-ink: #FAFAFA; --side-line: #27272A;
+    --brand: #EF4444; --brand-600: #F87171; --brand-700: #FCA5A5; --brand-50: #2A1616; --brand-100: #3F1919;
+    --accent: #F87171; --accent-600: #EF4444; --accent-50: #2A1616;
+    --primary: #EF4444; --primary-hover: #F87171; --primary-light: #2A1616; --link: #EF4444; --link-hover: #F87171;
+    --green: #4ADE80; --green-bg: #052E16; --green-border: #15803D;
+    --red: #FCA5A5; --red-bg: #3A1A1A; --red-border: #7F1D1D;
+    --amber: #FDE68A; --amber-bg: #3A2E12; --amber-border: #78350F;
+    --blue: #38BDF8; --blue-bg: #082F49; --blue-border: #0369A1; --gray-bg: #27272A;
+    --slate-950: #FAFAFA; --slate-900: #FAFAFA; --slate-800: #E4E4E7; --slate-700: #D4D4D8; --slate-600: #A1A1AA; --slate-500: #71717A; --slate-400: #52525B; --slate-300: #3F3F46; --slate-200: #27272A; --slate-100: #1F1F23; --slate-50: #18181B;
+    --shadow-xs: 0 0 0 1px #27272A; --shadow-sm: 0 0 0 1px #27272A; --shadow: 0 0 0 1px #27272A;
+    --shadow-md: 0 0 0 1px #3F3F46; --shadow-lg: 0 0 0 1px #3F3F46; --shadow-xl: 0 0 0 1px #52525B; --shadow-card-hover: 0 0 0 1px #52525B;
+  }
+}
+
+/* Estilo de Componentes Específicos */
+:root[data-skin="fiscalpro"] .tabs button.active,
+:root[data-skin="fiscalpro"] .doc-list-tabs button.active,
+:root[data-skin="fiscalpro"] .dash-period-pill.active,
+:root[data-skin="fiscalpro"] .dash-chart-tab.active,
+:root[data-skin="fiscalpro"] .seg button.active,
+:root[data-skin="fiscalpro"] .notif-filter-tab.active {
+  background: var(--primary);
+  color: #FFFFFF;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .tabs button.active,
+:root[data-skin="fiscalpro"][data-theme="dark"] .doc-list-tabs button.active,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-period-pill.active,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-chart-tab.active,
+:root[data-skin="fiscalpro"][data-theme="dark"] .seg button.active,
+:root[data-skin="fiscalpro"][data-theme="dark"] .notif-filter-tab.active {
+  background: var(--primary);
+  color: #0A0A0A;
+}
+
+:root[data-skin="fiscalpro"] .table:not(.doc-lines) th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-skin="fiscalpro"] .table:not(.doc-lines) td {
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  margin-right: 8px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar--0 {
+  background-color: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar--1 {
+  background-color: #F5F5F4;
+  color: #27272A;
+  border: 1px solid #E7E5E4;
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar--2 {
+  background-color: #F0FDF4;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar--3 {
+  background-color: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+:root[data-skin="fiscalpro"] .skin-avatar--4 {
+  background-color: #F0F9FF;
+  color: #0369A1;
+  border: 1px solid #BAE6FD;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .skin-avatar--0 {
+  background-color: #3A1A1A;
+  color: #FCA5A5;
+  border: 1px solid #7F1D1D;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .skin-avatar--1 {
+  background-color: #27272A;
+  color: #FAFAFA;
+  border: 1px solid #3F3F46;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .skin-avatar--2 {
+  background-color: #052E16;
+  color: #86EFAC;
+  border: 1px solid #166534;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .skin-avatar--3 {
+  background-color: #3A2E12;
+  color: #FDE68A;
+  border: 1px solid #78350F;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .skin-avatar--4 {
+  background-color: #082F49;
+  color: #7DD3FC;
+  border: 1px solid #0369A1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .tabs button.active,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .doc-list-tabs button.active,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-period-pill.active,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-chart-tab.active,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .seg button.active,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .notif-filter-tab.active {
+    background: var(--primary);
+    color: #0A0A0A;
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .skin-avatar--0 {
+    background-color: #3A1A1A;
+    color: #FCA5A5;
+    border: 1px solid #7F1D1D;
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .skin-avatar--1 {
+    background-color: #27272A;
+    color: #FAFAFA;
+    border: 1px solid #3F3F46;
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .skin-avatar--2 {
+    background-color: #052E16;
+    color: #86EFAC;
+    border: 1px solid #166534;
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .skin-avatar--3 {
+    background-color: #3A2E12;
+    color: #FDE68A;
+    border: 1px solid #78350F;
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .skin-avatar--4 {
+    background-color: #082F49;
+    color: #7DD3FC;
+    border: 1px solid #0369A1;
+  }
+}
+
+:root[data-skin="fiscalpro"] .table td > .skin-avatar {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+:root[data-skin="fiscalpro"] .contact-identity > .avatar-chip,
+:root[data-skin="fiscalpro"] .row > div:has(+ .skin-avatar) {
+  display: none;
+}
+
+:root[data-skin="fiscalpro"] .table:not(.doc-lines) td:has(> .skin-avatar) {
+  position: relative;
+  padding-left: 62px;
+}
+
+:root[data-skin="fiscalpro"] .table td > .skin-avatar + .doc-contact {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  :root[data-skin="fiscalpro"] .table:not(.doc-lines) td:has(> .skin-avatar) {
+    padding-left: 54px;
+  }
+  :root[data-skin="fiscalpro"] .table td > .skin-avatar {
+    left: 10px;
+  }
+}
+
+/* ==========================================================================
+   FISCAL PRO — ATMÓSFERA, SOMBRAS DE CARDS, INPUTS Y MICROINTERACCIONES
+   ========================================================================== */
+
+/* 1. Fondo de la app con gradientes ambientales sutiles */
+:root[data-skin="fiscalpro"] body,
+:root[data-skin="fiscalpro"] .content,
+:root[data-skin="fiscalpro"] .app-shell {
+  background-color: #FAFAF9;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(220, 38, 38, 0.04) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(2, 132, 199, 0.035) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(245, 158, 11, 0.025) 0px, transparent 40%);
+  background-attachment: fixed;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] body,
+:root[data-skin="fiscalpro"][data-theme="dark"] .content,
+:root[data-skin="fiscalpro"][data-theme="dark"] .app-shell {
+  background-color: #0A0A0A;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(239, 68, 68, 0.06) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(56, 189, 248, 0.035) 0px, transparent 45%);
+  background-attachment: fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) body,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .content,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .app-shell {
+    background-color: #0A0A0A;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(239, 68, 68, 0.06) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(56, 189, 248, 0.035) 0px, transparent 45%);
+    background-attachment: fixed;
+  }
+}
+
+/* 2. Efectos de Sombra, Bordes y Animación de Cards */
+:root[data-skin="fiscalpro"] .card,
+:root[data-skin="fiscalpro"] .dash-hero-header,
+:root[data-skin="fiscalpro"] .dash-kpi-card,
+:root[data-skin="fiscalpro"] .dash-chart-card,
+:root[data-skin="fiscalpro"] .dash-health-card,
+:root[data-skin="fiscalpro"] .dash-panel-card,
+:root[data-skin="fiscalpro"] .hub-card {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 1px 3px 0 rgba(15, 23, 42, 0.03),
+    0 10px 25px -5px rgba(15, 23, 42, 0.04),
+    0 0 0 1px rgba(226, 232, 240, 0.6);
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-hero-header,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-kpi-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-chart-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-health-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-panel-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .hub-card {
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.4),
+    0 10px 25px -5px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(39, 39, 42, 0.85);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .card,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-hero-header,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-kpi-card,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-chart-card,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-health-card,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-panel-card,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .hub-card {
+    box-shadow:
+      0 1px 3px 0 rgba(0, 0, 0, 0.4),
+      0 10px 25px -5px rgba(0, 0, 0, 0.5),
+      0 0 0 1px rgba(39, 39, 42, 0.85);
+  }
+}
+
+/* Elevación de cards interactivas en hover */
+:root[data-skin="fiscalpro"] .dash-kpi-card:hover,
+:root[data-skin="fiscalpro"] .hub-card:hover,
+:root[data-skin="fiscalpro"] .stat-box:hover,
+:root[data-skin="fiscalpro"] .plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.04),
+    0 20px 35px -10px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(220, 38, 38, 0.22);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .dash-kpi-card:hover,
+:root[data-skin="fiscalpro"][data-theme="dark"] .hub-card:hover,
+:root[data-skin="fiscalpro"][data-theme="dark"] .stat-box:hover,
+:root[data-skin="fiscalpro"][data-theme="dark"] .plan-card:hover {
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.45),
+    0 20px 35px -10px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(239, 68, 68, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .dash-kpi-card:hover,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .hub-card:hover,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .stat-box:hover,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .plan-card:hover {
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.45),
+      0 20px 35px -10px rgba(0, 0, 0, 0.65),
+      0 0 0 1px rgba(239, 68, 68, 0.35);
+  }
+}
+
+/* 3. Estilo, Sombra y Transición de los Inputs */
+:root[data-skin="fiscalpro"] input.input:not([type="checkbox"]):not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input),
+:root[data-skin="fiscalpro"] select.input:not(.pos-tpl-select),
+:root[data-skin="fiscalpro"] textarea.input {
+  border-radius: 12px;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  color: var(--ink);
+  font-size: 14.5px;
+  transition:
+    border-color 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] input.input:not(.sm):not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input),
+:root[data-skin="fiscalpro"] select.input:not(.sm):not(.pos-tpl-select) {
+  height: 44px;
+  padding: 0 16px;
+}
+
+:root[data-skin="fiscalpro"] input.input:not([type="checkbox"]):hover:not(:focus),
+:root[data-skin="fiscalpro"] select.input:hover:not(:focus),
+:root[data-skin="fiscalpro"] textarea.input:hover:not(:focus) {
+  border-color: #CBD5E1;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] input.input:not([type="checkbox"]):hover:not(:focus),
+:root[data-skin="fiscalpro"][data-theme="dark"] select.input:hover:not(:focus),
+:root[data-skin="fiscalpro"][data-theme="dark"] textarea.input:hover:not(:focus) {
+  border-color: #3F3F46;
+}
+
+:root[data-skin="fiscalpro"] input.input:not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input):focus,
+:root[data-skin="fiscalpro"] select.input:not(.pos-tpl-select):focus,
+:root[data-skin="fiscalpro"] textarea.input:focus {
+  background-color: var(--surface) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14), 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  outline: none !important;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] input.input:not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input):focus,
+:root[data-skin="fiscalpro"][data-theme="dark"] select.input:not(.pos-tpl-select):focus,
+:root[data-skin="fiscalpro"][data-theme="dark"] textarea.input:focus {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25), 0 1px 2px 0 rgba(0, 0, 0, 0.20) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) input.input:not(.doc-date-filter):not(.pos-scan-input):not(.pos-qty-input):focus,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) select.input:not(.pos-tpl-select):focus,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) textarea.input:focus {
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25), 0 1px 2px 0 rgba(0, 0, 0, 0.20) !important;
+  }
+}
+
+/* 4. Barra Superior (Topbar) con Efecto Difuminado Glassmorphic */
+:root[data-skin="fiscalpro"] .topbar {
+  height: 64px;
+  padding: 0 28px;
+  gap: 14px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-skin="fiscalpro"] .topbar .gsearch input.input,
+:root[data-skin="fiscalpro"] .search input.input,
+:root[data-skin="fiscalpro"] .team-search input.input {
+  height: 42px;
+  padding-left: 40px !important;
+  border-radius: 12px !important;
+  background-color: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02) !important;
+  color: var(--ink);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:root[data-skin="fiscalpro"] .topbar .gsearch input.input:focus,
+:root[data-skin="fiscalpro"] .search input.input:focus,
+:root[data-skin="fiscalpro"] .team-search input.input:focus {
+  background-color: var(--surface) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+:root[data-skin="fiscalpro"] .topbar .notif-bell-btn,
+:root[data-skin="fiscalpro"] .topbar .theme-toggle,
+:root[data-skin="fiscalpro"] .topbar .btn.menu-btn,
+:root[data-skin="fiscalpro"] .pos-back-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px !important;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+  color: var(--ink-2);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .topbar .notif-bell-btn:hover,
+:root[data-skin="fiscalpro"] .topbar .notif-bell-btn.active,
+:root[data-skin="fiscalpro"] .topbar .theme-toggle:hover,
+:root[data-skin="fiscalpro"] .topbar .btn.menu-btn:hover,
+:root[data-skin="fiscalpro"] .pos-back-btn:hover {
+  background: var(--surface-2);
+  border-color: #CBD5E1;
+  color: var(--primary);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+}
+
+/* 4b. Menú de Usuario y Selectores de Tema en fiscalpro */
+:root[data-skin="fiscalpro"] .menu.user-menu {
+  min-width: 290px;
+  width: 290px;
+  border-radius: 16px;
+  border: 1px solid #E7E5E4;
+  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  padding: 8px;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .menu.user-menu {
+  background: #18181B;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+:root[data-skin="fiscalpro"] .menu.user-menu .badge.blue,
+:root[data-skin="fiscalpro"] .badge.blue {
+  color: #0369A1 !important;
+  background: #F0F9FF !important;
+  border-color: #BAE6FD !important;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .menu.user-menu .badge.blue,
+:root[data-skin="fiscalpro"][data-theme="dark"] .badge.blue {
+  color: #7DD3FC !important;
+  background: rgba(14, 165, 233, 0.15) !important;
+  border-color: rgba(14, 165, 233, 0.3) !important;
+}
+
+:root[data-skin="fiscalpro"] .menu .menu-title {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  color: #78716C;
+  padding: 6px 10px 3px;
+}
+
+:root[data-skin="fiscalpro"] .menu a,
+:root[data-skin="fiscalpro"] .menu button:not(.danger):not(.theme-picker button) {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #292524;
+}
+
+:root[data-skin="fiscalpro"] .menu a:hover,
+:root[data-skin="fiscalpro"] .menu button:not(.danger):not(.theme-picker button):hover {
+  background: #F5F5F4;
+  color: #0C0A09;
+  transform: none;
+}
+
+:root[data-skin="fiscalpro"] .theme-picker {
+  padding: 6px 10px;
+  gap: 5px;
+  border-top-color: #F5F5F4;
+}
+
+:root[data-skin="fiscalpro"] .theme-picker > span {
+  font-size: 11px;
+  font-weight: 500;
+  color: #78716C;
+}
+
+:root[data-skin="fiscalpro"] .menu .theme-picker button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid #E7E5E4;
+  background: #FFFFFF;
+  color: #44403C;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-skin="fiscalpro"] .menu .theme-picker button:hover {
+  background: #F5F5F4;
+  border-color: #D6D3D1;
+  color: #1C1917;
+  transform: none;
+}
+
+/* Estado activo/seleccionado en el menú: elegante botón oscuro #18181B con texto blanco */
+:root[data-skin="fiscalpro"] .menu .theme-picker button[aria-pressed="true"] {
+  background: #18181B !important;
+  border-color: #18181B !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .menu .theme-picker button {
+  background: #27272A;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #D4D4D8;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .menu .theme-picker button:hover {
+  background: #3F3F46;
+  color: #FFFFFF;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .menu .theme-picker button[aria-pressed="true"] {
+  background: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  color: #18181B !important;
+  font-weight: 600;
+}
+
+/* 5. Rediseño Ligero de Botones (Featherlight, Flat & Refined) */
+:root[data-skin="fiscalpro"] .btn {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  user-select: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    opacity 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .btn svg,
+:root[data-skin="fiscalpro"] .fpro-btn-action-pill svg {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+:root[data-skin="fiscalpro"] .btn:not(.icon) > svg:first-child,
+:root[data-skin="fiscalpro"] .fpro-btn-action-pill > svg:first-child {
+  transform: translateY(-1px);
+}
+
+:root[data-skin="fiscalpro"] .btn:hover {
+  background: var(--surface-2);
+  border-color: #CBD5E1;
+  color: var(--ink);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+}
+
+:root[data-skin="fiscalpro"] .btn:active {
+  transform: scale(0.99);
+  opacity: 0.92;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn:hover {
+  background: var(--surface-2);
+  border-color: #3F3F46;
+  color: var(--ink);
+}
+
+/* Botón Primario: plano, limpio, sin degradados pesados ni biseles */
+:root[data-skin="fiscalpro"] .btn-primary,
+:root[data-skin="fiscalpro"] .btn.primary {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  border-radius: 8px;
+  background: var(--primary) !important;
+  border: 1px solid transparent !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.08);
+}
+
+:root[data-skin="fiscalpro"] .btn-primary:hover,
+:root[data-skin="fiscalpro"] .btn.primary:hover {
+  background: var(--primary-hover) !important;
+  box-shadow: 0 2px 5px -1px rgba(220, 38, 38, 0.28), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  transform: none;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn-primary,
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn.primary {
+  background: var(--primary) !important;
+  color: #0A0A0A !important;
+  font-weight: 550;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn-primary:hover,
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn.primary:hover {
+  background: #F87171 !important;
+  box-shadow: 0 2px 6px -1px rgba(239, 68, 68, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .btn-primary,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .btn.primary {
+    background: var(--primary) !important;
+    color: #0A0A0A !important;
+    font-weight: 550;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .btn-primary:hover,
+  :root[data-skin="fiscalpro"]:not([data-theme="light"]) .btn.primary:hover {
+    background: #F87171 !important;
+    box-shadow: 0 2px 6px -1px rgba(239, 68, 68, 0.35);
+  }
+}
+
+/* Botón Fantasma / Ghost */
+:root[data-skin="fiscalpro"] .btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .btn.ghost:hover {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+/* Botón Danger / Destructivo con tinte ligero */
+:root[data-skin="fiscalpro"] .btn.danger {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #DC2626;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .btn.danger:hover {
+  background: #FEE2E2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
+  box-shadow: 0 1px 3px 0 rgba(220, 38, 38, 0.12);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn.danger {
+  background: #2A1616;
+  border: 1px solid #7F1D1D;
+  color: #FCA5A5;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .btn.danger:hover {
+  background: #3A1A1A;
+  border-color: #991B1B;
+  color: #FECACA;
+}
+
+/* Tamaños y Botones de Icono */
+:root[data-skin="fiscalpro"] .btn.sm {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+:root[data-skin="fiscalpro"] .btn.icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px !important;
+}
+
+:root[data-skin="fiscalpro"] .btn.sm.icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px !important;
+}
+
+/* 6. Transición suave en Filas de Tablas */
+:root[data-skin="fiscalpro"] .table:not(.doc-lines) tbody tr {
+  transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:root[data-skin="fiscalpro"] .table:not(.doc-lines) tbody tr:hover {
+  background-color: var(--surface-2);
+}
+
+/* 7. Transiciones en Pestañas y Segmentos */
+:root[data-skin="fiscalpro"] .tabs button,
+:root[data-skin="fiscalpro"] .doc-list-tabs button,
+:root[data-skin="fiscalpro"] .dash-period-pill,
+:root[data-skin="fiscalpro"] .dash-chart-tab,
+:root[data-skin="fiscalpro"] .seg button,
+:root[data-skin="fiscalpro"] .notif-filter-tab {
+  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 10px;
+}
+
+:root[data-skin="fiscalpro"] .tabs button:hover:not(.active),
+:root[data-skin="fiscalpro"] .doc-list-tabs button:hover:not(.active),
+:root[data-skin="fiscalpro"] .dash-period-pill:hover:not(.active),
+:root[data-skin="fiscalpro"] .dash-chart-tab:hover:not(.active),
+:root[data-skin="fiscalpro"] .seg button:hover:not(.active),
+:root[data-skin="fiscalpro"] .notif-filter-tab:hover:not(.active) {
+  background: var(--surface-2);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   ANIMACIÓN Y EFECTO DE CAMBIO DE TEMA VISUAL (Skin Switch Transition & Ripple)
+   ========================================================================== */
+
+/* 1. Transición de vista fluida (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+::view-transition-old(root) {
+  animation-name: skinCrossFadeOut;
+}
+
+::view-transition-new(root) {
+  animation-name: skinCrossFadeIn;
+}
+
+@keyframes skinCrossFadeOut {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.994);
+    filter: blur(2px);
+  }
+}
+
+@keyframes skinCrossFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(1.006);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+/* 2. Suavizado en cascada de superficies, bordes y colores durante el cambio */
+html.skin-switching *,
+html.skin-switching *::before,
+html.skin-switching *::after {
+  transition:
+    background-color 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.3s ease,
+    box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition-delay: 0s !important;
+}
+
+/* 3. Onda / resplandor ambiental sutil de confirmación del cambio */
+html.skin-switching::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999999;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--btn-primary-glow, 220, 38, 38), 0.12) 0%, transparent 68%);
+  animation: skinPulseWave 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes skinPulseWave {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+  html.skin-switching::after {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
+   VENTANA DE CARGA MODERNA AL CAMBIAR DE TEMA (3 a 5 segundos)
+   ========================================================================== */
+
+.skin-loader-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 12, 22, 0.78);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  padding: 20px;
+  animation: skinLoaderFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.skin-loader-backdrop.is-closing {
+  animation: skinLoaderFadeOut 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+.skin-loader-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background: rgba(18, 24, 38, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  padding: 36px 32px 30px;
+  text-align: center;
+  color: #F4F4F5;
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 0 48px -10px var(--skin-loader-glow, rgba(99, 102, 241, 0.25));
+  overflow: hidden;
+  animation: skinLoaderCardIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.skin-loader-backdrop.is-closing .skin-loader-card {
+  animation: skinLoaderCardOut 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Colores y acentos dinámicos según el tema destino */
+.skin-loader-backdrop[data-target-skin="default"] {
+  --skin-loader-glow: rgba(16, 185, 129, 0.25);
+  --skin-loader-accent: #10B981;
+  --skin-loader-gradient: linear-gradient(90deg, #10B981 0%, #059669 100%);
+}
+
+.skin-loader-backdrop[data-target-skin="flox"] {
+  --skin-loader-glow: rgba(99, 102, 241, 0.3);
+  --skin-loader-accent: #818CF8;
+  --skin-loader-gradient: linear-gradient(90deg, #6366F1 0%, #A855F7 100%);
+}
+
+.skin-loader-backdrop[data-target-skin="fiscalpro"] {
+  --skin-loader-glow: rgba(239, 68, 68, 0.3);
+  --skin-loader-accent: #F87171;
+  --skin-loader-gradient: linear-gradient(90deg, #EF4444 0%, #FB923C 100%);
+}
+
+/* Resplandor ambiental superior */
+.skin-loader-glow {
+  position: absolute;
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 220px;
+  height: 160px;
+  background: radial-gradient(circle, var(--skin-loader-glow, rgba(99, 102, 241, 0.25)) 0%, transparent 70%);
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+/* Badge / Orbe animado con icono centrado */
+.skin-loader-badge {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 50%;
+  box-shadow: inset 0 0 16px rgba(255, 255, 255, 0.06);
+}
+
+.skin-loader-spinner {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--skin-loader-accent, #818CF8);
+  border-right-color: rgba(255, 255, 255, 0.2);
+  animation: skinLoaderSpin 1.4s linear infinite;
+}
+
+.skin-loader-icon {
+  color: var(--skin-loader-accent, #818CF8);
+  animation: skinLoaderPulse 2s ease-in-out infinite;
+}
+
+.skin-loader-pretitle {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #94A3B8;
+  margin-bottom: 6px;
+}
+
+.skin-loader-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+}
+
+.skin-loader-desc {
+  margin: 0 auto 22px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #A1A1AA;
+  max-width: 340px;
+}
+
+/* Pista y relleno de la barra de progreso */
+.skin-loader-bar-wrap {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.skin-loader-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--skin-loader-gradient, linear-gradient(90deg, #6366F1, #A855F7));
+  box-shadow: 0 0 12px var(--skin-loader-accent, #818CF8);
+  transition: width 0.06s linear;
+}
+
+/* Metadatos (mensaje y porcentaje) */
+.skin-loader-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.skin-loader-step {
+  color: #D4D4D8;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skin-loader-pct {
+  color: var(--skin-loader-accent, #818CF8);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes skinLoaderFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes skinLoaderFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes skinLoaderCardIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes skinLoaderCardOut {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.04) translateY(-6px);
+  }
+}
+
+@keyframes skinLoaderSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes skinLoaderPulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+
+/* ==========================================================================
+   DASHBOARD fiscalpro / FISCAL PRO — PROPUESTA 2: GENERAL METRICS
+   ========================================================================== */
+
+:root[data-skin="fiscalpro"] .fpro-dash-wrapper {
+  padding: 24px 28px 48px;
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dash-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dash-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #18181B;
+  letter-spacing: -0.025em;
+  margin: 0 0 4px;
+  line-height: 1.2;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dash-subtitle {
+  font-size: 13.5px;
+  color: #71717A;
+  margin: 0;
+  font-weight: 400;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dash-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-period-pill-wrap {
+  position: relative;
+}
+
+:root[data-skin="fiscalpro"] .fpro-period-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #18181B;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-period-pill:hover {
+  border-color: #D4D4D8;
+  background: #FAFAF9;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+:root[data-skin="fiscalpro"] .fpro-period-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+  z-index: 100;
+  min-width: 170px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dropdown-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #27272A;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dropdown-item:hover,
+:root[data-skin="fiscalpro"] .fpro-dropdown-item.is-active {
+  background: #F4F4F5;
+  color: #18181B;
+  font-weight: 600;
+}
+
+:root[data-skin="fiscalpro"] .fpro-btn-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 18px;
+  background: #18181B;
+  color: #FFFFFF;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  transition: all 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-btn-action-pill:hover {
+  background: #27272A;
+  color: #FFFFFF;
+  transform: translateY(-1px);
+}
+
+/* Fila 1: 5 Tarjetas KPI */
+:root[data-skin="fiscalpro"] .fpro-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-card {
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 122px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-card:hover {
+  border-color: #D4D4D8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #71717A;
+  letter-spacing: -0.01em;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge.green {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge.red {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-value-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #09090B;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle.green {
+  background: #DCFCE7;
+  color: #16A34A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle.red {
+  background: #FEE2E2;
+  color: #DC2626;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-meta {
+  font-size: 12px;
+  color: #71717A;
+}
+
+/* Fila 2: Gráfico Spline + Embudo */
+:root[data-skin="fiscalpro"] .fpro-mid-row {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  min-width: 0;
+  gap: 16px;
+  align-items: stretch;
+}
+
+:root[data-skin="fiscalpro"] .fpro-mid-row > *,
+:root[data-skin="fiscalpro"] .fpro-bottom-row > * {
+  min-width: 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-empty {
+  min-height: 260px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-legend {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-receivable-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: auto 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-card,
+:root[data-skin="fiscalpro"] .fpro-area-chart-container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-skin="fiscalpro"] .fpro-missing-value {
+  color: var(--muted);
+}
+
+:root[data-skin="fiscalpro"] .fpro-card {
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-skin="fiscalpro"] .fpro-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #09090B;
+  margin: 0 0 3px;
+  letter-spacing: -0.015em;
+}
+
+:root[data-skin="fiscalpro"] .fpro-card-subtitle {
+  font-size: 12.5px;
+  color: #71717A;
+  margin: 0;
+  line-height: 1.4;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-stats-wrap {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-stat-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-callout-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #71717A;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dot.green { background: #10B981; }
+:root[data-skin="fiscalpro"] .fpro-dot.red { background: #EF4444; }
+:root[data-skin="fiscalpro"] .fpro-dot.yellow { background: #F59E0B; }
+:root[data-skin="fiscalpro"] .fpro-dot.cyan { background: #06B6D4; }
+:root[data-skin="fiscalpro"] .fpro-dot.purple { background: #8B5CF6; }
+
+:root[data-skin="fiscalpro"] .fpro-callout-val-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-callout-num {
+  font-size: 19px;
+  font-weight: 700;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-area-chart-container {
+  margin: 4px -10px 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-tooltip {
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+:root[data-skin="fiscalpro"] .fpro-tooltip-date {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717A;
+  margin-bottom: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tooltip-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tooltip-sub {
+  font-size: 11px;
+  color: #10B981;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-days-pills {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"] .fpro-day-pill {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #71717A;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-day-pill:hover {
+  background: #F4F4F5;
+  color: #18181B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-day-pill.is-active {
+  background: #09090B;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+/* Embudo de cobranza */
+:root[data-skin="fiscalpro"] .fpro-funnel-rate-badge {
+  text-align: right;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-rate-label {
+  font-size: 11.5px;
+  color: #71717A;
+  display: block;
+  margin-bottom: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-rate-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #09090B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 250px;
+  margin-top: 12px;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-bars-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 180px;
+  justify-content: flex-end;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-pct {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717A;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-bar-wrapper {
+  width: 100%;
+  max-width: 40px;
+  height: 150px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: #F4F4F5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar {
+  width: 100%;
+  border-radius: 999px;
+  transition: height 0.3s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.solid { background: #10B981; }
+:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.medium { background: #6EE7B7; }
+:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.soft { background: #A7F3D0; }
+
+:root[data-skin="fiscalpro"] .fpro-funnel-step-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 10px;
+  text-align: center;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-step-name {
+  font-size: 11.5px;
+  color: #71717A;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .fpro-funnel-step-num {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #09090B;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fila 3: Medidor Semi-Dona + Fuentes + Tabla de Clientes */
+:root[data-skin="fiscalpro"] .fpro-bottom-row {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.25fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Medidor Semi-Dona */
+:root[data-skin="fiscalpro"] .fpro-gauge-visual-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 6px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-gauge-svg {
+  width: 165px;
+  height: 92px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-gauge-center-text {
+  position: absolute;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+:root[data-skin="fiscalpro"] .fpro-gauge-num {
+  font-size: 24px;
+  font-weight: 700;
+  color: #09090B;
+  letter-spacing: -0.02em;
+}
+
+:root[data-skin="fiscalpro"] .fpro-gauge-label {
+  font-size: 11px;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-gauge-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px dashed #E4E4E7;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+/* Fuentes de Ingreso */
+:root[data-skin="fiscalpro"] .fpro-sources-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-src-stat-label {
+  font-size: 11px;
+  color: #71717A;
+  display: block;
+  margin-bottom: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-src-stat-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-segmented-bar-track {
+  display: flex;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 3px;
+  margin-bottom: 16px;
+  background: #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"] .fpro-seg-pill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-seg-pill.yellow { background: #F59E0B; }
+:root[data-skin="fiscalpro"] .fpro-seg-pill.green { background: #10B981; }
+:root[data-skin="fiscalpro"] .fpro-seg-pill.cyan { background: #06B6D4; }
+:root[data-skin="fiscalpro"] .fpro-seg-pill.purple { background: #8B5CF6; }
+
+:root[data-skin="fiscalpro"] .fpro-sources-legend-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-legend-name {
+  color: #71717A;
+  flex: 1;
+}
+
+:root[data-skin="fiscalpro"] .fpro-legend-val {
+  font-weight: 600;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabla limpia de clientes */
+:root[data-skin="fiscalpro"] .fpro-clean-table-wrap {
+  overflow-x: auto;
+  margin-top: 4px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-clean-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-clean-table th {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #71717A;
+  padding: 6px 4px 10px;
+  border-bottom: 1px solid #F4F4F5;
+  text-align: left;
+}
+
+:root[data-skin="fiscalpro"] .fpro-clean-table td {
+  padding: 10px 4px;
+  border-bottom: 1px solid #F4F4F5;
+  color: #09090B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-table-client-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-table-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #EEF2FF;
+  color: #4F46E5;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-skin="fiscalpro"] .fpro-table-client-name {
+  font-weight: 500;
+  color: #09090B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-docs-count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #27272A;
+}
+
+/* Dark Mode para fiscalpro Dashboard */
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-dash-title,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-kpi-value,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-card-title,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-callout-num,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-funnel-rate-val,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-gauge-num,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-src-stat-val,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-legend-val,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-table-client-name,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-clean-table td {
+  color: #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-kpi-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-chart-tooltip,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-dropdown {
+  background: #18181B;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill {
+  color: #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-day-pill.is-active {
+  background: #F4F4F5;
+  color: #09090B;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-funnel-bar-wrapper {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Responsivo */
+@media (max-width: 1100px) {
+  :root[data-skin="fiscalpro"] .fpro-kpi-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  :root[data-skin="fiscalpro"] .fpro-mid-row {
+    grid-template-columns: 1fr;
+  }
+  :root[data-skin="fiscalpro"] .fpro-bottom-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  :root[data-skin="fiscalpro"] .fpro-dash-wrapper {
+    padding: 16px 14px 40px;
+    gap: 16px;
+  }
+  :root[data-skin="fiscalpro"] .fpro-kpi-row {
+    grid-template-columns: 1fr;
+  }
+  :root[data-skin="fiscalpro"] .fpro-dash-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :root[data-skin="fiscalpro"] .fpro-dash-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :root[data-skin="fiscalpro"] .fpro-chart-stats-wrap {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  :root[data-skin="fiscalpro"] .fpro-sources-metrics-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

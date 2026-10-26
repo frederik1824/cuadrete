@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, BookOpen, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Star, Sun, User } from 'lucide-react';
+import { BarChart3, BookOpen, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sparkles, Star, Sun, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { DOC_LABELS, fdate } from '../lib/format';
@@ -176,10 +176,92 @@ export default function Layout() {
     if (theme === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
     try { localStorage.setItem('devs_erp_theme', theme); } catch { /* noop */ }
   }, [theme]);
+
+  const isInitialSkinMount = useRef(true);
+  const appliedSkinRef = useRef<string>('default');
+  const [themeLoader, setThemeLoader] = useState<{
+    targetSkin: string;
+    targetLabel: string;
+    targetDesc: string;
+    progress: number;
+    stepText: string;
+    closing: boolean;
+  } | null>(null);
+
   useEffect(() => {
     const root = document.documentElement;
-    if (skin === 'flox') root.setAttribute('data-skin', 'flox'); else root.removeAttribute('data-skin');
+    const currentAttr = root.getAttribute('data-skin') || 'default';
+
+    if (isInitialSkinMount.current) {
+      isInitialSkinMount.current = false;
+      appliedSkinRef.current = currentAttr;
+      try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
+      return;
+    }
+
+    if (skin === appliedSkinRef.current) {
+      try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
+      return;
+    }
+
+    const targetSkin = skin;
+    const skinInfo = SKINS.find((s) => s.id === targetSkin) || { id: targetSkin, label: targetSkin, description: '' };
+
+    setThemeLoader({
+      targetSkin,
+      targetLabel: skinInfo.label,
+      targetDesc: skinInfo.description,
+      progress: 0,
+      stepText: 'Iniciando personalización de entorno...',
+      closing: false,
+    });
+
     try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
+
+    const startTime = Date.now();
+    const DURATION = 3200; // 3.2s para llenar la barra de progreso
+
+    const interval = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      const pct = Math.min(100, Math.round((elapsed / DURATION) * 100));
+
+      let step = 'Iniciando motor de estilos...';
+      if (pct >= 22 && pct < 48) step = 'Cargando tokens de diseño y tipografía...';
+      else if (pct >= 48 && pct < 78) step = 'Alineando componentes, bordes y superficies...';
+      else if (pct >= 78 && pct < 100) step = 'Optimizando contraste y sombras...';
+      else if (pct >= 100) step = '¡Tema preparado con éxito!';
+
+      setThemeLoader((prev) => (prev ? { ...prev, progress: pct, stepText: step } : null));
+
+      if (elapsed >= DURATION) {
+        clearInterval(interval);
+
+        appliedSkinRef.current = targetSkin;
+        const updateSkin = () => {
+          if (targetSkin !== 'default') root.setAttribute('data-skin', targetSkin);
+          else root.removeAttribute('data-skin');
+        };
+
+        root.classList.add('skin-switching');
+        if ('startViewTransition' in document && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          (document as any).startViewTransition(() => {
+            updateSkin();
+          });
+        } else {
+          updateSkin();
+        }
+        setTimeout(() => root.classList.remove('skin-switching'), 600);
+
+        setTimeout(() => {
+          setThemeLoader((prev) => (prev ? { ...prev, closing: true } : null));
+          setTimeout(() => {
+            setThemeLoader(null);
+          }, 380);
+        }, 450);
+      }
+    }, 40);
+
+    return () => clearInterval(interval);
   }, [skin, skinChoice]);
   useEffect(() => {
     const markIconsDecorative = () => document.querySelectorAll('svg.lucide:not([aria-hidden])').forEach((icon) => {
@@ -447,7 +529,7 @@ export default function Layout() {
                   </div>
                   <div className="theme-picker" role="group" aria-label="Estilo visual">
                     <span>Estilo visual</span>
-                    <div className="theme-picker-options">
+                    <div className="theme-picker-options skin-picker-options">
                       <button type="button" title="Usar el estilo de la empresa" aria-pressed={skinChoice === 'company'} onClick={() => setSkinChoice('company')}>Empresa</button>
                       {SKINS.map(({ id, label, description }) => <button type="button" key={id} title={description} aria-label={label} aria-pressed={skinChoice === id} onClick={() => setSkinChoice(id)}>{label}</button>)}
                     </div>
@@ -490,6 +572,39 @@ export default function Layout() {
           <LegalFooter />
         </main>
       </div>
+
+      {themeLoader && (
+        <div
+          className={`skin-loader-backdrop${themeLoader.closing ? ' is-closing' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cambiando tema visual"
+          data-target-skin={themeLoader.targetSkin}
+        >
+          <div className="skin-loader-card">
+            <div className="skin-loader-glow" aria-hidden="true" />
+            <div className="skin-loader-badge" aria-hidden="true">
+              <div className="skin-loader-spinner" />
+              <CuadrateMark size={32} tone="dark" className="skin-loader-icon" />
+            </div>
+            <div className="skin-loader-pretitle">Personalizando Entorno</div>
+            <h3 className="skin-loader-title">{themeLoader.targetLabel}</h3>
+            <p className="skin-loader-desc">{themeLoader.targetDesc}</p>
+
+            <div className="skin-loader-bar-wrap" aria-hidden="true">
+              <div
+                className="skin-loader-bar-fill"
+                style={{ width: `${themeLoader.progress}%` }}
+              />
+            </div>
+
+            <div className="skin-loader-meta">
+              <span className="skin-loader-step">{themeLoader.stepText}</span>
+              <span className="skin-loader-pct">{themeLoader.progress}%</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

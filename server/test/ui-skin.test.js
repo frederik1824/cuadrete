@@ -55,7 +55,7 @@ test('estilo visual de empresa: valor inicial, permisos, persistencia y aislamie
   for (const key of Object.keys(before)) if (key !== 'ui_skin') assert.equal(after[key], before[key], `cambió companies.${key}`);
   assert.equal(get('SELECT COUNT(*) AS n FROM items WHERE company_id=?', cidA).n, itemCount);
   assert.equal(get('SELECT COUNT(*) AS n FROM sales_docs WHERE company_id=?', cidA).n, invoiceCount);
-  assert.deepEqual(UI_SKINS, ['default', 'flox']);
+  assert.deepEqual(UI_SKINS, ['default', 'flox', 'fiscalpro']);
   const clientSource = fs.readFileSync(new URL('../../client/src/lib/skin.mjs', import.meta.url), 'utf8');
   const clientIds = [...clientSource.matchAll(/id: '([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(clientIds, UI_SKINS);

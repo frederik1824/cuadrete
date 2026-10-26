@@ -1,4 +1,4 @@
-export type SkinId = 'default' | 'flox';
+export type SkinId = 'default' | 'flox' | 'fiscalpro';
 export const SKINS: { id: SkinId; label: string; description: string }[];
 export const SKIN_STORAGE_KEY: 'devs_erp_skin';
 export const COMPANY_SKIN_STORAGE_KEY: 'devs_erp_company_skin';

@@ -1272,7 +1272,6 @@ export default function Landing() {
       <section className="landing-section cs-collage-section" id="problema" aria-labelledby="problem-title">
         <Reveal>
           <div className="cs-collage-stage">
-            {/* Tarjetas Flotantes Izquierdas (Inspiradas en frame_03) */}
             <div className="cs-collage-wing left-wing" aria-hidden="true">
               <div className="cs-float-widget fw-1">
                 <div className="fw-head">
@@ -1329,8 +1328,6 @@ export default function Landing() {
                 </a>
               </div>
             </div>
-
-            {/* Tarjetas Flotantes Derechas (Inspiradas en frame_03) */}
             <div className="cs-collage-wing right-wing" aria-hidden="true">
               <div className="cs-float-widget fw-4">
                 <div className="fw-head">

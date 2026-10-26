@@ -2,6 +2,7 @@ import { StartGuideSteps, useStartGuide } from '../components/StartGuide';
 import { useEffect, useState } from 'react';
 import { HealthRings, ShareDonut, TrendTile } from '../components/DashboardVisuals';
 import { ReturnModal } from '../components/ReturnModal';
+import FiscalProDashboard from '../components/FiscalProDashboard';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Area,
@@ -234,6 +235,22 @@ export default function Dashboard() {
   }).format(new Date());
 
   const userFirstName = user?.name ? user.name.split(' ')[0] : 'Usuario';
+
+  const isFiscalProSkin = typeof document !== 'undefined' && document.documentElement.getAttribute('data-skin') === 'fiscalpro';
+  if (isFiscalProSkin) {
+    return (
+      <FiscalProDashboard
+        d={d}
+        extra={extra}
+        period={period}
+        setPeriod={setPeriod}
+        user={user}
+        company={company}
+        canReturn={canReturn}
+        setReturnOpen={setReturnOpen}
+      />
+    );
+  }
 
   return (
     <div className="dash-page">
