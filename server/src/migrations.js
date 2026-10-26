@@ -60,6 +60,17 @@ export const MIGRATIONS = [
     );`);
   } },
   { id: 6, name: 'company-ui-skin', up(db) { db.exec("ALTER TABLE companies ADD COLUMN ui_skin TEXT NOT NULL DEFAULT 'default'"); } },
+  { id: 7, name: 'plan-advanced-unlimited', up(db, log = console) {
+    const hasPlans = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='plans'").get();
+    if (!hasPlans) {
+      log.info('Migración 7 (plan-advanced-unlimited): planes no disponibles; 0 filas cambiadas.');
+      return;
+    }
+    const users = db.prepare("UPDATE plans SET max_users=NULL WHERE code='advanced' AND max_users=40").run();
+    const invoices = db.prepare("UPDATE plans SET max_invoices=NULL WHERE code='advanced' AND max_invoices IS NOT NULL").run();
+    const plansChanged = users.changes || invoices.changes ? 1 : 0;
+    log.info(`Migración 7 (plan-advanced-unlimited): ${plansChanged} plan(es) cambiado(s) (filas max_users=${users.changes}, max_invoices=${invoices.changes}).`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 
@@ -136,7 +147,7 @@ export function runMigrations({ db, backupDir, migrations = MIGRATIONS, statfs =
   for (const migration of ordered.filter((item) => item.id > current)) {
     try {
       db.exec('BEGIN IMMEDIATE');
-      migration.up(db);
+      migration.up(db, log);
       db.exec(`PRAGMA user_version = ${migration.id}`);
       db.exec('COMMIT');
       log.info(`Migración ${migration.id} (${migration.name}) aplicada.`);

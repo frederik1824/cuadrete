@@ -573,7 +573,7 @@ CREATE TABLE IF NOT EXISTS platform_payments (
 CREATE INDEX IF NOT EXISTS idx_platform_payments_company ON platform_payments(company_id, paid_at DESC);
 `);
 addColumn('plans', 'max_users', 'INTEGER');
-run("UPDATE plans SET max_users=CASE code WHEN 'free' THEN 2 WHEN 'basic' THEN 5 WHEN 'pro' THEN 15 WHEN 'advanced' THEN 40 ELSE NULL END WHERE max_users IS NULL AND code<>'custom'");
+run("UPDATE plans SET max_users=CASE code WHEN 'free' THEN 2 WHEN 'basic' THEN 5 WHEN 'pro' THEN 15 ELSE NULL END WHERE max_users IS NULL AND code<>'custom'");
 db.exec(`
 CREATE TABLE IF NOT EXISTS platform_settings (
   key TEXT PRIMARY KEY,
@@ -651,10 +651,10 @@ const initialPlans = [
   ['custom', 'Personalizado', null, null, null, 4],
 ];
 for (const [code, name, max_invoices, max_amount, price_usd, sort_order] of initialPlans) {
-  const max_users = ({ free: 2, basic: 5, pro: 15, advanced: 40 })[code] ?? null;
+  const max_users = ({ free: 2, basic: 5, pro: 15 })[code] ?? null;
   if (!get('SELECT id FROM plans WHERE code=?', code)) insert('plans', { code, name, max_invoices, max_amount, max_users, price_usd, sort_order, active: 1 });
 }
-run("UPDATE plans SET max_users=CASE code WHEN 'free' THEN 2 WHEN 'basic' THEN 5 WHEN 'pro' THEN 15 WHEN 'advanced' THEN 40 ELSE NULL END WHERE max_users IS NULL AND code<>'custom'");
+run("UPDATE plans SET max_users=CASE code WHEN 'free' THEN 2 WHEN 'basic' THEN 5 WHEN 'pro' THEN 15 ELSE NULL END WHERE max_users IS NULL AND code<>'custom'");
 run(`INSERT OR IGNORE INTO subscriptions (company_id, plan_id, status, cycle_anchor_day, cycle_anchor_date)
   SELECT c.id, p.id, 'active', CAST(strftime('%d', c.created_at) AS INTEGER), date(c.created_at)
   FROM companies c CROSS JOIN plans p WHERE p.code='free'`);

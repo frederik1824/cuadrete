@@ -48,6 +48,21 @@ test('evaluateSubscription respeta umbrales exactos y el primer tope alcanzado',
   assert.equal(evaluateSubscription({ plan: free, plans, usage: { invoices: 10, amount: 12000001 } }).required_plan.code, 'custom');
 });
 
+test('la semilla y GET /api/plans publican Avanzado ilimitado con el tope de monto intacto', async () => {
+  const advanced = get("SELECT max_invoices, max_amount, max_users, price_usd FROM plans WHERE code='advanced'");
+  assert.deepEqual({ ...advanced }, { max_invoices: null, max_amount: 12000000, max_users: null, price_usd: 300 });
+  const result = await request('GET', '/public/plans');
+  assert.equal(result.status, 200);
+  const row = result.data.find((plan) => plan.code === 'advanced');
+  assert.equal(row.max_invoices, null);
+  assert.equal(row.max_users, null);
+  assert.equal(row.max_amount, 12000000);
+  assert.deepEqual(['free', 'basic', 'pro'].map((code) => {
+    const plan = result.data.find((item) => item.code === code);
+    return [plan.max_users, plan.max_invoices];
+  }), [[2, 100], [5, 1000], [15, 2000]]);
+});
+
 test('el consumo es acumulado: no hay reinicio mensual (la ventana empieza en el registro y no termina)', () => {
   assert.deepEqual(cycleForDate('2026-01-17', new Date('2027-06-01T12:00:00Z')), { start: '2026-01-17', end: null, next_cycle_start: null });
   assert.equal(cycleForDate('2024-01-31', new Date('2030-02-28T12:00:00Z')).start, '2024-01-31');
