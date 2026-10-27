@@ -181,6 +181,13 @@ app.use('/api', (_req, _res, next) => {
   next(e);
 });
 
+app.get(/^\/ig(?:\/([^/]*))?\/?$/, (req, res) => {
+  const contenido = String(req.params[0] || '').toLowerCase();
+  const utmContent = /^[a-z0-9-]{1,40}$/.test(contenido) ? contenido : 'bio';
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, `/?utm_source=instagram&utm_medium=social&utm_campaign=perfil&utm_content=${utmContent}`);
+});
+
 // En producción servimos el frontend compilado
 const dist = path.join(__dirname, '..', '..', 'client', 'dist');
 if (fs.existsSync(dist)) {
