@@ -38,10 +38,14 @@ function loadPayment(cid, id) {
 money.get('/payments/:direction', h((req, res) => {
   const dir = req.params.direction;
   if (!['in', 'out'].includes(dir)) throw new HttpError(404, 'Dirección inválida.');
-  const { q, from, to, account_id } = req.query;
+  const { q, from, to, account_id, contact_id } = req.query;
   const fromSql = 'payments p LEFT JOIN contacts c ON c.id=p.contact_id JOIN bank_accounts b ON b.id=p.account_id';
   let whereSql = 'p.company_id=? AND p.direction=?';
   const params = [req.cid, dir];
+  if (contact_id) {
+    whereSql += ' AND p.contact_id=?';
+    params.push(contact_id);
+  }
   if (from) {
     whereSql += ' AND p.date>=?';
     params.push(from);
@@ -71,10 +75,14 @@ money.get('/payments/:direction', h((req, res) => {
 money.get('/payments/:direction/summary', h((req, res) => {
   const dir = req.params.direction;
   if (!['in', 'out'].includes(dir)) throw new HttpError(404, 'Dirección inválida.');
-  const { q, from, to, account_id } = req.query;
+  const { q, from, to, account_id, contact_id } = req.query;
   const fromSql = 'payments p LEFT JOIN contacts c ON c.id=p.contact_id JOIN bank_accounts b ON b.id=p.account_id';
   let whereSql = 'p.company_id=? AND p.direction=?';
   const params = [req.cid, dir];
+  if (contact_id) {
+    whereSql += ' AND p.contact_id=?';
+    params.push(contact_id);
+  }
   if (from) {
     whereSql += ' AND p.date>=?';
     params.push(from);

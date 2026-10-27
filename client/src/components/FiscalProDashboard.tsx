@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Calendar, ChevronDown, Plus } from 'lucide-react';
+import { Calendar, ChevronDown, Plus, Users } from 'lucide-react';
 import { money, num } from '../lib/format';
 import { deriveFiscalProMetrics } from '../lib/fiscalpro-metrics.mjs';
 
@@ -42,7 +42,7 @@ export default function FiscalProDashboard({ d, extra, period, setPeriod }: Fisc
 
     <section className="fpro-kpi-row" aria-label="Indicadores principales">
       <Kpi label="Ventas" value={shownMoney(metrics.salesTotal)} />
-      <Kpi label="Facturas emitidas" value="—" />
+      <Kpi label="Facturas emitidas" value={shownNum(metrics.invoiceCount)} />
       <Kpi label="Ticket promedio" value={shownMoney(metrics.avgTicket)} />
       <Kpi label="Artículos vendidos" value={shownNum(metrics.itemsSold)} />
       <Kpi label="Cartera vencida" value={shownMoney(metrics.recOverdue)} />
@@ -69,7 +69,19 @@ export default function FiscalProDashboard({ d, extra, period, setPeriod }: Fisc
     </section>
 
     <section className="fpro-bottom-row">
-      <div className="fpro-card fpro-gauge-card"><div className="fpro-card-header"><h2 className="fpro-card-title">Clientes activos</h2></div><div className="fpro-gauge-center-text"><span className="fpro-gauge-num">{shownNum(metrics.clientsCount)}</span><span className="fpro-gauge-label">Clientes en cartera</span></div></div>
+      <div className="fpro-card fpro-gauge-card">
+        <div className="fpro-card-header"><h2 className="fpro-card-title">Clientes activos</h2></div>
+        <div className="fpro-gauge-body">
+          <div className="fpro-gauge-center-text">
+            <span className="fpro-gauge-num">{shownNum(metrics.clientsCount)}</span>
+            <span className="fpro-gauge-label">Clientes en cartera</span>
+          </div>
+          <div className="fpro-gauge-badge">
+            <Users size={13} />
+            <span>Base comercial activa</span>
+          </div>
+        </div>
+      </div>
       <div className="fpro-card fpro-sources-card"><div className="fpro-card-header"><h2 className="fpro-card-title">Pulso financiero</h2></div><div className="fpro-sources-metrics-row"><Metric label="Resultado operativo" value={shownMoney(metrics.netOperating)} /><Metric label="Margen operativo" value={shownPct(metrics.profitMarginPct)} /><Metric label="Impuestos" value={shownMoney(metrics.taxesTotal)} /><Metric label="Ventas netas" value={shownMoney(metrics.netSales)} /></div></div>
       <div className="fpro-card fpro-clients-table-card"><div className="fpro-card-header"><h2 className="fpro-card-title">Principales clientes</h2></div><div className="fpro-clean-table-wrap"><table className="fpro-clean-table"><thead><tr><th>Cliente</th><th style={{ textAlign: 'center' }}>Docs</th><th style={{ textAlign: 'right' }}>Total facturado</th></tr></thead><tbody>{topClients.length ? topClients.map((c: any, i: number) => <tr key={c.name ?? i}><td><div className="fpro-table-client-cell"><span className="fpro-table-avatar">{String(c.name ?? '—').charAt(0).toUpperCase()}</span><span className="fpro-table-client-name">{c.name ?? '—'}</span></div></td><td style={{ textAlign: 'center' }}><span className="fpro-docs-count-chip">{shownNum(c.count == null ? null : Number(c.count))}</span></td><td style={{ textAlign: 'right', fontWeight: 650 }}>{shownMoney(c.total == null ? null : Number(c.total))}</td></tr>) : <tr><td colSpan={3} className="fpro-table-empty">Sin datos de clientes</td></tr>}</tbody></table></div></div>
     </section>

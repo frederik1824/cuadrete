@@ -9,6 +9,8 @@ import './styles.css';
 import { installNumberInputBehavior } from './lib/numberInputs';
 import { normalizeSkin, normalizeUserSkin, resolveSkin, SKIN_STORAGE_KEY } from './lib/skin.mjs';
 
+import { SkinProvider } from './lib/skin-context';
+
 installNumberInputBehavior();
 try {
   const savedTheme = localStorage.getItem('devs_erp_theme');
@@ -40,9 +42,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
+        <SkinProvider>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </SkinProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>

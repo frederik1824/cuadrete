@@ -4,5 +4,6 @@ export function deriveFiscalProMetrics(d?: any, extra?: any): {
   recTotal: number | null; recCurrent: number | null; recOverdue: number | null;
   receivableDocs: number | null; netOperating: number | null; profitMarginPct: number | null;
   avgTicket: number | null; collectionRate: number | null; returnsTotal: number | null;
+  invoiceCount: number | null;
   series: { date?: string; total: number }[]; previousSeries: { date?: string; total: number }[];
 };

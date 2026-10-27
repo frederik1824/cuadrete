@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, Calendar, Inbox, Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, Calendar, Inbox, Loader2, Plus, Search, X } from 'lucide-react';
+import { CuadrateMark } from './Brand';
 import { api } from '../lib/api';
 import { invoiceReturnState, statusInfo } from '../lib/format';
 
@@ -16,12 +17,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((t) => [...t, { id, text, kind }]);
     setTimeout(() => setItems((t) => t.filter((x) => x.id !== id)), 3800);
   }, []);
+  const remove = useCallback((id: number) => {
+    setItems((t) => t.filter((x) => x.id !== id));
+  }, []);
+
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {items.map((t) => (
-          <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>{t.text}</div>
+          <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
+            {t.kind === 'error' ? (
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            ) : (
+              <CuadrateMark size={18} animate="draw" tone="dark" />
+            )}
+            <span style={{ flex: 1 }}>{t.text}</span>
+            <button
+              type="button"
+              className="toast-close-btn"
+              onClick={() => remove(t.id)}
+              aria-label="Cerrar notificación"
+            >
+              <X size={14} />
+            </button>
+            <div className="toast-progress" />
+          </div>
         ))}
       </div>
     </ToastCtx.Provider>
@@ -61,13 +82,25 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   );
 }
 
-export function Empty({ title, text, action, icon }: { title: string; text?: string; action?: ReactNode; icon?: ReactNode }) {
+export function Empty({
+  title,
+  text,
+  action,
+  icon,
+}: {
+  title: string;
+  text?: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+}) {
   return (
     <div className="empty">
-      {icon || <Inbox size={44} />}
-      <h3>{title}</h3>
-      {text && <p style={{ margin: '0 0 16px' }}>{text}</p>}
-      {action}
+      <div className="empty-icon-wrap">
+        {icon || <CuadrateMark size={28} tone="mono" />}
+      </div>
+      <h3 className="empty-title">{title}</h3>
+      {text && <p className="empty-text">{text}</p>}
+      {action && <div className="empty-actions">{action}</div>}
     </div>
   );
 }
@@ -85,14 +118,33 @@ export function StatusBadge({ status, due, type, credited, total }: { status: st
   );
 }
 
-export function Loading({ text = 'Cargando datos…' }: { text?: string }) {
+export function Loading({
+  text = 'Cargando datos…',
+  size = 42,
+  minHeight = 180,
+  inline = false,
+  className = '',
+}: {
+  text?: string | null;
+  size?: number;
+  minHeight?: number | string;
+  inline?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-      <Loader2 size={32} style={{ color: 'var(--primary)', animation: 'spin 0.8s linear infinite' }} />
-      <span className="small muted" style={{ fontWeight: 550 }}>{text}</span>
+    <div
+      className={`cq-data-loading ${inline ? 'is-inline' : ''} ${className}`.trim()}
+      role="status"
+      aria-live="polite"
+      style={inline ? undefined : { minHeight }}
+    >
+      <CuadrateMark size={size} tone="light" animate="loop" className="cq-loading-mark" />
+      {text && <span className="cq-loading-label">{text}</span>}
     </div>
   );
 }
+
+export const LogoLoader = Loading;
 
 // ---------- Skeletons SaaS Premium ----------
 export function Skeleton({
@@ -159,6 +211,55 @@ export function SkeletonCard({ height = 180 }: { height?: number }) {
       <div style={{ marginTop: 12 }}>
         <SkeletonText lines={3} />
       </div>
+    </div>
+  );
+}
+
+export function TableSkeleton({
+  rows = 5,
+  cols = 5,
+  header = true,
+}: {
+  rows?: number;
+  cols?: number;
+  header?: boolean;
+}) {
+  return (
+    <div className="table-wrap table-skeleton-wrap" aria-hidden="true" style={{ padding: '4px 0' }}>
+      <table className="table" style={{ width: '100%' }}>
+        {header && (
+          <thead>
+            <tr>
+              {Array.from({ length: cols }).map((_, c) => (
+                <th key={c} style={{ padding: '14px 16px' }}>
+                  <Skeleton width={c === 0 ? '40%' : c === cols - 1 ? '30%' : '60%'} height={12} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {Array.from({ length: rows }).map((_, r) => (
+            <tr key={r} className="datatable-skeleton-row">
+              {Array.from({ length: cols }).map((_, c) => (
+                <td key={c} style={{ padding: '15px 16px' }}>
+                  <Skeleton
+                    width={
+                      c === 0
+                        ? `${55 + ((r * 13) % 35)}%`
+                        : c === cols - 1
+                        ? '45%'
+                        : `${40 + ((r * 17 + c * 23) % 45)}%`
+                    }
+                    height={14}
+                    radius={4}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -292,6 +393,85 @@ export function Modal({ title, onClose, children, footer, size }: {
   );
 }
 
+// ---------- Drawer Lateral Deslizable (Slide-over Panel) ----------
+export function Drawer({
+  title,
+  onClose,
+  children,
+  footer,
+  width = 480,
+  isOpen = true,
+}: {
+  title: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  width?: number | string;
+  isOpen?: boolean;
+}) {
+  const drawerId = useRef(`d-${Math.random().toString(36).slice(2)}`).current;
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    modalStack.push(drawerId);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== drawerId) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      const idx = modalStack.indexOf(drawerId);
+      if (idx !== -1) modalStack.splice(idx, 1);
+    };
+  }, [isOpen, drawerId]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <div
+      className="drawer-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCloseRef.current();
+      }}
+    >
+      <aside
+        ref={drawerRef}
+        className="drawer-panel"
+        style={{ width: typeof width === 'number' ? `${width}px` : width }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : 'Panel lateral'}
+      >
+        <header className="drawer-head">
+          <div className="drawer-title">{title}</div>
+          <button
+            type="button"
+            className="btn ghost icon sm"
+            onClick={onClose}
+            aria-label="Cerrar panel"
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <div className="drawer-body">{children}</div>
+        {footer && <footer className="drawer-foot">{footer}</footer>}
+      </aside>
+    </div>,
+    document.body
+  );
+}
+
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
     <label className={`field ${className || ''}`}>
@@ -421,10 +601,14 @@ export function useConfirm() {
 
 /** Selector con búsqueda (clientes, ítems…). */
 export function Combo<T extends { id: number }>({
-  items, value, onChange, label, meta, placeholder, ariaLabel, onCreate, className, search,
+  items, value, onChange, label, meta, placeholder, ariaLabel, onCreate, onCreateDetail, createLabel, className, search,
 }: {
   items: T[]; value: number | null | undefined; onChange: (item: T | null) => void; label: (i: T) => string;
-  meta?: (i: T) => string; placeholder?: string; ariaLabel?: string; onCreate?: (text: string) => void; className?: string;
+  meta?: (i: T) => string; placeholder?: string; ariaLabel?: string;
+  onCreate?: (text: string) => void;
+  onCreateDetail?: (text: string) => void;
+  createLabel?: string;
+  className?: string;
   search?: (query: string) => Promise<T[]>;
 }) {
   const selected = items.find((i) => i.id === value) || null;
@@ -488,7 +672,16 @@ export function Combo<T extends { id: number }>({
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setHl((h) => Math.min(h + 1, filtered.length - 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setHl((h) => Math.max(h - 1, 0)); }
-          if (e.key === 'Enter' && open && filtered[hl]) { e.preventDefault(); pick(filtered[hl]); }
+          if (e.key === 'Enter' && open) {
+            if (filtered[hl]) {
+              e.preventDefault();
+              pick(filtered[hl]);
+            } else if (onCreate && text.trim()) {
+              e.preventDefault();
+              setOpen(false);
+              onCreate(text.trim());
+            }
+          }
         }}
       />
       {open && createPortal(
@@ -500,12 +693,36 @@ export function Combo<T extends { id: number }>({
               {meta && meta(i) && <div className="meta">{meta(i)}</div>}
             </button>
           ))}
-          {!filtered.length && <div className="muted small" style={{ padding: 12 }}>Sin resultados</div>}
+          {!filtered.length && <div className="muted small" style={{ padding: '10px 14px' }}>Sin resultados {text.trim() ? `para "${text.trim()}"` : ''}</div>}
           {onCreate && (
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); setOpen(false); onCreate(text); }}
-              style={{ color: 'var(--accent-600)', fontWeight: 600, borderTop: '1px solid var(--line)' }}>
-              + Crear nuevo{text ? ` "${text}"` : ''}
-            </button>
+            <div className="combo-actions">
+              <button
+                type="button"
+                className="combo-create-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setOpen(false);
+                  onCreate(text.trim());
+                }}
+              >
+                <Plus size={14} />
+                <span>{createLabel ? createLabel : text.trim() ? <>Crear "<b>{text.trim()}</b>"</> : 'Crear nuevo…'}</span>
+              </button>
+              {onCreateDetail && (
+                <button
+                  type="button"
+                  className="combo-create-detail-btn"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setOpen(false);
+                    onCreateDetail(text.trim());
+                  }}
+                >
+                  <Plus size={12} />
+                  <span>{text.trim() ? <>Crear y editar "<b>{text.trim()}</b>"…</> : 'Crear y editar detalles…'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>,
         document.body,

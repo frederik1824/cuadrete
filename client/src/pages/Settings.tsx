@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2, Receipt, Printer, Calculator, BookOpen, Package,
   Landmark, ChevronRight, ChevronLeft, ShieldCheck, Plus, Pencil, Trash2, CheckCircle2, Upload, Search, RefreshCw, KeyRound,
-  UserPlus, Users, MailCheck, Globe, Phone, Mail, MapPin, DollarSign, FileText, Info, AlertTriangle, Shield
+  UserPlus, Users, MailCheck, Globe, Phone, Mail, MapPin, DollarSign, FileText, Info, AlertTriangle, Shield, Check, Palette, Sparkles
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { EXPENSE_TYPES, fdate } from '../lib/format';
@@ -16,7 +16,7 @@ import Backups from './Backups';
 import NoAccess from './NoAccess';
 import { processCompanyLogo } from '../lib/logo';
 import ModeSwitcher from '../components/ModeSwitcher';
-import { SKINS, type SkinId } from '../lib/skin.mjs';
+import { useSkin, SKINS, type SkinId, SKIN_STORAGE_KEY, COMPANY_SKIN_STORAGE_KEY } from '../lib/skin-context';
 
 const TABS = [
   ['empresa', 'Empresa'], ['numeraciones', 'Numeraciones y NCF'], ['impuestos', 'Impuestos'], ['modo', 'Modo de la interfaz'],
@@ -52,7 +52,7 @@ const HUB = [
   {
     title: 'Impuestos y Fiscalidad',
     icon: Calculator,
-    color: '#059669',
+    color: 'var(--green)',
     bg: '#D1FAE5',
     desc: 'Tasas de ITBIS, retenciones ISR y reportes de compra/venta.',
     links: [['Tasas de ITBIS', 'impuestos'], ['Retenciones de ISR / ITBIS', 'retenciones'], ['Reportes 606 y 607', '/reportes?cat=Fiscales']]
@@ -60,7 +60,7 @@ const HUB = [
   {
     title: 'Contabilidad General',
     icon: BookOpen,
-    color: '#D97706',
+    color: 'var(--amber)',
     bg: '#FEF3C7',
     desc: 'Catálogo de cuentas, reglas contables y auditoría de asientos.',
     links: [['Catálogo de cuentas', '/contabilidad/catalogo'], ['Períodos contables', '/contabilidad?tab=periodos'], ['Categorías de gasto (606)', 'categorias-gasto'], ['Reconstruir asientos', 'contabilidad']]
@@ -100,32 +100,253 @@ function RebuildTab() {
   );
 }
 
+const SKIN_CARDS: {
+  id: SkinId;
+  name: string;
+  tag: string;
+  description: string;
+  colors: string[];
+  features: string[];
+  renderPreview: () => JSX.Element;
+}[] = [
+  {
+    id: 'default',
+    name: 'Esencia',
+    tag: 'Minimalista & Limpio',
+    description: 'Líneas puras, balance equilibrado y menor fatiga visual. Diseñado para una experiencia ágil, moderna y sin ruido gráfico.',
+    colors: ['#FFFFFF', '#E2E8F0', '#0F766E', '#0F172A'],
+    features: ['Superficies limpias y contraste sereno', 'Acentos en verde esmeralda y petróleo', 'Lectura óptima para jornadas intensivas'],
+    renderPreview: () => (
+      <div className="skin-preview-mock esencia">
+        <div className="spm-top">
+          <span className="spm-logo" />
+          <span className="spm-pill" />
+          <span className="spm-dot" />
+        </div>
+        <div className="spm-body">
+          <div className="spm-metric-card">
+            <span className="spm-label">Ventas</span>
+            <span className="spm-val">RD$ 21,500</span>
+            <div className="spm-line" />
+          </div>
+          <div className="spm-side-card">
+            <div className="spm-donut" />
+            <span className="spm-sub">100% al día</span>
+          </div>
+        </div>
+      </div>
+    )
+  },
+  {
+    id: 'flox',
+    name: 'Vanguardia',
+    tag: 'Moderno & Dinámico',
+    description: 'Tipografía de impacto, acentos vibrantes y bordes contemporáneos. Para negocios que buscan una identidad visual moderna.',
+    colors: ['#F8FAFC', '#6366F1', '#06B6D4', '#1E293B'],
+    features: ['Cifras ampliadas y jerarquía destacada', 'Acentos vivos en índigo y cian', 'Fondos claros, bordes definidos y acentos en índigo y cian'],
+    renderPreview: () => (
+      <div className="skin-preview-mock flox">
+        <div className="spm-top flox">
+          <span className="spm-badge-flox">FLOX</span>
+          <span className="spm-pill flox" />
+        </div>
+        <div className="spm-body">
+          <div className="spm-metric-card flox">
+            <span className="spm-label flox">BALANCE</span>
+            <span className="spm-val flox">RD$ 48,200</span>
+            <div className="spm-pills-row">
+              <span className="spm-chip c1" />
+              <span className="spm-chip c2" />
+            </div>
+          </div>
+          <div className="spm-side-card flox">
+            <div className="spm-bars-group">
+              <span style={{ height: '40%' }} />
+              <span style={{ height: '75%' }} />
+              <span style={{ height: '100%' }} />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  },
+  {
+    id: 'fiscalpro',
+    name: 'Rubí',
+    tag: 'Técnico & Alta Densidad',
+    description: 'Estructurado para contadores y fiscalistas DGII. Máxima densidad de datos en pantalla, atajos fiscales y tablas compactas.',
+    colors: ['#F4F4F5', '#D97706', '#10B981', '#18181B'],
+    features: ['Tablas densas de auditoría e impuestos', 'Indicadores directos de secuencias e-CF / NCF', 'Optimizado para conciliación y revisión contable'],
+    renderPreview: () => (
+      <div className="skin-preview-mock fiscalpro">
+        <div className="spm-top fiscalpro">
+          <span className="spm-badge-fpro">DGII e-CF</span>
+          <span className="spm-pill fiscalpro" />
+        </div>
+        <div className="spm-fpro-table">
+          <div className="spm-tr header">
+            <span>Cliente</span><span>NCF</span><span>Total</span>
+          </div>
+          <div className="spm-tr">
+            <span>Farmacia Sol</span><span className="spm-tag green">B020000002</span><span>$12,500</span>
+          </div>
+          <div className="spm-tr">
+            <span>Caribe SRL</span><span className="spm-tag amber">E310000001</span><span>$9,000</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+];
+
 function CompanySkinSwitcher() {
   const { company, setCompany } = useAuth();
+  const { setSkinChoice, appliedSkin, setAppliedSkin } = useSkin();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const change = async (skin: SkinId) => {
-    if (!company || busy || company.ui_skin === skin) return;
-    const previous = company.ui_skin || 'default';
-    setCompany({ ...company, ui_skin: skin });
-    setBusy(true);
+  const [busySkin, setBusySkin] = useState<SkinId | null>(null);
+
+  const currentCompanySkin = (company?.ui_skin || 'default') as SkinId;
+
+  const change = async (targetSkin: SkinId) => {
+    if (!company || busySkin !== null) return;
+    if (currentCompanySkin === targetSkin && appliedSkin === targetSkin) return;
+
+    setBusySkin(targetSkin);
     try {
-      const result = await api.put<{ ui_skin: SkinId }>('/company/ui-skin', { skin });
-      setCompany({ ...company, ...result });
-      toast('Estilo visual de la empresa actualizado');
+      // 1. Alinear la preferencia del usuario al estilo de la empresa
+      setSkinChoice('company');
+      try {
+        localStorage.setItem(SKIN_STORAGE_KEY, 'company');
+        localStorage.setItem(COMPANY_SKIN_STORAGE_KEY, targetSkin);
+      } catch {
+        /* noop */
+      }
+
+      // 2. Persistir en el servidor
+      const result = await api.put<{ ui_skin: SkinId }>('/company/ui-skin', { skin: targetSkin });
+      setCompany({ ...company, ...result, ui_skin: targetSkin });
+
+      // 3. Aplicar inmediatamente al DOM y al estado reactivo
+      const root = document.documentElement;
+      if (targetSkin !== 'default') {
+        root.setAttribute('data-skin', targetSkin);
+      } else {
+        root.removeAttribute('data-skin');
+      }
+      setAppliedSkin(targetSkin);
+
+      toast(`Estilo visual de la empresa actualizado a ${targetSkin === 'flox' ? 'Vanguardia' : targetSkin === 'fiscalpro' ? 'Rubí' : 'Esencia'}`);
     } catch (error) {
-      setCompany({ ...company, ui_skin: previous });
       toast(error instanceof Error ? error.message : 'No se pudo cambiar el estilo visual. Inténtalo de nuevo.', 'error');
-    } finally { setBusy(false); }
+    } finally {
+      setBusySkin(null);
+    }
   };
-  return <section className="card card-pad modesw" aria-labelledby="company-skin-title">
-    <div className="modesw-heading"><div><h2 id="company-skin-title">Estilo visual de la empresa</h2><p>Es el estilo que verá cada usuario que no haya elegido el suyo.</p></div></div>
-    <div className="modesw-options" role="group" aria-label="Estilo visual de la empresa">
-      {SKINS.map(({ id, label, description }) => <button type="button" className={`modesw-option${(company?.ui_skin || 'default') === id ? ' is-current' : ''}`} key={id} title={description} aria-pressed={(company?.ui_skin || 'default') === id} disabled={busy} onClick={() => void change(id as SkinId)}>
-        <span>{label}</span>{(company?.ui_skin || 'default') === id && <span className="modesw-current">Estilo actual</span>}
-      </button>)}
-    </div>
-  </section>;
+
+  return (
+    <section className="card card-pad modesw-panel" aria-labelledby="company-skin-title">
+      <div className="modesw-panel-head">
+        <div className="modesw-panel-badge">Identidad Visual</div>
+        <h2 id="company-skin-title" className="modesw-panel-title">Estilo visual de la empresa</h2>
+        <p className="modesw-panel-desc">
+          Establece la apariencia gráfica predeterminada que verán los usuarios de tu empresa. Cada colaborador puede además elegir su estilo individual desde su menú de usuario.
+        </p>
+      </div>
+
+      <div className="modesw-grid-3" role="radiogroup" aria-labelledby="company-skin-title">
+        {SKIN_CARDS.map((skin) => {
+          const isCurrent = currentCompanySkin === skin.id && appliedSkin === skin.id;
+          const isBusy = busySkin === skin.id;
+          return (
+            <article
+              key={skin.id}
+              className={`skin-feature-card ${isCurrent ? 'is-active' : ''}`}
+              role="radio"
+              aria-checked={isCurrent}
+              tabIndex={0}
+              onClick={() => void change(skin.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  void change(skin.id);
+                }
+              }}
+            >
+              {/* Mini Mockup Visual */}
+              <div className="skin-card-preview-wrap">
+                {skin.renderPreview()}
+              </div>
+
+              {/* Header con Swatches y Badge */}
+              <div className="skin-card-header">
+                <div className="skin-palette-dots">
+                  {skin.colors.map((c, i) => (
+                    <span
+                      key={i}
+                      className="skin-swatch-dot"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+                <span className={`skin-tag-pill ${skin.id}`}>{skin.tag}</span>
+              </div>
+
+              {/* Título y Descripción */}
+              <div className="skin-card-body">
+                <div className="skin-title-row">
+                  <h3 className="skin-card-title">{skin.name}</h3>
+                  {isCurrent && (
+                    <span className="skin-active-pill">
+                      <Check size={13} /> Predeterminado
+                    </span>
+                  )}
+                </div>
+                <p className="skin-card-desc">{skin.description}</p>
+
+                <ul className="skin-features-list">
+                  {skin.features.map((feat, idx) => (
+                    <li key={idx}>
+                      <CheckCircle2 size={14} className="feat-check-icon" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Botón de Selección */}
+              <div className="skin-card-footer">
+                {isCurrent ? (
+                  <button type="button" className="btn sm ghost skin-btn-active" disabled>
+                    <Check size={14} /> Estilo en uso
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn sm secondary skin-btn-action"
+                    disabled={busySkin !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void change(skin.id);
+                    }}
+                  >
+                    {isBusy ? 'Aplicando…' : `Elegir ${skin.name}`}
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="mode-safe-notice">
+        <Info size={16} className="mode-safe-icon" />
+        <span>
+          <strong>Preferencia individual:</strong> Si algún usuario de tu equipo prefiere trabajar con otro estilo (por ejemplo, el contador en <em>Rubí</em> y el vendedor en <em>Esencia</em>), puede cambiarlo libremente desde el menú de usuario de la barra superior.
+        </span>
+      </div>
+    </section>
+  );
 }
 
 export default function Settings() {
@@ -154,7 +375,7 @@ export default function Settings() {
                 <span className="mono badge-tag" style={{ background: 'var(--slate-100)', border: '1px solid var(--line)', padding: '2px 8px' }}>
                   RNC: {company?.rnc || 'Sin registrar'}
                 </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#16A34A', fontSize: 12, fontWeight: 600 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--green)', fontSize: 12, fontWeight: 600 }}>
                   <CheckCircle2 size={13} /> Régimen {company?.regime || 'Ordinario'}
                 </span>
               </div>
@@ -228,10 +449,18 @@ export default function Settings() {
         <span className="settings-breadcrumb-current">{activeTabTitle}</span>
       </div>
 
-      <PageHeader title={activeTabTitle} />
+      <PageHeader
+        title={activeTabTitle}
+        sub={tab === 'modo' ? 'Personaliza la profundidad operativa y el estilo gráfico predeterminado para toda tu empresa.' : undefined}
+      />
 
       {tab === 'empresa' && <div data-tour="settings-identity"><CompanyTab /></div>}
-      {tab === 'modo' && <><ModeSwitcher /><CompanySkinSwitcher /></>}
+      {tab === 'modo' && (
+        <div className="settings-mode-wrap">
+          <ModeSwitcher />
+          <CompanySkinSwitcher />
+        </div>
+      )}
       {tab === 'numeraciones' && <TemplatesTab />}
       {tab === 'impuestos' && <TaxesTab />}
       {tab === 'categorias-gasto' && (
@@ -506,7 +735,7 @@ function CompanyTab() {
       {/* Tarjeta 4: Términos y Condiciones */}
       <section className="card card-pad stack company-section-card">
         <div className="company-section-header">
-          <div className="company-section-icon" style={{ background: '#FEF3C7', color: '#D97706' }}>
+          <div className="company-section-icon" style={{ background: '#FEF3C7', color: 'var(--amber)' }}>
             <FileText size={20} />
           </div>
           <div>
@@ -624,7 +853,7 @@ function TemplatesTab() {
                       </td>
                       <td>
                         <div style={{ fontWeight: 550 }}>{DOC_TYPES[t.doc_type] || t.doc_type}</div>
-                        {t.is_fiscal ? <div className="muted small" style={{ color: '#047857', fontWeight: 600 }}>Comprobante fiscal con valor</div> : <div className="muted small">Documento interno</div>}
+                        {t.is_fiscal ? <div className="muted small" style={{ color: 'var(--green)', fontWeight: 600 }}>Comprobante fiscal con valor</div> : <div className="muted small">Documento interno</div>}
                       </td>
                       <td>
                         <span className="mono font-semibold" style={{ fontSize: 13, color: 'var(--slate-900)' }}>
@@ -635,7 +864,7 @@ function TemplatesTab() {
                         {t.end_number ? (
                           <div>
                             <span className="mono">{t.end_number}</span>
-                            <div className="small font-semibold" style={{ color: isWarning ? '#DC2626' : '#15803D' }}>
+                            <div className="small font-semibold" style={{ color: isWarning ? 'var(--red)' : 'var(--green)' }}>
                               {left! <= 0 ? '¡Agotado!' : `Quedan ${Math.max(0, left!)} disponibles`}
                             </div>
                           </div>
@@ -931,7 +1160,7 @@ function UsersTab() {
       {/* KPI Cards de Usuarios y Capacidad */}
       <div className="team-kpi-grid">
         <div className="card card-pad team-kpi-card">
-          <div className="team-kpi-icon" style={{ background: '#DCFCE7', color: '#16A34A' }}>
+          <div className="team-kpi-icon" style={{ background: '#DCFCE7', color: 'var(--green)' }}>
             <Users size={20} />
           </div>
           <div className="team-kpi-content">
@@ -988,7 +1217,7 @@ function UsersTab() {
       {/* Toolbar con buscador y filtros */}
       <div className="team-toolbar-bar card card-pad">
         <label className="team-search-box">
-          <Search size={16} color="#64748B" />
+          <Search size={16} color="var(--muted)" />
           <input
             className="input"
             aria-label="Buscar usuarios"
@@ -1091,7 +1320,7 @@ function UsersTab() {
                       </td>
                       <td>
                         {u.mfa_enabled ? (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#16A34A', fontSize: 12, fontWeight: 600 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--green)', fontSize: 12, fontWeight: 600 }}>
                             <ShieldCheck size={14} /> Activado
                           </span>
                         ) : (

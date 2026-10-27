@@ -60,6 +60,33 @@ export const MIGRATIONS = [
     );`);
   } },
   { id: 6, name: 'company-ui-skin', up(db) { db.exec("ALTER TABLE companies ADD COLUMN ui_skin TEXT NOT NULL DEFAULT 'default'"); } },
+  { id: 7, name: 'customer-credit-price-tiers-payment-reports', up(db) {
+    const columns = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
+    const hasTable = (table) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
+    if (hasTable('contacts')) {
+      const contacts = columns('contacts');
+      if (!contacts.has('grace_days')) db.exec('ALTER TABLE contacts ADD COLUMN grace_days INTEGER NOT NULL DEFAULT 0');
+      if (!contacts.has('block_on_overdue')) db.exec('ALTER TABLE contacts ADD COLUMN block_on_overdue INTEGER NOT NULL DEFAULT 0');
+    }
+    db.exec(`CREATE TABLE IF NOT EXISTS item_price_tiers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      min_quantity REAL NOT NULL CHECK(min_quantity > 0),
+      max_quantity REAL CHECK(max_quantity IS NULL OR max_quantity >= min_quantity),
+      price REAL NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(item_id, min_quantity)
+    );
+    CREATE INDEX IF NOT EXISTS idx_item_price_tiers_item ON item_price_tiers(item_id);
+    CREATE TABLE IF NOT EXISTS customer_payment_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      doc_id INTEGER NOT NULL REFERENCES sales_docs(id) ON DELETE CASCADE,
+      contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+      amount REAL NOT NULL, bank_name TEXT, reference TEXT NOT NULL, date TEXT NOT NULL, notes TEXT,
+      receipt_img TEXT, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_payment_reports ON customer_payment_reports(company_id, doc_id);
+    CREATE INDEX IF NOT EXISTS idx_customer_payment_reports_status ON customer_payment_reports(company_id, status);`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

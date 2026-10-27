@@ -96,8 +96,7 @@ export function RecurringForm({ kind }: { kind: Kind }) {
     try {
       const r = id ? await api.put(`/recurring/${id}`, { ...f, data }) : await api.post('/recurring', { ...f, data });
       toast(r.history?.length ? `Guardado · ${r.history.length} documento(s) generado(s)` : 'Recurrencia guardada');
-      nav(`${BASE[kind]}/${r.id}`, { replace: true });
-      if (id) reload();
+      nav(BASE[kind]);
     } catch (e: any) { setError(e.message); window.scrollTo({ top: 0 }); }
   };
   const runNow = async () => {
@@ -189,7 +188,7 @@ export function RecurringForm({ kind }: { kind: Kind }) {
             </table>
           ) : (
             <table className="table doc-lines">
-              <thead><tr><th>Categoría de gasto</th><th>Descripción</th><th className="num" style={{ width: 160 }}>Monto</th><th /></tr></thead>
+              <thead><tr><th style={{ width: '38%' }}>Categoría de gasto</th><th>Descripción</th><th className="num" style={{ width: 140 }}>Monto</th><th style={{ width: 44 }} /></tr></thead>
               <tbody>
                 {plines.map((l, i) => {
                   const upd = (p: any) => setPlines(plines.map((x, j) => (j === i ? { ...x, ...p } : x)));

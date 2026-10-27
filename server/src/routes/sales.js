@@ -12,6 +12,8 @@ import { timbreUrl } from './ecf.js';
 import { assertValidIdentification } from '../dgii.js';
 import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
 import { idempotent } from '../idempotency.js';
+import { priceForQuantity, tierPriceForQuantity } from '../price-tiers.js';
+import { creditCheck } from '../credit.js';
 
 export const sales = Router();
 
@@ -27,7 +29,8 @@ export function loadDoc(cid, id) {
     `SELECT d.*, c.name contact_name, c.identification contact_identification, c.id_type contact_id_type,
        c.address contact_address, c.city contact_city, c.phone contact_phone, c.email contact_email,
        t.name template_name, t.is_fiscal, t.valid_until template_valid_until, r.number related_number, r.date related_date,
-       w.name warehouse_name, pl.name price_list_name, cc.name cost_center_name
+       w.name warehouse_name, pl.name price_list_name, cc.name cost_center_name,
+       (SELECT COUNT(*) FROM customer_payment_reports pr WHERE pr.company_id=d.company_id AND pr.doc_id=d.id AND pr.status='pending') pending_payment_reports
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
      LEFT JOIN number_templates t ON t.id=d.template_id
      LEFT JOIN sales_docs r ON r.id=d.related_id
@@ -87,6 +90,46 @@ sales.get('/:type/summary', h((req, res) => {
     SUM(CASE WHEN d.status='closed' AND (?<>'invoice' OR (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') < d.total - 0.005) THEN 1 ELSE 0 END) closed_count
     FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE ${where}`, today(), today(), type, ...p);
   res.json(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v || 0])));
+}));
+
+// Reportes enviados desde el portal público: revisar el comprobante no registra un cobro.
+function paymentReportDoc(req) {
+  const doc = loadDoc(req.cid, req.params.id);
+  if (doc.doc_type !== 'invoice') throw new HttpError(404, 'Documento no encontrado.');
+  return doc;
+}
+sales.get('/invoice/:id/payment-reports', h((req, res) => {
+  const doc = paymentReportDoc(req);
+  res.json(all(`SELECT id, amount, bank_name, reference, date, notes, status, created_at,
+      CASE WHEN receipt_img IS NOT NULL AND receipt_img<>'' THEN 1 ELSE 0 END has_receipt
+    FROM customer_payment_reports WHERE company_id=? AND doc_id=? ORDER BY id DESC`, req.cid, doc.id));
+}));
+sales.get('/invoice/:id/payment-reports/:rid/receipt', h((req, res) => {
+  paymentReportDoc(req);
+  const report = get('SELECT receipt_img FROM customer_payment_reports WHERE id=? AND doc_id=? AND company_id=?', req.params.rid, req.params.id, req.cid);
+  if (!report) throw new HttpError(404, 'Comprobante no encontrado.');
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(report.receipt_img || '');
+  if (!match) throw new HttpError(404, 'Comprobante no encontrado.');
+  res.setHeader('Content-Type', `image/${match[1]}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(Buffer.from(match[2], 'base64'));
+}));
+for (const decision of ['accept', 'reject']) sales.post(`/invoice/:id/payment-reports/:rid/${decision}`, h((req, res) => {
+  const doc = paymentReportDoc(req);
+  const report = get('SELECT id, status FROM customer_payment_reports WHERE id=? AND doc_id=? AND company_id=?', req.params.rid, doc.id, req.cid);
+  if (!report) throw new HttpError(404, 'Reporte no encontrado.');
+  if (report.status !== 'pending') throw new HttpError(409, 'El reporte ya fue resuelto.');
+  const status = decision === 'accept' ? 'accepted' : 'rejected';
+  tx(() => {
+    const changed = run("UPDATE customer_payment_reports SET status=? WHERE id=? AND company_id=? AND status='pending'", status, report.id, req.cid).changes;
+    if (!changed) throw new HttpError(409, 'El reporte ya fue resuelto.');
+    const detail = `Reporte de pago #${report.id} ${status === 'accepted' ? 'aceptado' : 'rechazado'}; no se registró un cobro.`;
+    insert('doc_events', { company_id: req.cid, doc_kind: 'sales', doc_id: doc.id, event: `payment_report_${status}`, detail, created_by: req.user.id });
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: status, entity: 'customer_payment_report', entityId: report.id,
+      before: { status: 'pending' }, after: { status, doc_id: doc.id } });
+  });
+  res.json({ ok: true, status });
 }));
 
 sales.get('/:type', h((req, res) => {
@@ -167,7 +210,15 @@ function validateBody(cid, type, b) {
   if (!contact) throw new HttpError(400, 'Selecciona un cliente.');
   const date = b.date || today();
   assertPeriodOpen(cid, date);
-  const calc = computeLines(cid, b.lines);
+  const pricedLines = (b.lines || []).map((line) => {
+    if (!line.item_id) return line;
+    const item = get('SELECT id,price FROM items WHERE id=? AND company_id=?', line.item_id, cid);
+    if (!item) return line;
+    item.price_tiers = all('SELECT min_quantity,max_quantity,price FROM item_price_tiers WHERE item_id=? AND company_id=? ORDER BY min_quantity DESC', item.id, cid);
+    const tierPrice = tierPriceForQuantity(item, line.quantity);
+    return tierPrice === null ? line : { ...line, price: priceForQuantity(item, line.quantity) };
+  });
+  const calc = computeLines(cid, pricedLines);
   const ret = type === 'invoice' ? resolveRetentions(cid, b, calc) : { rows: [], itbis_withheld: 0, isr_withheld: 0 };
   if (ret.itbis_withheld > calc.byType.itbis + 0.005) throw new HttpError(400, 'El ITBIS retenido no puede superar el ITBIS de la factura.');
   if (ret.isr_withheld > calc.subtotal - calc.discount + 0.005) throw new HttpError(400, 'El ISR retenido no puede superar el subtotal.');
@@ -211,6 +262,18 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
         throw new HttpError(400, `El total de la nota de crédito excede el saldo pendiente de la factura (${pending}).`);
     }
     const status = b.draft && type === 'invoice' ? 'draft' : 'open';
+    const overrideCredit = b.override_credit === true;
+    let creditOverrideReason = null;
+    if (type === 'invoice' && status !== 'draft' && (b.payment_method || 'credit') === 'credit') {
+      const pendingAmount = Math.max(0, round2(calc.total - Number(context.creditPaid || 0)));
+      const credit = creditCheck(cid, contact.id, pendingAmount);
+      if (credit?.is_blocked) {
+        if (!(overrideCredit && context.user?.role === 'admin')) throw new HttpError(403, credit.block_reason || 'El cliente está bloqueado para ventas a crédito.', 'credit_blocked', { block_reason: credit.block_reason });
+        creditOverrideReason = credit.block_reason;
+      } else if (overrideCredit && context.user?.role !== 'admin') {
+        throw new HttpError(403, 'Solo un administrador puede autorizar una excepción de crédito.');
+      }
+    }
     const template = resolveTemplate(cid, type, b.template_id || (type === 'invoice' ? contact.default_template_id : null));
     if (template.doc_type !== type) throw new HttpError(400, 'La numeración no corresponde al tipo de documento.');
     if (type === 'invoice' && template.is_fiscal && contact.identification)
@@ -253,6 +316,8 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
     post(cid, 'sales', docId);
     if (!/^E\d{2}/.test(number || '')) auditLog(cid, { userId, ip: context.ip || null, action: 'created', entity: 'sales_doc', entityId: docId,
       after: get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', docId, cid) });
+    if (overrideCredit && context.user?.role === 'admin') auditLog(cid, { userId, ip: context.ip || null, action: 'credit_override', entity: 'sales_doc', entityId: docId,
+      after: { contact_id: contact.id, amount: round2(calc.total - Number(context.creditPaid || 0)), reason: creditOverrideReason || 'Excepción explícita solicitada por administrador.' } });
     if (type === 'invoice' && status !== 'draft') {
       const isPos = Boolean(b.shift_id);
       touchActivity(cid, isPos ? 'pos' : 'sales', { significant: true });
@@ -264,7 +329,7 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
 }
 
 sales.post('/:type', idempotent(), h((req, res) => {
-  const id = createSalesDoc(req.cid, req.user.id, req.params.type, req.body || {}, { ip: req.ip });
+  const id = createSalesDoc(req.cid, req.user.id, req.params.type, req.body || {}, { ip: req.ip, user: req.user });
   res.status(201).json(loadDoc(req.cid, id));
 }));
 
@@ -302,6 +367,14 @@ sales.put('/:type/:id', h((req, res) => {
     assertPeriodOpen(req.cid, date);
     let { number, status } = doc;
     if (status === 'draft' && !b.draft) {
+      if (type === 'invoice' && (b.payment_method || doc.payment_method || 'credit') === 'credit') {
+        const credit = creditCheck(req.cid, contact.id, calc.total);
+        if (credit?.is_blocked && !(b.override_credit === true && req.user.role === 'admin'))
+          throw new HttpError(403, credit.block_reason || 'El cliente está bloqueado para ventas a crédito.', 'credit_blocked', { block_reason: credit.block_reason });
+        if (b.override_credit === true && req.user.role !== 'admin') throw new HttpError(403, 'Solo un administrador puede autorizar una excepción de crédito.');
+        if (b.override_credit === true && req.user.role === 'admin') auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'credit_override', entity: 'sales_doc', entityId: doc.id,
+          after: { contact_id: contact.id, amount: calc.total, reason: credit?.block_reason || 'Excepción explícita solicitada por administrador.' } });
+      }
       status = 'open';
       number = takeNumber(req.cid, resolveTemplate(req.cid, type, b.template_id || doc.template_id), date);
     }

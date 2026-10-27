@@ -24,6 +24,7 @@ test('derives metrics and series from supplied data only', () => {
   const result = deriveFiscalProMetrics({ salesTotal: 1200, taxes: 200, itemsSold: 3, clients: 4, change: 10, invoiceCount: 2, returns: 50, receivable: { total: 100, current: 40, overdue: 60, current_n: 2, overdue_n: 3 }, series: [{ date: '2026-10-01', total: 1200 }], previousSeries: [{ date: '2026-09-01', total: 900 }] }, { salesMonth: 1000, expensesMonth: 600 });
   assert.equal(result.netSales, 1000);
   assert.equal(result.avgTicket, 600);
+  assert.equal(result.invoiceCount, 2);
   assert.equal(result.profitMarginPct, 40);
   assert.equal(result.collectionRate, 40);
   assert.equal(result.returnsTotal, 50);

@@ -4328,17 +4328,17 @@
   color: #0f766e;
   margin-bottom: 8px;
 }
-.doc-lines {
+.cs-doc-back-card .doc-lines {
   display: grid;
   gap: 6px;
 }
-.doc-lines i {
+.cs-doc-back-card .doc-lines i {
   display: block;
   height: 6px;
   border-radius: 4px;
   background: #e2e8f0;
 }
-.doc-lines i:last-child { width: 65%; }
+.cs-doc-back-card .doc-lines i:last-child { width: 65%; }
 .cs-doc-back-card.doc-left {
   transform: rotate(-10deg) translate(-46px, 6px);
 }

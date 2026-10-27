@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, Plus, Printer, Trash2, Wallet } from 'lucide-react';
+import { Ban, Download, FileText, MessageCircle, Plus, Printer, Trash2, Wallet } from 'lucide-react';
 import { api, newIdempotencyKey, qs } from '../lib/api';
-import { fdate, money, PAYMENT_METHODS, round2, today } from '../lib/format';
+import { downloadText, fdate, formatRnc, money, PAYMENT_METHODS, round2, today, toCSV } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { useCan } from '../lib/permissions';
 import {
@@ -23,7 +23,7 @@ export function PaymentModal({ direction, contactId, docId, onClose, onSaved }: 
   const { isSimple } = useUiMode();
   const isIn = direction === 'in';
   const docBase = isIn ? '/sales/invoice' : '/purchases/bill';
-  const { data: contacts } = useFetch<any[]>(`/contacts?type=${isIn ? 'client' : 'provider'}`);
+  const { data: contacts, setData: setContacts } = useFetch<any[]>(`/contacts?type=${isIn ? 'client' : 'provider'}`);
   const { data: accounts } = useFetch<any[]>('/bank-accounts');
   const { data: categories } = useFetch<any[]>(isIn ? null : '/expense-categories');
   const [mode, setMode] = useState<'docs' | 'direct'>('docs');
@@ -96,7 +96,24 @@ export function PaymentModal({ direction, contactId, docId, onClose, onSaved }: 
           <Field label={isIn ? 'Cliente' : `Proveedor${mode === 'direct' ? ' (opcional)' : ''}`}>
             {contacts ? (
               <Combo items={contacts} value={contact} onChange={(c) => { setContact(c?.id ?? null); setAmounts({}); }}
-                label={(c) => c.name} meta={(c) => c.identification || ''} placeholder="Buscar…" />
+                label={(c) => c.name} meta={(c) => c.identification || ''} placeholder="Buscar…"
+                onCreate={async (t) => {
+                  const trimmed = t.trim();
+                  if (!trimmed) return;
+                  try {
+                    const res = await api.post<any>('/contacts', {
+                      name: trimmed,
+                      is_client: isIn ? 1 : 0,
+                      is_provider: isIn ? 0 : 1,
+                      id_type: 'RNC',
+                    });
+                    setContacts((old) => [...(old || []), res]);
+                    setContact(res.id);
+                    toast(`${isIn ? 'Cliente' : 'Proveedor'} "${trimmed}" creado`);
+                  } catch (e: any) {
+                    toast(e.message, 'error');
+                  }
+                }} />
             ) : <input className="input" disabled />}
           </Field>
           <Field label="Cuenta bancaria o caja">
@@ -131,7 +148,7 @@ export function PaymentModal({ direction, contactId, docId, onClose, onSaved }: 
           <>
             <div className="table-wrap">
               <table className="table doc-lines">
-                <thead><tr><th>Categoría de gasto</th><th>Descripción</th><th className="num" style={{ width: 150 }}>Monto</th><th /></tr></thead>
+                <thead><tr><th style={{ width: '38%' }}>Categoría de gasto</th><th>Descripción</th><th className="num" style={{ width: 140 }}>Monto</th><th style={{ width: 44 }} /></tr></thead>
                 <tbody>
                   {direct.map((l, idx) => {
                     const upd = (p: any) => setDirect(direct.map((x, i) => (i === idx ? { ...x, ...p } : x)));
@@ -179,6 +196,7 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
   const { isSimple } = useUiMode();
   const can = useCan(); const writable = can(direction === 'in' ? 'sales' : 'purchases', 'write');
   const nav = useNavigate();
+  const toast = useToast();
   const [sp, setSp] = useSearchParams();
   const page = Math.max(1, Number(sp.get('page')) || 1);
   const sizeValue = Number(sp.get('size')) || 25;
@@ -256,13 +274,63 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
     { key: 'status', label: 'Estado', render: (p) => p.status === 'void'
       ? <span className="badge danger payment-status">Anulado</span>
       : <span className="badge success payment-status">Registrado</span> },
+    {
+      key: 'actions', label: '', className: 'num',
+      render: (p) => (
+        <button
+          type="button"
+          className="btn ghost icon sm"
+          title="Ver o imprimir comprobante"
+          onClick={(e) => {
+            e.stopPropagation();
+            nav(`${base}/${p.id}`);
+          }}
+        >
+          <Printer size={15} />
+        </button>
+      ),
+    },
   ];
+
+  const exportPaymentsCSV = () => {
+    if (!rows || !rows.length) return;
+    const cols = [
+      { key: 'number', label: 'Número' },
+      { key: 'date', label: 'Fecha' },
+      { key: 'contact_name', label: isIn ? 'Cliente' : 'Proveedor' },
+      { key: 'account_name', label: 'Cuenta' },
+      { key: 'method', label: 'Método' },
+      { key: 'amount', label: 'Monto' },
+      { key: 'status', label: 'Estado' },
+    ];
+    downloadText(`comprobantes_${direction}_${today()}.csv`, toCSV(rows, cols), 'text/csv');
+    toast('Listado de comprobantes exportado a CSV');
+  };
 
   return (
     <>
-      <PageHeader title={isIn ? 'Recibos de Caja (Cobros)' : 'Comprobantes de Egreso (Pagos)'}
+      <PageHeader
+        title={isIn ? 'Recibos de Caja (Cobros)' : 'Comprobantes de Egreso (Pagos)'}
         sub={isIn ? 'Gestión y control de pagos recibidos de clientes' : 'Comprobantes de desembolso a proveedores y gastos'}
-        actions={writable ? <button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> {isIn ? 'Nuevo cobro' : (isSimple ? 'Nuevo gasto' : 'Nuevo pago')}</button> : undefined} />
+        actions={
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={exportPaymentsCSV}
+              disabled={!rows?.length}
+              title="Exportar listado a CSV"
+            >
+              <Download size={15} /> Exportar CSV
+            </button>
+            {writable && (
+              <button className="btn primary" onClick={() => setOpen(true)}>
+                <Plus size={16} /> {isIn ? 'Nuevo cobro' : (isSimple ? 'Nuevo gasto' : 'Nuevo pago')}
+              </button>
+            )}
+          </div>
+        }
+      />
 
       <div className="doc-kpis-bar payments-kpis">
         <div className={`card doc-kpi-card ${isIn ? 'payment-kpi-in' : 'payment-kpi-out'}`}>
@@ -326,129 +394,293 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
 }
 
 export function PaymentView({ direction }: { direction: 'in' | 'out' }) {
-  const can = useCan(); const writable = can(direction === 'in' ? 'sales' : 'purchases','write');
+  const can = useCan(); const writable = can(direction === 'in' ? 'sales' : 'purchases', 'write');
   const { id } = useParams();
   const toast = useToast();
   const { company } = useAuth();
   const { confirm, dialog } = useConfirm();
   const { data: p, error, reload } = useFetch<any>(`/payments/${direction}/${id}`);
+  const [format, setFormat] = useState<'letter' | 'ticket'>('letter');
+
   if (error) return <ErrorBox error={error} />;
   if (!p) return <Loading />;
   const isIn = direction === 'in';
+
   const voidIt = async () => {
     if (!(await confirm('¿Anular este pago? Los documentos asociados volverán a quedar pendientes.'))) return;
-    try { await api.post(`/payments/${direction}/${p.id}/void`); toast('Pago anulado'); reload(); } catch (e: any) { toast(e.message, 'error'); }
+    try {
+      await api.post(`/payments/${direction}/${p.id}/void`);
+      toast('Pago anulado');
+      reload();
+    } catch (e: any) {
+      toast(e.message, 'error');
+    }
   };
+
+  const printReceipt = () => {
+    if (format === 'ticket') {
+      document.body.classList.add('ticket-print-active');
+      window.print();
+      document.body.classList.remove('ticket-print-active');
+    } else {
+      window.print();
+    }
+  };
+
+  const shareReceiptWhatsApp = () => {
+    const rawPhone = p.contact_phone || p.contact_mobile || '';
+    const cleanPhone = rawPhone.replace(/\D/g, '');
+    const wa = cleanPhone.length === 10 ? `1${cleanPhone}` : cleanPhone;
+    let text = `Estimado/a *${p.contact_name || ''}*, le confirmamos que hemos registrado su pago de *${money(p.amount)}* mediante *${PAYMENT_METHODS[p.method] || p.method}*.\n\n`;
+    text += `*Recibo de Caja:* ${p.number}\n*Fecha:* ${fdate(p.date)}\n*Empresa:* ${company?.name || 'CUÁDRATE'}\n\n`;
+    text += `¡Muchas gracias por su preferencia!`;
+    const url = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
   return (
     <>
       <div className="page-head no-print">
         <div>
-          <div className="small"><Link to={isIn ? '/ingresos/pagos' : '/gastos/pagos'}>← Volver a {isIn ? 'Recibos de caja' : 'Comprobantes de egreso'}</Link></div>
-          <h1 style={{ marginTop: 4 }}>{isIn ? 'Recibo de Caja' : 'Comprobante de Egreso'} {p.number}</h1>
+          <div className="small">
+            <Link to={isIn ? '/ingresos/pagos' : '/gastos/pagos'}>
+              ← Volver a {isIn ? 'Recibos de caja' : 'Comprobantes de egreso'}
+            </Link>
+          </div>
+          <h1 style={{ marginTop: 4 }}>
+            {isIn ? 'Recibo de Caja' : 'Comprobante de Egreso'} {p.number}
+          </h1>
         </div>
-        <div className="row wrap">
-          {writable && p.status !== 'void' && <button className="btn danger" onClick={voidIt}><Ban size={15} /> Anular comprobante</button>}
-          <button className="btn" onClick={() => window.print()}><Printer size={15} /> Imprimir</button>
+
+        <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+          {/* Selector de formato Carta vs Ticket */}
+          <div className="tabs" style={{ marginBottom: 0, borderBottom: 'none' }}>
+            <button
+              type="button"
+              className={format === 'letter' ? 'active' : ''}
+              onClick={() => setFormat('letter')}
+            >
+              Carta (8.5x11)
+            </button>
+            <button
+              type="button"
+              className={format === 'ticket' ? 'active' : ''}
+              onClick={() => setFormat('ticket')}
+            >
+              Ticket POS (80mm)
+            </button>
+          </div>
+
+          {isIn && (
+            <button
+              type="button"
+              className="btn btn-whatsapp"
+              onClick={shareReceiptWhatsApp}
+              title="Compartir recibo por WhatsApp"
+            >
+              <MessageCircle size={15} /> WhatsApp
+            </button>
+          )}
+
+          {writable && p.status !== 'void' && (
+            <button type="button" className="btn danger" onClick={voidIt}>
+              <Ban size={15} /> Anular comprobante
+            </button>
+          )}
+
+          <button type="button" className="btn primary" onClick={printReceipt}>
+            <Printer size={15} /> Imprimir {format === 'ticket' ? 'Ticket' : 'Recibo'}
+          </button>
         </div>
       </div>
 
-      <div className="paper">
-        <div className="doc-head">
-          <div>
-            {company?.logo && <img src={company.logo} alt={company.name} className="doc-company-logo" />}
-            <h2 className="doc-company-name">{company?.name || 'CUÁDRATE'}</h2>
-            {company?.rnc && <div className="doc-rnc-pill">RNC: {company.rnc}</div>}
-            <div className="doc-company-info">
-              {company?.address && <div>{company.address}</div>}
-              {(company?.phone || company?.email) && <div>{[company.phone, company.email].filter(Boolean).join(' · ')}</div>}
-            </div>
-          </div>
-          <div className="doc-fiscal-box">
-            <div className="doc-fiscal-tag">{isIn ? 'Recibo de Caja' : 'Comprobante de Egreso'}</div>
-            <div className="doc-ncf-title mono">{p.number}</div>
-            <div className="doc-validity">Fecha de operación: <span className="mono">{fdate(p.date)}</span></div>
-            <div className="doc-stamp-wrap">
-              {p.status === 'void' ? (
-                <span className="stamp-void">ANULADO</span>
-              ) : (
-                <span className="stamp-paid">REGISTRADO</span>
+      {format === 'ticket' ? (
+        /* Vista Formato Ticket Térmico 80mm */
+        <div className="receipt-ticket-wrapper">
+          <div className="receipt-ticket">
+            <div className="receipt-ticket-center">
+              {company?.logo && (
+                <img
+                  src={company.logo}
+                  alt={company.name}
+                  style={{ height: 36, marginBottom: 4, objectFit: 'contain' }}
+                />
               )}
-            </div>
-          </div>
-        </div>
+              <div style={{ fontWeight: 'bold', fontSize: 14 }}>{company?.name || 'CUÁDRATE'}</div>
+              {company?.rnc && <div>RNC: {formatRnc(company.rnc)}</div>}
+              {company?.address && <div style={{ fontSize: 11 }}>{company.address}</div>}
+              {company?.phone && <div style={{ fontSize: 11 }}>Tel: {company.phone}</div>}
 
-        <div className="doc-meta-cards">
-          <div className="doc-meta-card">
-            <div className="doc-meta-card-title">{isIn ? 'Recibido de:' : 'Pagado a:'}</div>
-            <div className="doc-meta-contact-name">{p.contact_name || 'Sin especificar'}</div>
+              <div className="receipt-ticket-divider" />
+              <div style={{ fontWeight: 'bold', fontSize: 13 }}>
+                {isIn ? 'RECIBO DE CAJA' : 'COMPROBANTE DE EGRESO'}
+              </div>
+              <div className="mono font-semibold">{p.number}</div>
+              <div>Fecha: {fdate(p.date)}</div>
+              <div style={{ marginTop: 2 }}>
+                Estado: <strong>{p.status === 'void' ? 'ANULADO' : 'APLICADO'}</strong>
+              </div>
+            </div>
+
+            <div className="receipt-ticket-divider" />
+            <div>
+              <strong>{isIn ? 'Recibido de:' : 'Pagado a:'}</strong>
+            </div>
+            <div style={{ fontWeight: 600 }}>{p.contact_name || 'Consumidor final'}</div>
             {p.contact_identification && (
-              <div style={{ marginTop: 4 }}>
-                <span className="doc-rnc-badge">ID: {p.contact_identification}</span>
+              <div style={{ fontSize: 11 }}>
+                ID/RNC: <span className="mono">{formatRnc(p.contact_identification)}</span>
               </div>
             )}
-          </div>
-          <div className="doc-meta-card">
-            <div className="doc-meta-card-title">Detalles de la Transacción</div>
-            <div className="doc-meta-details-grid">
-              <span className="muted">Cuenta:</span>
-              <span style={{ fontWeight: 600 }}>{p.account_name}</span>
-              <span className="muted">Método:</span>
+
+            <div className="receipt-ticket-divider" />
+            <div>
+              <strong>Concepto / Documentos:</strong>
+            </div>
+            {p.allocations?.map((a: any) => (
+              <div key={a.id} className="receipt-ticket-row">
+                <span>{a.sales_number || a.purchase_ncf || a.purchase_number || a.category_name || 'Pago'}</span>
+                <span className="mono">{money(a.amount)}</span>
+              </div>
+            ))}
+
+            <div className="receipt-ticket-divider" />
+            <div className="receipt-ticket-row receipt-ticket-total">
+              <span>TOTAL {isIn ? 'COBRADO' : 'PAGADO'}:</span>
+              <span className="mono">{money(p.amount)}</span>
+            </div>
+            <div className="receipt-ticket-row" style={{ fontSize: 11 }}>
+              <span>Método:</span>
               <span>{PAYMENT_METHODS[p.method] || p.method}</span>
-              <span className="muted">Fecha:</span>
-              <span className="mono">{fdate(p.date)}</span>
+            </div>
+            <div className="receipt-ticket-row" style={{ fontSize: 11 }}>
+              <span>Cuenta/Caja:</span>
+              <span>{p.account_name}</span>
+            </div>
+            {p.notes && (
+              <div style={{ fontSize: 11, marginTop: 4, fontStyle: 'italic' }}>
+                Nota: {p.notes}
+              </div>
+            )}
+
+            <div className="receipt-ticket-divider" />
+            <div className="receipt-ticket-center" style={{ marginTop: 14, fontSize: 11 }}>
+              <div>_________________________________</div>
+              <div style={{ marginTop: 2 }}>Firma y Sello de Recibido</div>
+              <div style={{ marginTop: 10, fontWeight: 'bold' }}>¡Gracias por su preferencia!</div>
             </div>
           </div>
         </div>
+      ) : (
+        /* Vista Formato Carta 8.5x11 Estándar */
+        <div className="paper">
+          <div className="doc-head">
+            <div>
+              {company?.logo && <img src={company.logo} alt={company.name} className="doc-company-logo" />}
+              <h2 className="doc-company-name">{company?.name || 'CUÁDRATE'}</h2>
+              {company?.rnc && <div className="doc-rnc-pill">RNC: {formatRnc(company.rnc)}</div>}
+              <div className="doc-company-info">
+                {company?.address && <div>{company.address}</div>}
+                {(company?.phone || company?.email) && (
+                  <div>{[company.phone, company.email].filter(Boolean).join(' · ')}</div>
+                )}
+              </div>
+            </div>
+            <div className="doc-fiscal-box">
+              <div className="doc-fiscal-tag">{isIn ? 'Recibo de Caja' : 'Comprobante de Egreso'}</div>
+              <div className="doc-ncf-title mono">{p.number}</div>
+              <div className="doc-validity">
+                Fecha de operación: <span className="mono">{fdate(p.date)}</span>
+              </div>
+              <div className="doc-stamp-wrap">
+                {p.status === 'void' ? (
+                  <span className="stamp-void">ANULADO</span>
+                ) : (
+                  <span className="stamp-paid">REGISTRADO</span>
+                )}
+              </div>
+            </div>
+          </div>
 
-        <div className="table-wrap" style={{ margin: '20px 0' }}>
-          <table className="table doc-lines">
-            <thead>
-              <tr>
-                <th>Concepto / Documento Aplicado</th>
-                <th className="num">Total Documento</th>
-                <th className="num">Monto Aplicado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.allocations.map((a: any) => (
-                <tr key={a.id}>
-                  <td>
-                    {a.sales_number ? (
-                      <Link to={`/ingresos/facturas/${a.sales_doc_id}`} style={{ fontWeight: 600 }}>
-                        Factura de venta {a.sales_number}
-                      </Link>
-                    ) : a.purchase_number ? (
-                      <Link to={`/gastos/facturas/${a.purchase_doc_id}`} style={{ fontWeight: 600 }}>
-                        Factura de compra {a.purchase_ncf || a.purchase_number}
-                      </Link>
-                    ) : (
-                      <span>{a.category_name}{a.description ? ` · ${a.description}` : ''}</span>
-                    )}
-                  </td>
-                  <td className="num"><span className="mono">{a.sales_total ? money(a.sales_total) : a.purchase_total ? money(a.purchase_total) : '—'}</span></td>
-                  <td className="num"><span className="mono font-semibold">{money(a.amount)}</span></td>
+          <div className="doc-meta-cards">
+            <div className="doc-meta-card">
+              <div className="doc-meta-card-title">{isIn ? 'Recibido de:' : 'Pagado a:'}</div>
+              <div className="doc-meta-contact-name">{p.contact_name || 'Sin especificar'}</div>
+              {p.contact_identification && (
+                <div style={{ marginTop: 4 }}>
+                  <span className="doc-rnc-badge">ID: {formatRnc(p.contact_identification)}</span>
+                </div>
+              )}
+            </div>
+            <div className="doc-meta-card">
+              <div className="doc-meta-card-title">Detalles de la Transacción</div>
+              <div className="doc-meta-details-grid">
+                <span className="muted">Cuenta:</span>
+                <span style={{ fontWeight: 600 }}>{p.account_name}</span>
+                <span className="muted">Método:</span>
+                <span>{PAYMENT_METHODS[p.method] || p.method}</span>
+                <span className="muted">Fecha:</span>
+                <span className="mono">{fdate(p.date)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="table-wrap" style={{ margin: '20px 0' }}>
+            <table className="table doc-lines">
+              <thead>
+                <tr>
+                  <th>Concepto / Documento Aplicado</th>
+                  <th className="num">Total Documento</th>
+                  <th className="num">Monto Aplicado</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {p.allocations.map((a: any) => (
+                  <tr key={a.id}>
+                    <td>
+                      {a.sales_number ? (
+                        <Link to={`/ingresos/facturas/${a.sales_doc_id}`} style={{ fontWeight: 600 }}>
+                          Factura de venta {a.sales_number}
+                        </Link>
+                      ) : a.purchase_number ? (
+                        <Link to={`/gastos/facturas/${a.purchase_doc_id}`} style={{ fontWeight: 600 }}>
+                          Factura de compra {a.purchase_ncf || a.purchase_number}
+                        </Link>
+                      ) : (
+                        <span>{a.category_name}{a.description ? ` · ${a.description}` : ''}</span>
+                      )}
+                    </td>
+                    <td className="num">
+                      <span className="mono">
+                        {a.sales_total ? money(a.sales_total) : a.purchase_total ? money(a.purchase_total) : '—'}
+                      </span>
+                    </td>
+                    <td className="num">
+                      <span className="mono font-semibold">{money(a.amount)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
-          <div className="doc-totals-box" style={{ width: 280 }}>
-            <div className="row" style={{ justifyContent: 'space-between', fontSize: 16, fontWeight: 750, color: 'var(--brand)' }}>
-              <span>Total Aplicado:</span>
-              <span className="mono"><AnimatedMoney value={p.amount} /></span>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <div className="doc-totals-box" style={{ width: 280 }}>
+              <div className="row" style={{ justifyContent: 'space-between', fontSize: 16, fontWeight: 750, color: 'var(--brand)' }}>
+                <span>Total Aplicado:</span>
+                <span className="mono"><AnimatedMoney value={p.amount} /></span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {p.notes && (
-          <div style={{ marginTop: 24, padding: '12px 16px', background: 'var(--slate-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
-            <div className="muted small" style={{ fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>Observaciones:</div>
-            <div style={{ fontSize: 13 }}>{p.notes}</div>
-          </div>
-        )}
-      </div>
+          {p.notes && (
+            <div style={{ marginTop: 24, padding: '12px 16px', background: 'var(--slate-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
+              <div className="muted small" style={{ fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>Observaciones:</div>
+              <div style={{ fontSize: 13 }}>{p.notes}</div>
+            </div>
+          )}
+        </div>
+      )}
       {dialog}
     </>
   );

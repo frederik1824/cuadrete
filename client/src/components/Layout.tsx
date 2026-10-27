@@ -12,7 +12,7 @@ import { LegalAcceptanceModal, LegalFooter } from '../pages/Legal';
 import NotificationsBell from './NotificationsBell';
 import { ADVANCED_NAV, NavItem, NavSection, SIMPLE_NAV } from '../lib/navigation';
 import { useUiMode } from '../lib/mode';
-import { normalizeSkin, normalizeUserSkin, resolveSkin, SKINS, SKIN_STORAGE_KEY } from '../lib/skin.mjs';
+import { useSkin, SKINS, SKIN_STORAGE_KEY } from '../lib/skin-context';
 
 export const QUICK: { title: string; items: [string, string][] }[] = [
   { title: 'Ingresos y Ventas', items: [['Factura de venta', '/ingresos/facturas/nueva'], ['Pago recibido', '/ingresos/pagos?nuevo=1'], ['Nota de crédito', '/ingresos/notas-credito/nueva'], ['Nota de débito', '/ingresos/notas-debito/nueva'], ['Anticipo de cliente', '/ingresos/anticipos?nuevo=1'], ['Cotización', '/ingresos/cotizaciones/nueva'], ['Conduce', '/ingresos/conduces/nueva']] },
@@ -153,14 +153,7 @@ export default function Layout() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
     try { return (localStorage.getItem('devs_erp_theme') as 'light' | 'dark' | 'system') || 'system'; } catch { return 'system'; }
   });
-  const [skinChoice, setSkinChoice] = useState(() => { try { return normalizeUserSkin(localStorage.getItem(SKIN_STORAGE_KEY)); } catch { return 'company'; } });
-  const [cachedCompanySkin, setCachedCompanySkin] = useState(() => { try { return normalizeSkin(localStorage.getItem('devs_erp_company_skin')); } catch { return 'default'; } });
-  const skin = resolveSkin(skinChoice, company?.ui_skin || cachedCompanySkin);
-  useEffect(() => {
-    if (!company?.ui_skin) return;
-    setCachedCompanySkin(normalizeSkin(company.ui_skin));
-    try { localStorage.setItem('devs_erp_company_skin', company.ui_skin); } catch { /* noop */ }
-  }, [company?.ui_skin]);
+  const { skin, skinChoice, setSkinChoice, appliedSkin, setAppliedSkin } = useSkin();
   // Tema efectivo (si el usuario eligió «Sistema», se sigue la preferencia del equipo) para el botón rápido de la barra superior
   const [prefersDark, setPrefersDark] = useState(() => { try { return window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
   useEffect(() => {
@@ -178,7 +171,10 @@ export default function Layout() {
   }, [theme]);
 
   const isInitialSkinMount = useRef(true);
-  const appliedSkinRef = useRef<string>('default');
+  const appliedSkinRef = useRef<string>(appliedSkin);
+  useEffect(() => {
+    appliedSkinRef.current = appliedSkin;
+  }, [appliedSkin]);
   const [themeLoader, setThemeLoader] = useState<{
     targetSkin: string;
     targetLabel: string;
@@ -194,13 +190,16 @@ export default function Layout() {
 
     if (isInitialSkinMount.current) {
       isInitialSkinMount.current = false;
-      appliedSkinRef.current = currentAttr;
-      try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
+      appliedSkinRef.current = skin;
+      if (currentAttr !== skin) {
+        if (skin !== 'default') root.setAttribute('data-skin', skin);
+        else root.removeAttribute('data-skin');
+        setAppliedSkin(skin);
+      }
       return;
     }
 
     if (skin === appliedSkinRef.current) {
-      try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
       return;
     }
 
@@ -215,8 +214,6 @@ export default function Layout() {
       stepText: 'Iniciando personalización de entorno...',
       closing: false,
     });
-
-    try { localStorage.setItem(SKIN_STORAGE_KEY, skinChoice); } catch { /* noop */ }
 
     const startTime = Date.now();
     const DURATION = 3200; // 3.2s para llenar la barra de progreso
@@ -240,6 +237,7 @@ export default function Layout() {
         const updateSkin = () => {
           if (targetSkin !== 'default') root.setAttribute('data-skin', targetSkin);
           else root.removeAttribute('data-skin');
+          setAppliedSkin(targetSkin);
         };
 
         root.classList.add('skin-switching');
@@ -262,7 +260,7 @@ export default function Layout() {
     }, 40);
 
     return () => clearInterval(interval);
-  }, [skin, skinChoice]);
+  }, [skin, setAppliedSkin]);
   useEffect(() => {
     const markIconsDecorative = () => document.querySelectorAll('svg.lucide:not([aria-hidden])').forEach((icon) => {
       icon.setAttribute('aria-hidden', 'true');
@@ -530,8 +528,8 @@ export default function Layout() {
                   <div className="theme-picker" role="group" aria-label="Estilo visual">
                     <span>Estilo visual</span>
                     <div className="theme-picker-options skin-picker-options">
-                      <button type="button" title="Usar el estilo de la empresa" aria-pressed={skinChoice === 'company'} onClick={() => setSkinChoice('company')}>Empresa</button>
-                      {SKINS.map(({ id, label, description }) => <button type="button" key={id} title={description} aria-label={label} aria-pressed={skinChoice === id} onClick={() => setSkinChoice(id)}>{label}</button>)}
+                      <button type="button" title="Usar el estilo de la empresa" aria-pressed={skinChoice === 'company'} onClick={() => { setSkinChoice('company'); setUserMenu(false); }}>Empresa</button>
+                      {SKINS.map(({ id, label, description }) => <button type="button" key={id} title={description} aria-label={label} aria-pressed={skinChoice === id} onClick={() => { setSkinChoice(id); setUserMenu(false); }}>{label}</button>)}
                     </div>
                   </div>
                 </div>
@@ -568,7 +566,9 @@ export default function Layout() {
             </div>;
           })()}
           {isSimple && !noticeDismissed && !['/', '/ingresos/facturas', '/ingresos/pagos', '/gastos/pagos', '/pos', '/contactos', '/inventario/items', '/reportes', '/configuracion'].some((base) => loc.pathname === base || (base !== '/' && loc.pathname.startsWith(`${base}/`))) && !['/perfil', '/plan', '/ayuda', '/guias', '/primeros-pasos', '/elegir-modo'].some((base) => loc.pathname === base || loc.pathname.startsWith(`${base}/`)) && <div className="simple-mode-notice" role="status"><span>Estás en una pantalla del modo Avanzado.</span>{user?.role === 'admin' && <Link to="/configuracion?tab=modo">Cambiar a modo Avanzado</Link>}<Link to="/">Volver al inicio</Link><button type="button" aria-label="Descartar aviso" onClick={() => { try { sessionStorage.setItem('simple-advanced-banner-dismissed', '1'); } catch { /* noop */ } setNoticeDismissed(true); }}>×</button></div>}
-          {(() => { const module = moduleForPath(loc.pathname); return module === 'dashboard' ? (isDashboardAccessible(user) ? <Outlet /> : <NoAccess />) : module && !canUser(user, module) ? <NoAccess /> : <Outlet />; })()}
+          <div key={loc.pathname} className="route-page-container">
+            {(() => { const module = moduleForPath(loc.pathname); return module === 'dashboard' ? (isDashboardAccessible(user) ? <Outlet /> : <NoAccess />) : module && !canUser(user, module) ? <NoAccess /> : <Outlet />; })()}
+          </div>
           <LegalFooter />
         </main>
       </div>
@@ -584,8 +584,7 @@ export default function Layout() {
           <div className="skin-loader-card">
             <div className="skin-loader-glow" aria-hidden="true" />
             <div className="skin-loader-badge" aria-hidden="true">
-              <div className="skin-loader-spinner" />
-              <CuadrateMark size={32} tone="dark" className="skin-loader-icon" />
+              <CuadrateMark size={46} tone="light" animate="loop" className="skin-loader-icon" />
             </div>
             <div className="skin-loader-pretitle">Personalizando Entorno</div>
             <h3 className="skin-loader-title">{themeLoader.targetLabel}</h3>

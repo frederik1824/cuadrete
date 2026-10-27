@@ -21,5 +21,5 @@ export function deriveFiscalProMetrics(d = {}, extra = {}) {
   const returnsTotal = value(d?.returns ?? d?.returnsTotal ?? extra?.returns ?? extra?.returnsTotal);
   const series = Array.isArray(d?.series) ? d.series.filter((s) => value(s?.total) !== null).map((s) => ({ date: s.date, total: value(s.total) })) : [];
   const previousSeries = Array.isArray(d?.previousSeries) ? d.previousSeries.filter((s) => value(s?.total) !== null).map((s) => ({ date: s.date, total: value(s.total) })) : [];
-  return { salesTotal, taxesTotal, netSales: salesTotal === null || taxesTotal === null ? null : Math.max(0, salesTotal - taxesTotal), itemsSold, clientsCount, changePct: value(d?.change), recTotal, recCurrent, recOverdue, receivableDocs, netOperating, profitMarginPct, avgTicket, collectionRate, returnsTotal, series, previousSeries };
+  return { salesTotal, taxesTotal, netSales: salesTotal === null || taxesTotal === null ? null : Math.max(0, salesTotal - taxesTotal), itemsSold, clientsCount, changePct: value(d?.change), recTotal, recCurrent, recOverdue, receivableDocs, netOperating, profitMarginPct, avgTicket, collectionRate, returnsTotal, invoiceCount, series, previousSeries };
 }

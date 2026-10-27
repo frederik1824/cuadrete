@@ -75,6 +75,9 @@ const TEMPLATES: [string, string, string][] = [
   ['classic', 'Clásica', 'Sobria, con líneas finas y el color en el número del comprobante.'],
   ['modern', 'Moderna', 'Encabezado y tabla con tu color de marca.'],
   ['compact', 'Compacta', 'Menos espacios, ideal para facturas con muchas líneas.'],
+  ['esencia', 'Esencia Minimalista', 'Diseño limpio y aireado, tipografía refinada y acentos sutiles de la marca.'],
+  ['vanguardia', 'Vanguardia', 'Estilo corporativo prémium con acentos geométricos y contraste elevado.'],
+  ['fiscalpro', 'Rubí DGII', 'Estructura formal de alta densidad certificada para cumplimiento tributario.'],
 ];
 
 export function PrintTab() {

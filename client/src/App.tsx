@@ -43,6 +43,7 @@ const Attributes = lazy(() => import('./pages/Inventory').then((m) => ({ default
 const Warehouses = lazy(() => import('./pages/Inventory').then((m) => ({ default: m.Warehouses })));
 const EcfWizard = lazy(() => import('./pages/EcfWizard'));
 const PlanPage = lazy(() => import('./pages/Plan'));
+const PublicDocPortal = lazy(() => import('./pages/PublicDocPortal').then((m) => ({ default: m.PublicDocPortal })));
 const Profile = lazy(() => import('./pages/Profile'));
 const ImportCenter = lazy(() => import('./pages/ImportCenter'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
@@ -95,6 +96,8 @@ export default function App() {
       {!user && <Route path="/" element={<Landing />} />}
       <Route path="/precios" element={<Landing />} />
       {['terminos', 'privacidad', 'cookies', 'tratamiento-datos', 'uso-aceptable', 'pagos-reembolsos', 'sla'].map((slug) => <Route key={slug} path={`/${slug}`} element={<LegalPage />} />)}
+      <Route path="/f/:token" element={<PublicDocPortal />} />
+      <Route path="/publico/factura/:token" element={<PublicDocPortal />} />
       <Route path="/seguridad/2fa" element={<Private><MfaSetup /></Private>} />
       <Route path="/elegir-modo" element={<Private><ModeSelect /><LegalAcceptanceModal /></Private>} />
       <Route path="/pos" element={<Private><Pos /><LegalAcceptanceModal /></Private>} />

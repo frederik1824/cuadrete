@@ -825,6 +825,17 @@ CREATE TABLE IF NOT EXISTS price_list_items (
   price REAL NOT NULL,
   PRIMARY KEY (list_id, item_id)
 );
+CREATE TABLE IF NOT EXISTS item_price_tiers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  min_quantity REAL NOT NULL CHECK(min_quantity > 0),
+  max_quantity REAL CHECK(max_quantity IS NULL OR max_quantity >= min_quantity),
+  price REAL NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(item_id, min_quantity)
+);
+CREATE INDEX IF NOT EXISTS idx_item_price_tiers_item ON item_price_tiers(item_id);
 CREATE TABLE IF NOT EXISTS item_images (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL REFERENCES companies(id),
@@ -903,8 +914,11 @@ addColumn('items', 'variant_label', 'TEXT');
 addColumn('items', 'has_variants', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('items', 'allow_negative', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('items', 'thumb', 'TEXT');
+addColumn('item_price_tiers', 'max_quantity', 'REAL');
 addColumn('contacts', 'price_list_id', 'INTEGER REFERENCES price_lists(id)');
 addColumn('contacts', 'system_key', 'TEXT');
+addColumn('contacts', 'grace_days', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('contacts', 'block_on_overdue', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('companies', 'logo', 'TEXT');
 addColumn('companies', 'print_settings', 'TEXT');
 addColumn('companies', 'ecf_settings', 'TEXT');
@@ -1190,6 +1204,22 @@ CREATE INDEX IF NOT EXISTS idx_retention_contacts_company_date ON retention_cont
 CREATE TABLE IF NOT EXISTS company_comm_prefs (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id) ON DELETE CASCADE, marketing_opt_out INTEGER NOT NULL DEFAULT 0, opted_out_at TEXT);
 CREATE TABLE IF NOT EXISTS resource_usage_daily (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE, day TEXT NOT NULL, rows_total INTEGER, docs_total INTEGER, attachments_bytes INTEGER, db_bytes_estimated INTEGER, ops_30d INTEGER, UNIQUE(company_id,day));
 CREATE INDEX IF NOT EXISTS idx_resource_daily_company_day ON resource_usage_daily(company_id,day);
+CREATE TABLE IF NOT EXISTS customer_payment_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  doc_id INTEGER NOT NULL REFERENCES sales_docs(id) ON DELETE CASCADE,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  bank_name TEXT,
+  reference TEXT NOT NULL,
+  date TEXT NOT NULL,
+  notes TEXT,
+  receipt_img TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_customer_payment_reports ON customer_payment_reports(company_id, doc_id);
+CREATE INDEX IF NOT EXISTS idx_customer_payment_reports_status ON customer_payment_reports(company_id, status);
 ANALYZE;
 PRAGMA optimize;
 `);

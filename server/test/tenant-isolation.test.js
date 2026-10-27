@@ -9,6 +9,7 @@ const tempDir = mkdtempSync(path.join(tmpdir(), 'devs-tenant-'));
 process.env.DB_PATH = path.join(tempDir, 'test.db');
 const { app } = await import('../src/index.js');
 const { get, insert } = await import('../src/db.js');
+const { hashToken } = await import('../src/lib.js');
 
 function makeResponse(resolve, reject) {
   const res = Object.create(app.response);
@@ -49,6 +50,8 @@ const ROUTE_EXEMPTIONS = new Set([
   'POST /api/public/ecf/:rnc/fe/autenticacion/api/validacioncertificado',
   'POST /api/public/ecf/:rnc/fe/autenticacion/api/validarsemilla',
   'POST /api/public/ecf/:rnc/fe/recepcion/api/ecf', 'POST /api/public/ecf/:rnc/fe/aprobacioncomercial/api/ecf',
+  'GET /api/public/docs/:token', 'GET /api/public/portal/docs/:token',
+  'POST /api/public/portal/docs/:token/payment-report', 'GET /api/public/portal/docs/:token/statement',
 ]);
 function discoveredRoutes() {
   const stack = app.router?.stack || app._router?.stack || [];
@@ -75,11 +78,13 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   const withId = routes.filter((route) => route.split(' ')[1].split('/').some((part) => part.startsWith(':')));
   // Express 5 no conserva el prefijo de montaje en la capa de router. Este inventario
   // evita que aparezca una nueva ruta con parámetro sin actualizar explícitamente la auditoría.
+  // Las rutas de portal público y PDF se autorizan con token aleatorio revocable y caducable (delivery.js).
   // Las rutas de detalle/acciones de tickets (cliente y plataforma) y la moderación de reseñas se filtran por empresa
   // o requieren requirePlatformAdmin y también quedan incluidas en tenant-sweep.
   // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
   // excluyen la empresa interna y escriben en la bitácora.
-  assert.equal(withId.length, 149, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  // Incluye las cuatro rutas autenticadas de revisión de reportes de pago del cliente.
+  assert.equal(withId.length, 159, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');
@@ -92,6 +97,9 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   const aBank = get('SELECT id FROM bank_accounts WHERE company_id=? LIMIT 1', cidA).id;
   const aTx = insert('bank_transactions', { company_id: cidA, account_id: aBank, date: '2025-01-01', description: 'Movimiento privado A', amount: 9, ref_type: 'manual', reconciled: 0 });
   const aDoc = insert('sales_docs', { company_id: cidA, doc_type: 'invoice', number: 'A-PRIVATE-DOC', contact_id: aContact, date: '2025-01-01', status: 'open', subtotal: 10, tax: 0, total: 10, paid: 0 });
+  const receipt = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZ8AAAAASUVORK5CYII=';
+  const reportA = insert('customer_payment_reports', { company_id: cidA, doc_id: aDoc, contact_id: aContact, amount: 5, bank_name: 'Banco A', reference: 'REF-A', date: '2025-01-01', notes: 'Reporte A', receipt_img: receipt, status: 'pending' });
+  const reportA2 = insert('customer_payment_reports', { company_id: cidA, doc_id: aDoc, contact_id: aContact, amount: 2, bank_name: 'Banco A', reference: 'REF-A2', date: '2025-01-01', status: 'pending' });
   const aPurchase = insert('purchase_docs', { company_id: cidA, doc_type: 'bill', number: 'A-PRIVATE-BILL', contact_id: get('SELECT id FROM contacts WHERE company_id=? AND is_provider=1 LIMIT 1', cidA).id, date: '2025-01-01', status: 'open', subtotal: 10, tax: 0, total: 10, paid: 0 });
 
   for (const url of [`/sales/invoice/${aDoc}`, `/purchases/bill/${aPurchase}`, `/items/${aItem}`]) {
@@ -99,6 +107,39 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
     assert.ok([403, 404].includes(response.status), `${url}: ${response.status}`);
     assert.doesNotMatch(JSON.stringify(response.data), /Privado A|A-PRIVATE/);
   }
+  const foreignReportRoutes = [
+    ['GET', `/sales/invoice/${aDoc}/payment-reports`],
+    ['GET', `/sales/invoice/${aDoc}/payment-reports/${reportA}/receipt`],
+    ['POST', `/sales/invoice/${aDoc}/payment-reports/${reportA}/accept`],
+    ['POST', `/sales/invoice/${aDoc}/payment-reports/${reportA}/reject`],
+  ];
+  for (const [method, url] of foreignReportRoutes) assert.equal((await request(method, url, b.token, {})).status, 404, `${method} ${url}`);
+  const listedReports = await request('GET', `/sales/invoice/${aDoc}/payment-reports`, a.token);
+  assert.equal(listedReports.status, 200);
+  assert.equal(listedReports.data.length, 2);
+  const listedWithReceipt = listedReports.data.find((report) => report.id === reportA);
+  assert.equal(listedWithReceipt.has_receipt, 1);
+  assert.equal('receipt_img' in listedWithReceipt, false);
+  const servedReceipt = await request('GET', `/sales/invoice/${aDoc}/payment-reports/${reportA}/receipt`, a.token);
+  assert.equal(servedReceipt.status, 200);
+  assert.equal(servedReceipt.headers['Content-Type'], 'image/png');
+  assert.equal(servedReceipt.headers['Cache-Control'], 'private, no-store');
+  assert.equal(servedReceipt.headers['X-Content-Type-Options'], 'nosniff');
+  const paidBefore = get('SELECT paid FROM sales_docs WHERE id=?', aDoc).paid;
+  const paymentsBefore = get('SELECT COUNT(*) n FROM payments WHERE company_id=?', cidA).n;
+  assert.equal((await request('POST', `/sales/invoice/${aDoc}/payment-reports/${reportA}/accept`, a.token, {})).status, 200);
+  assert.equal((await request('POST', `/sales/invoice/${aDoc}/payment-reports/${reportA}/accept`, a.token, {})).status, 409);
+  assert.equal((await request('POST', `/sales/invoice/${aDoc}/payment-reports/${reportA2}/reject`, a.token, {})).status, 200);
+  assert.equal(get('SELECT paid FROM sales_docs WHERE id=?', aDoc).paid, paidBefore);
+  assert.equal(get('SELECT COUNT(*) n FROM payments WHERE company_id=?', cidA).n, paymentsBefore);
+  assert.equal(get('SELECT status FROM customer_payment_reports WHERE id=?', reportA).status, 'accepted');
+  assert.equal(get("SELECT COUNT(*) n FROM doc_events WHERE company_id=? AND doc_id=? AND event='payment_report_accepted'", cidA, aDoc).n, 1);
+  assert.equal(get("SELECT COUNT(*) n FROM audit_log WHERE company_id=? AND entity='customer_payment_report' AND entity_id=? AND action='accepted'", cidA, reportA).n, 1);
+  const noSalesProfile = insert('role_profiles', { company_id: cidA, name: 'Sin ventas temporal', permissions: JSON.stringify({ sales: 'none' }) });
+  const noSalesUser = insert('users', { company_id: cidA, name: 'Sin ventas', email: 'no-sales-tenant@test.local', password_hash: 'x', role: 'user', profile_id: noSalesProfile });
+  const noSalesToken = 'tenant-no-sales-token';
+  insert('sessions', { token: noSalesToken, token_hash: hashToken(noSalesToken), user_id: noSalesUser });
+  assert.equal((await request('GET', `/sales/invoice/${aDoc}/payment-reports`, noSalesToken)).status, 403);
   const reconcile = await request('POST', `/bank-transactions/${aTx}/reconcile`, b.token, {});
   assert.ok([403, 404].includes(reconcile.status));
   assert.equal(get('SELECT reconciled FROM bank_transactions WHERE id=?', aTx).reconciled, 0);

@@ -49,6 +49,7 @@ import { ErrorBox, Skeleton, SkeletonCard, StatusBadge, useFetch } from '../comp
 import { fdate, money, num, today } from '../lib/format';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useSkin } from '../lib/skin-context';
 import { useCan } from '../lib/permissions';
 import { TOUR_CATALOG } from '../tours/catalog';
 import { useTours } from '../tours/TourProvider';
@@ -236,7 +237,8 @@ export default function Dashboard() {
 
   const userFirstName = user?.name ? user.name.split(' ')[0] : 'Usuario';
 
-  const isFiscalProSkin = typeof document !== 'undefined' && document.documentElement.getAttribute('data-skin') === 'fiscalpro';
+  const { appliedSkin } = useSkin();
+  const isFiscalProSkin = appliedSkin === 'fiscalpro';
   if (isFiscalProSkin) {
     return (
       <FiscalProDashboard

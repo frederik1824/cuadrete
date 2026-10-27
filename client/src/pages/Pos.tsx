@@ -17,6 +17,7 @@ type Item = {
   id: number; name: string; reference?: string; barcode?: string; price: number; tax_rate: number; tax_ids: number[];
   category_id?: number | null; quantity: number; track_inventory: number; allow_negative: number; unit?: string; thumb?: string | null;
   fractional?: number; is_kit?: number; base_price?: number;
+  price_tiers?: Array<{ min_quantity: number; max_quantity?: number | null; price: number }>;
 };
 type CartLine = { item: Item; quantity: number; discount_pct: number; price?: number; note?: string; manual_pct?: number; promo_pct?: number };
 type Pay = { method: 'cash' | 'card' | 'transfer'; amount: string; reference?: string };
@@ -30,7 +31,16 @@ const METHOD: Record<string, { label: string; icon: JSX.Element }> = {
 const dt = fdatetime;
 
 const withTax = (price: number, rate: number) => round2(price * (1 + (rate || 0) / 100));
-const unitPrice = (l: CartLine) => l.price ?? l.item.price;
+const unitPrice = (l: CartLine) => {
+  if (l.price !== undefined) return l.price;
+  const tiers = l.item.price_tiers;
+  if (tiers && tiers.length && l.quantity > 0) {
+    const sorted = [...tiers].sort((a, b) => b.min_quantity - a.min_quantity);
+    const match = sorted.find((t) => l.quantity >= t.min_quantity && (!t.max_quantity || l.quantity <= t.max_quantity));
+    if (match) return match.price;
+  }
+  return l.item.price;
+};
 const lineNet = (l: CartLine) => round2(round2(l.quantity * unitPrice(l)) * (1 - l.discount_pct / 100));
 const lineTotal = (l: CartLine) => {
   const sub = lineNet(l);
@@ -238,6 +248,8 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const [weightItem, setWeightItem] = useState<Item | null>(null);
   const promosQ = useFetch<Promo[]>('/pos/promotions');
   const promos = promosQ.data || [];
+  const { data: posPriceLists } = useFetch<any[]>('/price-lists');
+  const [manualPriceListId, setManualPriceListId] = useState<number | null>(null);
   const [listPrices, setListPrices] = useState<{ name: string; prices: Record<number, number> } | null>(null);
   const hlTimeoutRef = useRef<any>(null);
   const scanRef = useRef<HTMLInputElement>(null);
@@ -276,13 +288,18 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
     const p = listPrices?.prices[it.id];
     return p !== undefined || it.base_price !== undefined ? { ...it, base_price: base, price: p ?? base } : it;
   };
+  const effectiveListId = manualPriceListId ?? contact?.price_list_id;
   useEffect(() => {
-    const id = contact?.price_list_id;
-    if (!id) { setListPrices(null); return; }
+    // Al cambiar de cliente, se restablece la lista manual para adoptar la del cliente o la general
+    setManualPriceListId(null);
+  }, [contact?.id]);
+
+  useEffect(() => {
+    if (!effectiveListId) { setListPrices(null); return; }
     let live = true;
-    api.get<any>(`/pos/price-lists/${id}`).then((r) => { if (live) setListPrices({ name: r.name, prices: r.prices || {} }); }).catch(() => { if (live) setListPrices(null); });
+    api.get<any>(`/pos/price-lists/${effectiveListId}`).then((r) => { if (live) setListPrices({ name: r.name, prices: r.prices || {} }); }).catch(() => { if (live) setListPrices(null); });
     return () => { live = false; };
-  }, [contact?.id, contact?.price_list_id]);
+  }, [effectiveListId]);
   useEffect(() => { setCart((c) => c.map((l) => ({ ...l, item: applyList(l.item) }))); }, [listPrices]); // eslint-disable-line react-hooks/exhaustive-deps
   const baseItems: Item[] = catalog?.items || [];
   const items: Item[] = useMemo(() => baseItems.map(applyList), [baseItems, listPrices]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -323,8 +340,12 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   };
   /** Productos por peso piden la cantidad (o el monto) antes de agregarse. */
   const pick = (item: Item) => (item.fractional ? setWeightItem(item) : add(item));
-  const setQty = (id: number, quantity: number) =>
+  const setQty = (id: number, quantity: number) => {
     setCart((c) => (quantity <= 0 ? c.filter((l) => l.item.id !== id) : c.map((l) => (l.item.id === id ? { ...l, quantity } : l))));
+    setHighlightId(id);
+    if (hlTimeoutRef.current) clearTimeout(hlTimeoutRef.current);
+    hlTimeoutRef.current = setTimeout(() => setHighlightId(null), 600);
+  };
 
   // Lector de código de barras: escribe el código y Enter
   const scan = async () => {
@@ -646,10 +667,28 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
                 )}
               </div>
 
-              {listPrices && (
-                <div className="pos-cart-alert info">
-                  <Tag size={13} />
-                  <span>Precios de la lista: <b>{listPrices.name}</b></span>
+              {(listPrices || (posPriceLists && posPriceLists.length > 1)) && (
+                <div className="pos-cart-alert info" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
+                    <Tag size={13} style={{ flexShrink: 0 }} />
+                    <span style={{ fontSize: 12, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                      Lista: <b>{listPrices ? listPrices.name : 'General (Base)'}</b>
+                    </span>
+                  </div>
+                  {posPriceLists && posPriceLists.length > 1 && (
+                    <select
+                      className="input sm"
+                      style={{ padding: '1px 6px', fontSize: 11, height: 22, width: 'auto', background: 'var(--card)' }}
+                      value={effectiveListId || ''}
+                      onChange={(e) => setManualPriceListId(e.target.value ? Number(e.target.value) : null)}
+                      title="Cambiar lista de precios para este ticket"
+                    >
+                      <option value="">General</option>
+                      {posPriceLists.filter((l) => l.active).map((l) => (
+                        <option key={l.id} value={l.id}>{l.name}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               )}
               {needsRnc && (
@@ -684,6 +723,19 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
                         <div className="pos-line-details">
                           <span className="pos-line-rate">{money(withTax(unitPrice(l), l.item.tax_rate))} c/u</span>
                           {l.price !== undefined && <span className="pos-line-tag">Precio editado</span>}
+                          {(() => {
+                            if (l.price === undefined && l.item.price_tiers && l.item.price_tiers.length) {
+                              const matchingTier = l.item.price_tiers.slice().sort((a, b) => b.min_quantity - a.min_quantity).find((t) => l.quantity >= t.min_quantity && (!t.max_quantity || l.quantity <= t.max_quantity));
+                              if (matchingTier) {
+                                return (
+                                  <span className="pos-line-tag badge-pop-in" style={{ background: '#DCFCE7', color: '#15803D', fontWeight: 600 }}>
+                                    Mayorista ({matchingTier.min_quantity}{matchingTier.max_quantity ? `–${matchingTier.max_quantity}` : '+'})
+                                  </span>
+                                );
+                              }
+                            }
+                            return null;
+                          })()}
                           {l.discount_pct > 0 && <span className="pos-line-tag discount">−{num(l.discount_pct)}%</span>}
                           {!!l.promo_pct && l.promo_pct > 0 && <span className="pos-line-tag promo">Promo</span>}
                           {l.note && <span className="pos-line-note" title={l.note}>“{l.note}”</span>}
@@ -996,26 +1048,62 @@ function PayModal({ total: grandTotal, body, shiftId, idempotencyKey, onClose, o
                 </Field>
               ) : (
                 <div className="pos-quick-bills-wrap">
-                  <div className="muted small" style={{ marginBottom: 4 }}>Sugerencias de pago rápido:</div>
-                  <div className="pos-quick-bills-grid">
-                    <button
-                      type="button"
-                      className={`btn sm ${p.amount === String(total) ? 'primary' : 'ghost'}`}
-                      onClick={() => upd(i, { amount: String(total) })}
-                      title="Monto exacto de la venta"
-                    >
-                      Exacto ({money(total)})
-                    </button>
-                    {quick.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        className={`btn sm ${p.amount === String(v) ? 'primary' : 'ghost'}`}
-                        onClick={() => upd(i, { amount: String(v) })}
-                      >
-                        {money(v)}
-                      </button>
-                    ))}
+                  <div className="pos-cash-keypad">
+                    <div className="pos-keypad-section">
+                      <div className="pos-keypad-title-row">
+                        <span className="muted small font-semibold">Billetes exactos / predeterminados:</span>
+                      </div>
+                      <div className="pos-quick-bills-grid">
+                        <button
+                          type="button"
+                          className={`btn sm btn-keypad ${p.amount === String(total) ? 'primary' : 'outline'}`}
+                          onClick={() => upd(i, { amount: String(total) })}
+                          title="Monto exacto de la venta"
+                        >
+                          Exacto ({money(total)})
+                        </button>
+                        {[100, 200, 500, 1000, 2000].map((b) => (
+                          <button
+                            key={b}
+                            type="button"
+                            className={`btn sm btn-keypad ${p.amount === String(b) ? 'primary' : 'outline'}`}
+                            onClick={() => upd(i, { amount: String(b) })}
+                          >
+                            RD$ {b.toLocaleString('es-DO')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pos-keypad-section" style={{ marginTop: 8 }}>
+                      <div className="pos-keypad-title-row">
+                        <span className="muted small font-semibold">Sumar billetes al conteo recibido:</span>
+                      </div>
+                      <div className="pos-quick-bills-grid">
+                        {[50, 100, 200, 500, 1000].map((inc) => (
+                          <button
+                            key={inc}
+                            type="button"
+                            className="btn sm btn-keypad ghost"
+                            onClick={() => {
+                              const curr = Number(p.amount) || 0;
+                              upd(i, { amount: String(Math.max(0, round2(curr + inc))) });
+                            }}
+                            title={`Sumar RD$ ${inc} al total`}
+                          >
+                            +RD$ {inc.toLocaleString('es-DO')}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn sm btn-keypad ghost danger-hover"
+                          onClick={() => upd(i, { amount: '0' })}
+                          title="Limpiar efectivo recibido"
+                        >
+                          Limpiar
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1040,14 +1128,22 @@ function PayModal({ total: grandTotal, body, shiftId, idempotencyKey, onClose, o
         <div className="pos-summary">
           {adv > 0 && <div><span className="muted">Crédito a favor aplicado</span><b>− {money(adv)}</b></div>}
           <div><span className="muted">Total a cobrar</span><b><AnimatedMoney value={total} /></b></div>
-          <div><span className="muted">Total pagado</span><b><AnimatedMoney value={paid} /></b></div>
+          <div><span className="muted">Total recibido</span><b><AnimatedMoney value={paid} /></b></div>
           {onCredit && missing > 0 && <div className="neg"><span className="muted">Quedará por cobrar al cliente</span><b><AnimatedMoney value={missing} /></b></div>}
           {!onCredit && missing > 0 && (
-            <div className="neg"><span className="muted">Faltante por cobrar</span><b><AnimatedMoney value={missing} /></b></div>
+            <div className="pos-missing-banner">
+              <span className="pos-missing-label">Faltante por recibir:</span>
+              <b className="pos-missing-val"><AnimatedMoney value={missing} /></b>
+            </div>
           )}
-          {change > 0 && (
-            <div className="pos-change-banner">
-              <span className="pos-change-label">Cambio a devolver al cliente:</span>
+          {paid >= total && (
+            <div className={`pos-change-banner ${change > 0 ? 'has-change' : 'exact-pay'}`}>
+              <div className="pos-change-header">
+                <CheckCircle2 size={18} className="pos-change-icon" />
+                <span className="pos-change-label">
+                  {change > 0 ? 'Cambio a devolver (Devuelta):' : 'Pago completado (Monto exacto)'}
+                </span>
+              </div>
               <b className="pos-change-val"><AnimatedMoney value={change} /></b>
             </div>
           )}
@@ -1306,19 +1402,40 @@ function CloseModal({ shiftId, onClose, onClosed }: { shiftId: number; onClose: 
   const toast = useToast();
   const { confirm, dialog } = useConfirm();
   const { data, error } = useFetch<any>(`/pos/shifts/${shiftId}`);
+  const [arqueoMode, setArqueoMode] = useState<'simple' | 'denoms'>(() => {
+    return (localStorage.getItem('pos_arqueo_mode') as 'simple' | 'denoms') || 'simple';
+  });
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [direct, setDirect] = useState('');
   const [notes, setNotes] = useState('');
   const [result, setResult] = useState<any>(null);
+
+  const switchMode = (mode: 'simple' | 'denoms') => {
+    setArqueoMode(mode);
+    localStorage.setItem('pos_arqueo_mode', mode);
+  };
+
   const byDenoms = round2(DENOMS.reduce((s, d) => s + d * (Number(counts[d]) || 0), 0));
-  const counted = direct !== '' ? Number(direct) || 0 : byDenoms;
+  const totalPieces = DENOMS.reduce((s, d) => s + (Number(counts[d]) || 0), 0);
+  const counted = arqueoMode === 'denoms' ? byDenoms : (direct !== '' ? Number(direct) || 0 : 0);
   const t = data?.totals || {};
   const diff = round2(counted - (t.expected_cash || 0));
+
+  const resetDenoms = () => setCounts({});
 
   const close = async () => {
     if (diff !== 0 && !(await confirm(`Hay una diferencia de ${money(diff)} entre lo contado y lo esperado en caja. ¿Deseas cerrar el turno de todas formas?`, false))) return;
     try {
-      setResult(await api.post(`/pos/shifts/${shiftId}/close`, { counted_cash: counted, notes: notes || undefined }));
+      // Si se usó la calculadora de billetes, adjuntar el resumen detallado en las notas
+      let finalNotes = notes || '';
+      if (arqueoMode === 'denoms' && totalPieces > 0) {
+        const breakdownStr = DENOMS.filter(d => (Number(counts[d]) || 0) > 0)
+          .map(d => `RD$${d}×${counts[d]}`)
+          .join(', ');
+        const prefix = `[Arqueo RD$: ${breakdownStr} (Total ${totalPieces} pzs = ${money(byDenoms)})]`;
+        finalNotes = finalNotes ? `${prefix} ${finalNotes}` : prefix;
+      }
+      setResult(await api.post(`/pos/shifts/${shiftId}/close`, { counted_cash: counted, notes: finalNotes || undefined }));
       toast('Turno cerrado correctamente');
     } catch (e: any) { toast(e.message, 'error'); }
   };
@@ -1332,35 +1449,117 @@ function CloseModal({ shiftId, onClose, onClosed }: { shiftId: number; onClose: 
       </>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : (
-        <div className="grid g2" style={{ gap: 20 }}>
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="section-title">Conteo de Efectivo por Denominación</div>
-            <div className="pos-denoms">
-              {DENOMS.map((d) => (
-                <label key={d}>
-                  <span>{money(d)}</span>
-                  <input className="input sm" type="number" min="0" step="1" value={counts[d] || ''} disabled={direct !== ''}
-                    placeholder="0"
-                    onChange={(e) => setCounts({ ...counts, [d]: e.target.value })} />
-                </label>
-              ))}
-            </div>
-            <Field label="O escribe directamente el total contado en caja">
-              <input className="input" type="number" min="0" step="0.01" value={direct} placeholder="Ej. 15000.00" onChange={(e) => setDirect(e.target.value)} />
-            </Field>
-            <Field label="Observaciones o notas del cajero">
-              <input className="input" placeholder="Comentarios sobre el cuadre de caja" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </Field>
+        <div className="stack" style={{ gap: 16 }}>
+          {/* Selector de Modo de Arqueo Habilitable */}
+          <div style={{ display: 'flex', background: 'var(--surface-2, #F1F5F9)', padding: 4, borderRadius: 8, gap: 4 }}>
+            <button
+              type="button"
+              className={`btn sm ${arqueoMode === 'simple' ? 'primary' : 'ghost'}`}
+              style={{ flex: 1, justifyContent: 'center', fontWeight: 600 }}
+              onClick={() => switchMode('simple')}
+            >
+              Arqueo Simple (Total en Caja)
+            </button>
+            <button
+              type="button"
+              className={`btn sm ${arqueoMode === 'denoms' ? 'primary' : 'ghost'}`}
+              style={{ flex: 1, justifyContent: 'center', fontWeight: 600 }}
+              onClick={() => switchMode('denoms')}
+            >
+              Calculadora de Billetes RD$ (Cierre Z)
+            </button>
           </div>
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="section-title">Resumen Financiero del Turno</div>
-            <ShiftTotals shift={data} />
-            <div className="pos-summary">
-              <div><span className="muted">Esperado en caja</span><b><AnimatedMoney value={t.expected_cash} /></b></div>
-              <div><span className="muted">Total contado</span><b><AnimatedMoney value={counted} /></b></div>
-              <div className={diff < 0 ? 'neg' : diff > 0 ? 'pos' : ''} style={{ fontSize: 16 }}>
-                <span>{diff < 0 ? 'Diferencia (Faltante)' : diff > 0 ? 'Diferencia (Sobrante)' : 'Cuadre exacto'}</span>
-                <b><AnimatedMoney value={diff} showSign /></b>
+
+          <div className="grid g2" style={{ gap: 20 }}>
+            <div className="stack" style={{ gap: 12 }}>
+              {arqueoMode === 'denoms' ? (
+                <>
+                  <div className="row justify-between" style={{ alignItems: 'center' }}>
+                    <div className="section-title" style={{ margin: 0 }}>Desglose de Billetes y Monedas</div>
+                    {totalPieces > 0 && (
+                      <button type="button" className="btn ghost sm" style={{ fontSize: 11, padding: '2px 6px' }} onClick={resetDenoms}>
+                        Limpiar conteo
+                      </button>
+                    )}
+                  </div>
+                  <div className="stack" style={{ gap: 6, maxHeight: 340, overflowY: 'auto', paddingRight: 4 }}>
+                    {DENOMS.map((d) => {
+                      const count = Number(counts[d]) || 0;
+                      const subtotal = d * count;
+                      return (
+                        <div key={d} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', background: count > 0 ? 'var(--surface-2, #F8FAFC)' : 'transparent', borderRadius: 6, border: '1px solid var(--line, #E2E8F0)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: 95 }}>
+                            <span className="badge-tag mono font-semibold" style={{ background: d >= 500 ? '#EFF6FF' : '#F1F5F9', color: d >= 500 ? '#1D4ED8' : '#334155' }}>
+                              RD$ {d.toLocaleString('es-DO')}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <input
+                              className="input sm num"
+                              type="number"
+                              min="0"
+                              step="1"
+                              style={{ width: 65, textAlign: 'center' }}
+                              value={counts[d] || ''}
+                              placeholder="0"
+                              onChange={(e) => setCounts({ ...counts, [d]: e.target.value })}
+                            />
+                            <button type="button" className="btn ghost sm" style={{ padding: '2px 6px', fontSize: 11 }} onClick={() => setCounts({ ...counts, [d]: String(count + 1) })}>+1</button>
+                            <button type="button" className="btn ghost sm" style={{ padding: '2px 6px', fontSize: 11 }} onClick={() => setCounts({ ...counts, [d]: String(count + 5) })}>+5</button>
+                          </div>
+                          <div className="mono font-semibold nowrap right" style={{ width: 85, fontSize: 12, color: count > 0 ? 'var(--brand)' : 'var(--muted)' }}>
+                            {money(subtotal)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="card" style={{ padding: '8px 12px', background: '#F8FAFC', border: '1px solid var(--line)' }}>
+                    <div className="row justify-between" style={{ fontSize: 13 }}>
+                      <span className="muted">Total piezas físicas: <b>{totalPieces}</b></span>
+                      <span>Subtotal conteo: <b className="mono font-semibold">{money(byDenoms)}</b></span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="card" style={{ padding: 16, background: 'var(--surface-2, #F8FAFC)', border: '1px solid var(--line, #E2E8F0)' }}>
+                  <div style={{ fontSize: 13, color: 'var(--slate-600)', marginBottom: 12, lineHeight: 1.4 }}>
+                    Ingresa el monto total de efectivo contado en la gaveta. Este modo simplificado es ideal si realizas el arqueo sin desglosar denominaciones.
+                  </div>
+                  <Field label="Total de Efectivo Físico en Caja *">
+                    <input
+                      className="input lg num"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      autoFocus
+                      value={direct}
+                      placeholder="RD$ 0.00"
+                      style={{ fontSize: 18, fontWeight: 700 }}
+                      onChange={(e) => setDirect(e.target.value)}
+                    />
+                  </Field>
+                  <div className="muted small" style={{ marginTop: 10 }}>
+                    Si deseas contar billetes por denominación (RD$ 2,000, 1,000, etc.), activa la pestaña <strong>"Calculadora de Billetes RD$"</strong>.
+                  </div>
+                </div>
+              )}
+
+              <Field label="Observaciones o notas del cajero">
+                <input className="input" placeholder="Comentarios sobre el cuadre de caja" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Field>
+            </div>
+
+            <div className="stack" style={{ gap: 12 }}>
+              <div className="section-title">Resumen Financiero del Turno</div>
+              <ShiftTotals shift={data} />
+              <div className="pos-summary">
+                <div><span className="muted">Esperado en caja</span><b><AnimatedMoney value={t.expected_cash} /></b></div>
+                <div><span className="muted">Total contado ({arqueoMode === 'denoms' ? 'Desglose' : 'Directo'})</span><b><AnimatedMoney value={counted} /></b></div>
+                <div className={diff < 0 ? 'neg' : diff > 0 ? 'pos' : 'pos cierre-perfecto-badge'} style={{ fontSize: 16 }}>
+                  <span>{diff < 0 ? 'Diferencia (Faltante)' : diff > 0 ? 'Diferencia (Sobrante)' : 'Cuadre exacto (0.00)'}</span>
+                  <b><AnimatedMoney value={diff} showSign /></b>
+                </div>
               </div>
             </div>
           </div>

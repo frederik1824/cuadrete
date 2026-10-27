@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Ban, CheckCircle2, ChevronDown, Clock, Copy, FileSpreadsheet, FileText,
-  Filter, Link2, MoreHorizontal, Pencil, Plus, Printer, Trash2, TrendingUp, Undo2, Wallet,
+  Ban, Bell, CheckCircle2, ChevronDown, Clock, Copy, Download, FileSpreadsheet, FileText,
+  Filter, Link2, MessageCircle, MoreHorizontal, PackageCheck, Pencil, Plus, Printer, Trash2, TrendingUp, Truck, Undo2, Wallet,
 } from 'lucide-react';
-import { api, qs } from '../lib/api';
-import { DOC_LABELS, EXPENSE_TYPES, fdate, fdatetime, formatRnc, invoiceReturnState, money, num, PAYMENT_METHODS, today } from '../lib/format';
+import { api, getToken, qs } from '../lib/api';
+import {
+  DOC_LABELS, downloadText, EXPENSE_TYPES, fdate, fdatetime, formatRnc,
+  invoiceReturnState, money, num, PAYMENT_METHODS, today, toCSV,
+} from '../lib/format';
 import { apiBase, kindOf } from '../lib/docs';
 import { useAuth } from '../lib/auth';
 import {
-  DateRangePicker, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput, StatusBadge, useConfirm, useDebounced, useFetch, useToast,
+  DateRangePicker, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput, StatusBadge, TableSkeleton, useConfirm, useDebounced, useFetch, useToast,
 } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { PaymentModal } from './Payments';
 import { EcfPanel, useQr } from '../components/Ecf';
-import { copyShareLink, DocEvents, SendDocActions } from '../components/SendDoc';
+import { copyShareLink, DocEvents, SendDocActions, WhatsAppModal } from '../components/SendDoc';
 import { ApplyAdvanceButton } from './Advances';
 import { EcfInboxModal } from '../components/EcfInboxModal';
 import { ReturnModal } from '../components/ReturnModal';
@@ -35,9 +39,265 @@ const STATUS_TABS: Record<string, [string, string][]> = {
   sales_debit_note: [['', 'Todas'], ['open', 'Por cobrar'], ['overdue', 'Vencidas'], ['closed', 'Cobradas'], ['void', 'Anuladas']],
 };
 
+function OverdueCollectionModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const { data: company } = useFetch<any>('/company');
+  const { data: bankAccounts } = useFetch<any[]>('/bank-accounts');
+  const [invoices, setInvoices] = useState<any[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [tone, setTone] = useState<'amigable' | 'formal' | 'urgente'>('formal');
+  const [activeContactId, setActiveContactId] = useState<number | null>(null);
+
+  useEffect(() => {
+    api.getPage<any>('/sales/invoice?status=overdue&limit=100').then((res) => {
+      const list = res.rows || [];
+      setInvoices(list);
+      if (list.length > 0 && list[0].contact_id) {
+        setActiveContactId(list[0].contact_id);
+      }
+    }).catch((e: any) => setError(e.message)).finally(() => setLoading(false));
+  }, []);
+
+  const groups: Array<{
+    contact_id: number;
+    contact_name: string;
+    contact_identification?: string;
+    contact_phone?: string;
+    contact_email?: string;
+    invoices: any[];
+    total_balance: number;
+    max_days: number;
+  }> = [];
+
+  if (invoices) {
+    const map = new Map<number, any>();
+    for (const inv of invoices) {
+      const cid = inv.contact_id || 0;
+      let g = map.get(cid);
+      const days = Math.max(0, Math.floor((new Date().getTime() - new Date(inv.due_date).getTime()) / (1000 * 60 * 60 * 24)));
+      if (!g) {
+        g = {
+          contact_id: cid,
+          contact_name: inv.contact_name || 'Cliente sin nombre',
+          contact_identification: inv.contact_identification,
+          contact_phone: inv.contact_phone,
+          contact_email: inv.contact_email,
+          invoices: [],
+          total_balance: 0,
+          max_days: 0,
+        };
+        map.set(cid, g);
+        groups.push(g);
+      }
+      g.invoices.push({ ...inv, days });
+      g.total_balance += (inv.balance || 0);
+      if (days > g.max_days) g.max_days = days;
+    }
+  }
+
+  const activeGroup = groups.find(g => g.contact_id === activeContactId) || groups[0];
+
+  const buildReminderMessage = (g: any) => {
+    if (!g) return '';
+    const compName = company?.name || 'Rubi';
+    const totalStr = money(g.total_balance);
+    const invList = g.invoices.map((i: any) => `• Factura ${i.number}${i.ncf ? ` (${i.ncf})` : ''} - Vencida: ${fdate(i.due_date)} - Saldo: ${money(i.balance)} (${i.days} días de atraso)`).join('\n');
+
+    let accountsStr = '';
+    if (bankAccounts?.length) {
+      const accts = bankAccounts.filter((a: any) => a.active !== false).slice(0, 3)
+        .map((a: any) => `• ${a.name}: ${a.number || 'Consulte con administración'}`).join('\n');
+      accountsStr = `\n\nPuede realizar su pago por transferencia bancaria a:\n${accts}\n\nFavor enviar su comprobante por este medio.`;
+    }
+
+    if (tone === 'amigable') {
+      return `¡Hola, estimado(a) ${g.contact_name}! Le saludamos cordialmente de ${compName}.\n\nLe contactamos amablemente para recordarle que presenta un balance vencido por ${totalStr} correspondiente a:\n${invList}${accountsStr}\n\nQuedamos a su disposición para cualquier consulta. ¡Muchas gracias!`;
+    } else if (tone === 'urgente') {
+      return `AVISO URGENTE DE COBRO - ${compName}\n\nEstimado(a) ${g.contact_name} (RNC/Cédula: ${g.contact_identification || 'N/A'}),\n\nLe notificamos formalmente que sus comprobantes superan los ${g.max_days} días de mora por un total pendiente de ${totalStr}:\n${invList}\n\nLe solicitamos regularizar su saldo en las próximas 24-48 horas hábiles para evitar la suspensión de despacho y trámites comerciales adicionales.${accountsStr}\n\nDepartamento de Cobros y Tesorería - ${compName}`;
+    } else {
+      return `ESTADO DE CUENTA Y AVISO DE VENCIMIENTO\n\nEstimado(a) ${g.contact_name},\n\nPor medio de la presente le notificamos que en nuestros registros contables figura un balance vencido por ${totalStr} a favor de ${compName}:\n${invList}${accountsStr}\n\nLe agradecemos tramitar este pago a la mayor brevedad posible.\n\nAtentamente,\nDepartamento de Crédito y Cobros\n${compName}`;
+    }
+  };
+
+  const copyMessage = (g: any) => {
+    const text = buildReminderMessage(g);
+    navigator.clipboard.writeText(text);
+    toast('Mensaje copiado al portapapeles');
+  };
+
+  const sendWhatsApp = (g: any) => {
+    const text = buildReminderMessage(g);
+    const phone = (g.contact_phone || '').replace(/\D/g, '');
+    const url = phone ? `https://wa.me/${phone.startsWith('1') ? phone : `1${phone}`}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
+  const printCollectionNotice = (g: any) => {
+    const compName = company?.name || 'Rubi';
+    const rnc = company?.rnc ? `RNC: ${formatRnc(company.rnc)}` : '';
+    const text = buildReminderMessage(g).replace(/\n/g, '<br/>');
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(`
+      <html>
+        <head>
+          <title>Aviso de Cobro - ${g.contact_name}</title>
+          <style>
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 40px; color: #1e293b; line-height: 1.6; }
+            .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; }
+            .title { font-size: 20px; font-weight: bold; color: #0f172a; }
+            .card { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 18px; margin-bottom: 20px; white-space: pre-line; }
+            .footer { margin-top: 40px; border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 12px; color: #64748b; }
+            @media print { body { padding: 0; } }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <div class="title">${compName}</div>
+              <div>${rnc}</div>
+            </div>
+            <div style="text-align: right;">
+              <div><strong>Fecha de emisión:</strong> ${fdate(today())}</div>
+              <div><strong>Aviso de Cobro Consolidado</strong></div>
+            </div>
+          </div>
+          <div class="card">${text}</div>
+          <div class="footer">
+            Documento emitido electrónicamente por el sistema contable Rubi.
+          </div>
+          <script>window.print();</script>
+        </body>
+      </html>
+    `);
+    w.document.close();
+  };
+
+  return (
+    <Modal
+      title="Gestor de Cobro Masivo a Clientes Morosos"
+      size="xl"
+      onClose={onClose}
+      footer={<button className="btn" onClick={onClose}>Cerrar</button>}
+    >
+      <div className="stack" style={{ gap: 16 }}>
+        <ErrorBox error={error} />
+        <div style={{ background: 'var(--surface-2, #F8FAFC)', border: '1px solid var(--line, #E2E8F0)', borderRadius: 8, padding: '12px 16px', fontSize: 13, color: 'var(--slate-600)', lineHeight: 1.5 }}>
+          Gestiona y envía recordatorios de cobro a clientes con comprobantes vencidos. Selecciona el tono del comunicado (amigable, formal o urgente) con inclusión automática de cuentas bancarias de la empresa para transferencias.
+        </div>
+
+        {loading ? <TableSkeleton rows={4} cols={5} /> : !groups.length ? (
+          <div className="empty" style={{ padding: 24, textAlign: 'center' }}>
+            <CheckCircle2 size={36} style={{ color: 'var(--green)', margin: '0 auto 8px' }} />
+            <div style={{ fontWeight: 600 }}>¡Cartera al día!</div>
+            <div className="muted small">No hay clientes con comprobantes fiscales o comerciales vencidos.</div>
+          </div>
+        ) : (
+          <div className="grid g2" style={{ gap: 20, alignItems: 'flex-start' }}>
+            {/* Lista de clientes morosos */}
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="row justify-between" style={{ alignItems: 'center' }}>
+                <span className="section-title" style={{ margin: 0 }}>Clientes con Facturas Vencidas ({groups.length})</span>
+                <span className="mono font-semibold" style={{ color: 'var(--red)', fontSize: 14 }}>
+                  {money(groups.reduce((s, g) => s + g.total_balance, 0))}
+                </span>
+              </div>
+              <div className="stack" style={{ gap: 6, maxHeight: 400, overflowY: 'auto', paddingRight: 4 }}>
+                {groups.map((g) => {
+                  const isSelected = g.contact_id === activeGroup?.contact_id;
+                  return (
+                    <div
+                      key={g.contact_id}
+                      className="card"
+                      style={{
+                        padding: '10px 14px',
+                        cursor: 'pointer',
+                        borderColor: isSelected ? 'var(--brand)' : 'var(--line)',
+                        background: isSelected ? '#EFF6FF' : 'var(--surface-2, #F8FAFC)',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onClick={() => setActiveContactId(g.contact_id)}
+                    >
+                      <div className="row justify-between" style={{ alignItems: 'center', marginBottom: 4 }}>
+                        <strong style={{ color: isSelected ? 'var(--brand)' : 'var(--slate-900)', fontSize: 14 }}>{g.contact_name}</strong>
+                        <span className="badge-tag mono font-semibold" style={{ background: '#FEE2E2', color: 'var(--red)' }}>
+                          {money(g.total_balance)}
+                        </span>
+                      </div>
+                      <div className="row justify-between muted small">
+                        <span>{g.invoices.length} factura(s) · Hasta {g.max_days} días de mora</span>
+                        <span>{g.contact_phone || 'Sin tel'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Panel de Comunicación / Vista Previa */}
+            {activeGroup && (
+              <div className="stack" style={{ gap: 12 }}>
+                <div className="row justify-between" style={{ alignItems: 'center' }}>
+                  <span className="section-title" style={{ margin: 0 }}>Plantilla de Notificación</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {(['amigable', 'formal', 'urgente'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`btn sm ${tone === t ? 'primary' : 'ghost'}`}
+                        style={{ padding: '2px 8px', fontSize: 11, textTransform: 'capitalize' }}
+                        onClick={() => setTone(t)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="card" style={{ padding: 12, background: 'var(--card)', border: '1px solid var(--line)' }}>
+                  <div className="muted small" style={{ marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Destinatario: <strong>{activeGroup.contact_name}</strong></span>
+                    <span>{activeGroup.contact_phone || 'Sin teléfono registrado'}</span>
+                  </div>
+                  <textarea
+                    className="input mono"
+                    rows={12}
+                    style={{ fontSize: 12, lineHeight: 1.5, background: 'var(--surface-2, #F8FAFC)' }}
+                    readOnly
+                    value={buildReminderMessage(activeGroup)}
+                  />
+                </div>
+
+                <div className="row wrap" style={{ gap: 8, justifyContent: 'flex-end' }}>
+                  <button type="button" className="btn" style={{ gap: 6 }} onClick={() => printCollectionNotice(activeGroup)}>
+                    <Printer size={15} /> Imprimir Aviso
+                  </button>
+                  <button type="button" className="btn" style={{ gap: 6 }} onClick={() => copyMessage(activeGroup)}>
+                    <Copy size={15} /> Copiar Mensaje
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    style={{ gap: 6, background: '#25D366', borderColor: '#25D366', color: 'var(--on-brand)' }}
+                    onClick={() => sendWhatsApp(activeGroup)}
+                  >
+                    <MessageCircle size={15} /> Enviar WhatsApp
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function DocList({ type }: { type: string }) {
   const can = useCan(); const writable = can(type === 'bill' || type === 'purchase_order' || type === 'minor_expense' || type === 'debit_note' ? 'purchases' : 'sales', 'write');
   const nav = useNavigate();
+  const toast = useToast();
   const label = DOC_LABELS[type];
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -51,6 +311,8 @@ export function DocList({ type }: { type: string }) {
   const to = params.get('to') || '';
   const [searchText, setSearchText] = useState(q);
   const [ecfInboxOpen, setEcfInboxOpen] = useState(false);
+  const [whatsappDoc, setWhatsappDoc] = useState<any | null>(null);
+  const [overdueModalOpen, setOverdueModalOpen] = useState(false);
   const debouncedSearch = useDebounced(searchText);
   const [rows, setRows] = useState<any[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -73,7 +335,7 @@ export function DocList({ type }: { type: string }) {
       updateParams({ q: debouncedSearch }, true);
     }
   }, [debouncedSearch, searchText, q]);
-  const filterQuery = qs({ q, status, from, to });
+  const summaryQuery = qs({ q, from, to });
   const reload = () => setReloadKey((key) => key + 1);
   useEffect(() => {
     let active = true;
@@ -81,7 +343,7 @@ export function DocList({ type }: { type: string }) {
     setError(null);
     Promise.all([
       api.getPage<any>(`${apiBase(type)}${qs({ limit: size, offset: (page - 1) * size, sort, dir, q, status, from, to })}`),
-      api.get<any>(`${apiBase(type)}/summary${filterQuery}`),
+      api.get<any>(`${apiBase(type)}/summary${summaryQuery}`),
     ]).then(([result, totals]) => {
       if (!active) return;
       setRows(result.rows);
@@ -126,6 +388,26 @@ export function DocList({ type }: { type: string }) {
     columns.push({ key: 'balance', label: `Por ${type === 'bill' ? 'pagar' : 'cobrar'}`, className: 'num mono', sortable: true, render: (d) => <span className={d.balance > 0 ? 'doc-balance' : undefined}>{money(d.status === 'void' ? 0 : d.balance)}</span> });
   }
   columns.push({ key: 'status', label: 'Estado', render: (d) => <StatusBadge status={d.status} due={d.due_date} type={type} credited={d.credit_total} total={d.total} /> });
+  if (kindOf(type) === 'sales') {
+    columns.push({
+      key: 'actions',
+      label: '',
+      className: 'nowrap text-right',
+      render: (d) => d.status !== 'draft' ? (
+        <div className="row end" style={{ gap: 4 }} onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="btn ghost icon sm btn-whatsapp-row"
+            title={d.contact_phone ? `Enviar WhatsApp a ${d.contact_phone}` : 'Compartir por WhatsApp'}
+            aria-label="Compartir por WhatsApp"
+            onClick={() => setWhatsappDoc(d)}
+          >
+            <MessageCircle size={15} />
+          </button>
+        </div>
+      ) : null,
+    });
+  }
   const footer = <tr className="datatable-total-row">
     <td colSpan={type === 'credit_note' || type === 'debit_note' ? 3 : 4} className="muted">{total} documento(s) listado(s)</td>
     <td className="num mono font-semibold"><AnimatedMoney value={sum('total')} /></td>
@@ -134,12 +416,56 @@ export function DocList({ type }: { type: string }) {
     <td />
   </tr>;
 
+  const exportDocsCSV = () => {
+    if (!rows || !rows.length) return;
+    const isPurchase = ['bill', 'minor_expense', 'purchase_order', 'debit_note'].includes(type);
+    const cols = [
+      { key: 'number', label: 'Número' },
+      { key: 'ncf', label: 'NCF' },
+      { key: 'date', label: 'Fecha' },
+      { key: 'due_date', label: 'Vencimiento' },
+      { key: 'contact_name', label: isPurchase ? 'Proveedor' : 'Cliente' },
+      { key: 'contact_identification', label: 'RNC/Cédula' },
+      { key: 'status', label: 'Estado' },
+      { key: 'total', label: 'Total' },
+      { key: 'paid', label: 'Pagado/Cobrado' },
+      { key: 'balance', label: 'Saldo Pendiente' },
+    ];
+    downloadText(`${type}_${status || 'todos'}_${today()}.csv`, toCSV(rows, cols), 'text/csv');
+    toast(`Listado de ${label.many.toLowerCase()} exportado a CSV`);
+  };
+
   return (
     <>
       <PageHeader
         title={label.many}
         actions={
-          <div className="row wrap">
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={exportDocsCSV}
+              disabled={!rows?.length}
+              title={`Exportar listado de ${label.many.toLowerCase()} a CSV`}
+            >
+              <Download size={15} /> Exportar CSV
+            </button>
+            {type === 'invoice' && (
+              <button
+                type="button"
+                className="btn"
+                style={{
+                  background: overdueCount > 0 ? '#FEF2F2' : undefined,
+                  borderColor: overdueCount > 0 ? '#FCA5A5' : undefined,
+                  color: overdueCount > 0 ? 'var(--red)' : undefined,
+                  fontWeight: 600,
+                }}
+                onClick={() => setOverdueModalOpen(true)}
+                title="Notificación y cobro a clientes con facturas vencidas"
+              >
+                <Bell size={15} /> Cobro a Morosos {overdueCount > 0 && <span className="badge-tag mono font-semibold" style={{ background: '#DC2626', color: 'var(--on-brand)', marginLeft: 4, padding: '1px 6px', borderRadius: 10, fontSize: 11 }}>{overdueCount}</span>}
+              </button>
+            )}
             {type === 'bill' && (
               <button className="btn outline" onClick={() => setEcfInboxOpen(true)}>
                 <FileText size={16} /> Bandeja e-CF
@@ -270,8 +596,37 @@ export function DocList({ type }: { type: string }) {
       </div>
       <div className="card" data-tour="docs-list">
         <div className="card-head doc-list-head">
-          <div className="tabs doc-list-tabs">
-            {STATUS_TABS[type].map(([v, l]) => <button key={v} className={status === v ? 'active' : ''} onClick={() => updateParams({ status: v }, true)}>{l}</button>)}
+          <div className="segmented-filter-chips doc-list-tabs" role="tablist" aria-label="Filtro por estado">
+            {STATUS_TABS[type].map(([v, l]) => {
+              const count = (() => {
+                if (!summary) return null;
+                if (v === '') return summary.count ?? null;
+                if (v === 'open') return summary.open_count ?? null;
+                if (v === 'overdue') return summary.overdue_count ?? null;
+                if (v === 'closed') return summary.closed_count ?? null;
+                if (status === v) return total;
+                return null;
+              })();
+              const tone = v === 'overdue' ? 'danger' : v === 'open' ? 'warning' : v === 'closed' ? 'success' : 'neutral';
+              const isActive = status === v;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`filter-chip ${isActive ? 'is-active' : ''} ${v ? `chip-${v}` : 'chip-all'}`}
+                  onClick={() => updateParams({ status: v }, true)}
+                >
+                  <span className="filter-chip-label">{l}</span>
+                  {count !== null && count !== undefined && (
+                    <span className={`filter-chip-badge badge-${tone}`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
           <div className="row wrap doc-filter-actions">
             <DateRangePicker
@@ -287,7 +642,7 @@ export function DocList({ type }: { type: string }) {
           </div>
         </div>
         <ErrorBox error={error} />
-        {loading && !rows ? <Loading /> : !loading && !rows?.length ? (
+        {loading && !rows ? <TableSkeleton rows={6} cols={6} /> : !loading && !rows?.length ? (
           <Empty icon={<FileText size={44} />} title={`No hay ${label.many.toLowerCase()}`} text="Cuando crees documentos aparecerán aquí."
             action={writable ? <button className="btn primary" onClick={() => nav(`${label.path}/nueva`)}><Plus size={16} /> Crear</button> : undefined} />
         ) : (
@@ -320,6 +675,18 @@ export function DocList({ type }: { type: string }) {
           }}
         />
       )}
+      {whatsappDoc && (
+        <WhatsAppModal
+          type={type}
+          doc={whatsappDoc}
+          onClose={() => setWhatsappDoc(null)}
+          onSent={() => {
+            setWhatsappDoc(null);
+            reload();
+          }}
+        />
+      )}
+      {overdueModalOpen && <OverdueCollectionModal onClose={() => setOverdueModalOpen(false)} />}
     </>
   );
 }
@@ -335,6 +702,7 @@ export function DocView({ type }: { type: string }) {
   const kind = kindOf(type);
   const writable = can(kind === 'purchases' ? 'purchases' : 'sales', 'write');
   const { data: d, error, reload } = useFetch<any>(`${apiBase(type)}/${id}`);
+  const reports = useFetch<any[]>(type === 'invoice' && kind === 'sales' ? `/sales/invoice/${id}/payment-reports` : null);
   const { data: ps } = useFetch<any>('/print-settings');
   const events = useFetch<any[]>(kind === 'sales' ? `/sales/${type}/${id}/events` : null);
   const qr = useQr(d?.timbre_url);
@@ -400,9 +768,9 @@ export function DocView({ type }: { type: string }) {
           <div className="small"><Link to={label.path}>{label.many}</Link></div>
           <h1 className="row">{label.one} {d.number || '(borrador)'} <StatusBadge status={d.status} due={d.due_date} type={type} credited={d.credit_total} total={d.total} /></h1>
         </div>
-        <div className="row wrap">
+        <div className="row wrap doc-detail-actions">
           {kind === 'sales' && d.status !== 'draft' ? (
-            <SendDocActions type={type} doc={d} onSent={events.reload} hideLink />
+            <SendDocActions type={type} doc={d} onSent={events.reload} />
           ) : (
             <button className="btn" onClick={() => window.print()}><Printer size={15} /> Imprimir</button>
           )}
@@ -477,10 +845,42 @@ export function DocView({ type }: { type: string }) {
             )}
           </div>
 
-          {writable && convertTo && isOpen && (
-            <button className="btn primary" onClick={() => nav(`${DOC_LABELS[convertTo].path}/nueva?from=${type}:${d.id}`)}>
-              <FileText size={15} /> Convertir en factura
-            </button>
+          {writable && isOpen && (
+            <>
+              {type === 'quote' && (
+                <>
+                  <button className="btn" onClick={() => nav(`/ingresos/conduces/nueva?from=quote:${d.id}`)} title="Generar conduce para despachar mercancía">
+                    <Truck size={15} /> Generar Conduce
+                  </button>
+                  <button className="btn" onClick={() => nav(`/ingresos/ordenes/nueva?from=quote:${d.id}`)} title="Generar orden de venta">
+                    <PackageCheck size={15} /> Orden de venta
+                  </button>
+                  <button className="btn primary" onClick={() => nav(`/ingresos/facturas/nueva?from=quote:${d.id}`)}>
+                    <FileText size={15} /> Convertir en factura
+                  </button>
+                </>
+              )}
+              {type === 'order' && (
+                <>
+                  <button className="btn" onClick={() => nav(`/ingresos/conduces/nueva?from=order:${d.id}`)} title="Generar conduce de despacho">
+                    <Truck size={15} /> Generar Conduce
+                  </button>
+                  <button className="btn primary" onClick={() => nav(`/ingresos/facturas/nueva?from=order:${d.id}`)}>
+                    <FileText size={15} /> Facturar orden
+                  </button>
+                </>
+              )}
+              {type === 'remission' && (
+                <button className="btn primary" onClick={() => nav(`/ingresos/facturas/nueva?from=remission:${d.id}`)}>
+                  <FileText size={15} /> Facturar Conduce
+                </button>
+              )}
+              {type === 'purchase_order' && (
+                <button className="btn primary" onClick={() => nav(`/gastos/facturas/nueva?from=purchase_order:${d.id}`)}>
+                  <FileText size={15} /> Convertir en factura
+                </button>
+              )}
+            </>
           )}
           {writable && (type === 'invoice' || type === 'sales_debit_note' || type === 'bill') && isOpen && (
             <button className="btn primary" data-tour="doc-payment" onClick={() => setPay(true)}>
@@ -508,15 +908,15 @@ export function DocView({ type }: { type: string }) {
             <div className="doc-kpi-sub muted">{d.lines?.length || 0} {d.lines?.length === 1 ? 'ítem facturado' : 'ítems facturados'}</div>
           </div>
           <div className="card card-pad doc-kpi-card doc-kpi-paid">
-            <div className="small font-semibold" style={{ color: 'var(--green)' }}>{type === 'bill' ? 'Total Pagado' : 'Total Cobrado'}</div>
-            <div className="doc-kpi-val mono" style={{ color: 'var(--green)' }}><AnimatedMoney value={d.paid} /></div>
+            <div className="small font-semibold doc-kpi-paid-label">{type === 'bill' ? 'Total Pagado' : 'Total Cobrado'}</div>
+            <div className="doc-kpi-val mono doc-kpi-paid-value"><AnimatedMoney value={d.paid} /></div>
             <div className="doc-kpi-sub muted">
               {d.total > 0 ? `${Math.min(100, Math.round((d.paid / d.total) * 100))}% liquidado` : '—'}
             </div>
           </div>
           <div className="card card-pad doc-kpi-card doc-kpi-balance">
-            <div className="small font-semibold" style={{ color: d.balance > 0 ? '#b45309' : 'var(--muted)' }}>Balance Pendiente</div>
-            <div className="doc-kpi-val mono" style={{ color: d.balance > 0 ? '#d97706' : 'var(--ink)' }}><AnimatedMoney value={d.balance} /></div>
+            <div className={`small font-semibold ${d.balance > 0 ? 'doc-kpi-balance-label' : 'muted'}`}>Balance Pendiente</div>
+            <div className={`doc-kpi-val mono ${d.balance > 0 ? 'doc-kpi-balance-value' : ''}`}><AnimatedMoney value={d.balance} /></div>
             <div className="doc-kpi-sub muted">
               {d.balance > 0 ? (d.due_date && d.due_date < today() ? 'Documento vencido' : 'Pendiente de cobro') : 'Totalmente saldado'}
             </div>
@@ -525,6 +925,83 @@ export function DocView({ type }: { type: string }) {
       )}
 
       {d.ecf_status && d.status !== 'void' && d.status !== 'draft' && <EcfPanel doc={d} onChange={reload} />}
+
+      {type === 'invoice' && !!reports.data?.length && (
+        <section className="card payment-reports no-print" aria-labelledby="payment-reports-title">
+          <div className="payment-reports-head">
+            <h2 id="payment-reports-title">Pagos reportados por el cliente</h2>
+            {d.pending_payment_reports > 0 && <span className="badge gray">{d.pending_payment_reports} pendiente(s)</span>}
+          </div>
+          <div className="payment-reports-list">
+            {reports.data.map((report) => <PaymentReportCard key={report.id} report={report} docId={id} writable={writable}
+              onResolve={async (decision) => {
+                const action = decision === 'accept' ? 'aceptar' : 'rechazar';
+                if (!await confirm(`¿Confirmas ${action} el reporte ${report.reference}?`)) return;
+                try {
+                  await api.post(`/sales/invoice/${id}/payment-reports/${report.id}/${decision}`);
+                  toast('Reporte actualizado.');
+                  await Promise.all([reports.reload(), reload(), events.reload()]);
+                } catch (e: any) { toast(e.message || 'No se pudo actualizar el reporte.', 'error'); }
+              }} />)}
+          </div>
+        </section>
+      )}
+
+      {kind === 'sales' && (type === 'quote' || type === 'order' || type === 'remission' || type === 'invoice') && (
+        <div className="card no-print doc-commercial-flow">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, flexWrap: 'wrap' }}>
+              <span className="doc-flow-title">
+                Flujo Comercial:
+              </span>
+
+              {/* Paso 1: Cotización */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="doc-flow-step" style={{
+                  '--flow-bg': type === 'quote' ? 'var(--brand)' : d.source_id ? 'var(--flow-complete-bg)' : 'var(--flow-inactive-bg)',
+                  '--flow-ink': type === 'quote' ? 'var(--on-brand)' : d.source_id ? 'var(--flow-complete-ink)' : 'var(--muted)'
+                } as CSSProperties}>
+                  1. Cotización {type === 'quote' ? `(${d.number || 'Actual'})` : ''}
+                </span>
+                <span className="muted" aria-hidden="true">›</span>
+              </div>
+
+              {/* Paso 2: Conduce de Despacho */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="doc-flow-step" style={{
+                  '--flow-bg': type === 'remission' ? 'var(--brand)' : d.remissions?.length ? 'var(--flow-complete-bg)' : 'var(--flow-inactive-bg)',
+                  '--flow-ink': type === 'remission' ? 'var(--on-brand)' : d.remissions?.length ? 'var(--flow-complete-ink)' : 'var(--muted)'
+                } as CSSProperties}>
+                  2. Despacho / Conduce {type === 'remission' ? `(${d.number || 'Actual'})` : d.remissions?.length ? `(${d.remissions.length})` : ''}
+                </span>
+                <span className="muted" aria-hidden="true">›</span>
+              </div>
+
+              {/* Paso 3: Factura Fiscal */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="doc-flow-step" style={{
+                  '--flow-bg': type === 'invoice' ? 'var(--brand)' : d.related_id && d.status === 'closed' ? 'var(--flow-complete-bg)' : 'var(--flow-inactive-bg)',
+                  '--flow-ink': type === 'invoice' ? 'var(--on-brand)' : d.related_id && d.status === 'closed' ? 'var(--flow-complete-ink)' : 'var(--muted)'
+                } as CSSProperties}>
+                  3. Facturación {type === 'invoice' ? `(${d.ncf || d.number || 'Actual'})` : d.related_number ? `(${d.related_number})` : ''}
+                </span>
+              </div>
+            </div>
+
+            {d.remissions?.length > 0 && (
+              <div style={{ fontSize: 12, color: 'var(--green)', fontWeight: 600 }}>
+                Despachado mediante: {d.remissions.map((r: any) => <Link key={r.id} to={`/ingresos/conduces/${r.id}`} style={{ textDecoration: 'underline', marginLeft: 4 }}>{r.number}</Link>)}
+              </div>
+            )}
+
+            {d.related_id && type === 'remission' && (
+              <div style={{ fontSize: 12, color: 'var(--blue)', fontWeight: 600 }}>
+                Facturado en: <Link to={`/ingresos/facturas/${d.related_id}`} style={{ textDecoration: 'underline' }}>{d.related_number || `#${d.related_id}`}</Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className={`paper tpl-${ps?.template || 'classic'}`} style={{ ['--doc' as any]: ps?.color || '#002D5D', fontSize: ps?.font_size || 13 }}>
         <div className="doc-head">
@@ -721,5 +1198,48 @@ export function DocView({ type }: { type: string }) {
       <DocEvents events={events.data} />
       {dialog}
     </>
+  );
+}
+
+function PaymentReportCard({ report, docId, writable, onResolve }: { report: any; docId?: string; writable: boolean; onResolve: (decision: 'accept' | 'reject') => void }) {
+  const [receiptUrl, setReceiptUrl] = useState('');
+  const [receiptError, setReceiptError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    let objectUrl = '';
+    if (!report.has_receipt) return;
+    const token = getToken();
+    fetch(`/api/sales/invoice/${docId}/payment-reports/${report.id}/receipt`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).then((response) => {
+      if (!response.ok) throw new Error('No se pudo cargar el comprobante.');
+      return response.blob();
+    }).then((blob) => {
+      objectUrl = URL.createObjectURL(blob);
+      if (live) setReceiptUrl(objectUrl);
+      else URL.revokeObjectURL(objectUrl);
+    }).catch(() => { if (live) setReceiptError(true); });
+    return () => { live = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [report.id, docId, report.has_receipt]);
+  const statusLabel = report.status === 'pending' ? 'Pendiente' : report.status === 'accepted' ? 'Aceptado' : 'Rechazado';
+  return (
+    <article className="payment-report-row">
+      <div className="payment-report-main">
+        <div className="payment-report-title"><strong>{money(report.amount)}</strong><span className={`payment-report-status status-${report.status}`}>{statusLabel}</span></div>
+        <dl className="payment-report-details">
+          <div><dt>Banco</dt><dd>{report.bank_name || '—'}</dd></div>
+          <div><dt>Referencia</dt><dd>{report.reference}</dd></div>
+          <div><dt>Fecha</dt><dd>{fdate(report.date)}</dd></div>
+          {report.notes && <div className="payment-report-notes"><dt>Notas</dt><dd>{report.notes}</dd></div>}
+        </dl>
+        {report.has_receipt && (receiptUrl ? <a className="payment-report-receipt" href={receiptUrl} target="_blank" rel="noreferrer"><img src={receiptUrl} alt={`Comprobante del reporte ${report.reference}`} />Ver comprobante</a>
+          : <span className="muted small">{receiptError ? 'No se pudo cargar el comprobante.' : 'Cargando comprobante…'}</span>)}
+      </div>
+      {writable && report.status === 'pending' && <div className="payment-report-actions">
+        <button className="btn" onClick={() => onResolve('reject')}>Rechazar</button>
+        <button className="btn primary" onClick={() => onResolve('accept')}>Aceptar</button>
+      </div>}
+      {report.status === 'accepted' && <p className="payment-report-help">Registra el cobro desde Pagos para aplicarlo a la factura.</p>}
+    </article>
   );
 }

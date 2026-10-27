@@ -109,8 +109,9 @@ app.use('/api', (req, res, next) => {
 });
 app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }));
 app.use((req, res, next) => {
+  const reportJson = /^\/api\/public\/portal\/docs\/[\w-]{20,40}\/payment-report$/.test(req.path);
   const largeJson = /^\/api\/(?:items\/\d+\/image|catalog\/items\/(?:\d+)?|company\/logo|import-center\/(?:preview|confirm))/.test(req.path);
-  return express.json({ limit: largeJson ? '5mb' : '200kb' })(req, res, next);
+  return express.json({ limit: reportJson ? '2.1mb' : largeJson ? '5mb' : '200kb' })(req, res, next);
 });
 
 // Compresión gzip de JSON, HTML y estáticos (paquete estándar `compression`; no toca PDF/imágenes ni respuestas < 1 KB).
@@ -197,7 +198,7 @@ app.use((err, _req, res, _next) => {
   // Los HttpError se construyen con un mensaje pensado para la persona usuaria (incluidos 502/503); los errores
   // inesperados (TypeError, fallos de base de datos, etc.) nunca exponen su mensaje.
   const exposable = err instanceof HttpError || status < 500;
-  res.status(status).json({ error: exposable ? err.message : 'Error interno del servidor.', ...(err.code ? { code: err.code } : {}) });
+  res.status(status).json({ error: exposable ? err.message : 'Error interno del servidor.', ...(err.code ? { code: err.code } : {}), ...(exposable && err.details ? err.details : {}) });
 });
 
 export { app };

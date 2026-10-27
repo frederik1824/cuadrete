@@ -235,6 +235,7 @@ function itemRow(cid, it) {
     tax_ids: ids, tax_rate, category_id: it.category_id, quantity: it.quantity, track_inventory: it.track_inventory,
     allow_negative: it.allow_negative, unit: it.unit, thumb: it.thumb,
     fractional: FRACTIONAL_UNIT.test(String(it.unit || '')) ? 1 : 0,
+    price_tiers: all('SELECT min_quantity, max_quantity, price FROM item_price_tiers WHERE item_id=? AND company_id=? ORDER BY min_quantity ASC', it.id, cid),
     ...(it.type === 'kit' ? { is_kit: 1, track_inventory: 1, quantity: kitAvailable(it.id) } : {}),
   };
 }
@@ -317,16 +318,13 @@ pos.post('/sales', idempotent(), h((req, res) => {
     const docId = createSalesDoc(req.cid, req.user.id, 'invoice', {
       contact_id: contact.id, template_id: templateId, warehouse_id: r.warehouse_id, shift_id: s.id, lines: applyPromotions(req.cid, manualLines), notes: b.notes,
       payment_method: credit ? 'credit' : 'cash', due_date: credit ? addDays(today(), contact.payment_term_days || 30) : today(),
-    }, { ip: req.ip });
+      override_credit: b.override_credit === true,
+    }, { ip: req.ip, user: req.user, creditPaid: paid });
     run('UPDATE sales_docs SET shift_id=?, cash_tendered=? WHERE id=?', s.id, tendered, docId);
     const doc = get('SELECT total FROM sales_docs WHERE id=?', docId);
     if (credit) {
       if (paid > doc.total + 0.005) throw new HttpError(400, 'Los pagos superan el total de la venta.');
       const pending = round2(doc.total - paid);
-      if (pending > 0.004 && contact.credit_limit > 0) {
-        const owed = get(`SELECT COALESCE(SUM(total-paid),0) v FROM sales_docs WHERE company_id=? AND contact_id=? AND doc_type IN ('invoice','sales_debit_note') AND status='open' AND id<>?`, req.cid, contact.id, docId).v;
-        if (owed + pending > contact.credit_limit + 0.005) requireSupervisor(req, 'credit', b.auth_token);
-      }
     } else if (Math.abs(paid - doc.total) > 0.005) {
       throw new HttpError(400, paid < doc.total ? 'Los pagos no cubren el total de la venta.' : 'Los pagos superan el total de la venta.');
     }

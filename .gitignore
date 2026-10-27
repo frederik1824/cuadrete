@@ -2,6 +2,7 @@ node_modules
 dist
 *.db
 *.db-*
+/server/database.sqlite
 .DS_Store
 # Playwright CLI output (may contain credentials)
 .playwright-cli/

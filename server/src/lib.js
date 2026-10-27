@@ -4,10 +4,11 @@ import { get, all, run, insert } from './db.js';
 import { recordActivity, touchActivity } from './analytics/events.js';
 
 export class HttpError extends Error {
-  constructor(status, message, code) {
+  constructor(status, message, code, details) {
     super(message);
     this.status = status;
     if (code) this.code = code;
+    if (details) this.details = details;
   }
 }
 

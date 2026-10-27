@@ -15,7 +15,7 @@ const base = '/api';
 let token, cid;
 async function request(url, method='GET', body, auth=token) {
   return await new Promise((resolve,reject)=>{
-    const bytes=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);const req=Readable.from(bytes.length?[bytes]:[]);Object.assign(req,{method,url:base+url,headers:{'content-type':'application/json','content-length':String(bytes.length),...(auth?{authorization:`Bearer ${auth}`}:{})},socket:{remoteAddress:'127.0.0.1'},httpVersion:'1.1'});
+    const bytes=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);const req=Readable.from(bytes.length?[bytes]:[]);Object.assign(req,{method,url:base+url,headers:{host:'localhost:4000','content-type':'application/json','content-length':String(bytes.length),...(auth?{authorization:`Bearer ${auth}`}:{})},socket:{remoteAddress:'127.0.0.1'},httpVersion:'1.1'});
     const res=Object.create(app.response);Object.assign(res,{statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},getHeader(k){return this.headers[k];},removeHeader(k){delete this.headers[k];},writeHead(s,h){this.statusCode=s;Object.assign(this.headers,h||{});},write(){},end(chunk){try{resolve({status:this.statusCode,data:JSON.parse(String(chunk||'{}'))});}catch(e){reject(e);}}});
     app.handle(req,res,(e)=>e&&reject(e));
   });
@@ -54,7 +54,7 @@ test('POS: reporte X/Z del turno y envío del ticket desde la caja', async (t) =
 
   // Enviar ticket: el cajero dueño sí, otro cajero no; sin correo del cliente falla con mensaje claro
   const sh = await request(`/pos/sales/${ok.data.invoice_id}/share`, 'POST', { channel: 'whatsapp' }, ctoken);
-  assert.equal(sh.status, 200, JSON.stringify(sh.data)); assert.match(sh.data.url, /\.pdf$/);
+  assert.equal(sh.status, 200, JSON.stringify(sh.data)); assert.match(sh.data.url, /\/f\//); assert.match(sh.data.pdf_url, /\.pdf$/);
   assert.equal((await request(`/pos/sales/${ok.data.invoice_id}/share`, 'POST', {}, other)).status, 403);
   assert.equal((await request('/pos/sales/999999/share', 'POST', {}, ctoken)).status, 404);
 

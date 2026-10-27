@@ -268,13 +268,18 @@ export async function salesDocPdf(cid, d) {
   ];
 
   const headerH = 22;
+  const isVanguardia = ps.template === 'vanguardia';
+  const isEsencia = ps.template === 'esencia';
+  const isFiscalPro = ps.template === 'fiscalpro';
+
   const renderTableHeader = (curY) => {
-    doc.rect(L, curY, W, headerH).fill(cardBg);
-    doc.moveTo(L, curY).lineTo(R, curY).lineWidth(1).strokeColor(borderCol).stroke();
-    doc.moveTo(L, curY + headerH).lineTo(R, curY + headerH).lineWidth(1).strokeColor('#cbd5e1').stroke();
+    const tableBg = isVanguardia ? '#0F172A' : isFiscalPro ? '#f1f5f9' : cardBg;
+    doc.rect(L, curY, W, headerH).fill(tableBg);
+    doc.moveTo(L, curY).lineTo(R, curY).lineWidth(1).strokeColor(isVanguardia ? '#0F172A' : borderCol).stroke();
+    doc.moveTo(L, curY + headerH).lineTo(R, curY + headerH).lineWidth(1).strokeColor(isEsencia ? brandColor : '#cbd5e1').stroke();
 
     let cx = L;
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(inkSecondary);
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(isVanguardia ? '#ffffff' : inkSecondary);
     for (const c of cols) {
       doc.text(c.label, cx + 4, curY + 7, { width: c.w - 8, align: c.align, characterSpacing: 0.2 });
       cx += c.w;

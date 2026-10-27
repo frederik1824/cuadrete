@@ -56,13 +56,15 @@ test('POS: venta a crédito con límite, crédito a favor como pago y comprobant
   assert.ok(Math.abs(r.data.balance - (total(1) - 500)) < 0.01);
   const inv = get('SELECT * FROM sales_docs WHERE id=?', r.data.invoice_id);
   assert.equal(inv.status, 'open'); assert.equal(inv.due_date, addDays(today(), 15));
-  // Excede el límite (3000): exige supervisor
+  // Excede el límite: bloquea con motivo; el permiso de supervisor no sustituye la excepción de administrador.
   r = await sale({ lines: lines(3), contact_id: client.id, credit: true });
-  assert.equal(r.status, 403); assert.equal(r.data.code, 'supervisor_required');
-  await request('/pos/pin', 'PUT', { pin: '2468' });
-  const auth = await request('/pos/authorize', 'POST', { pin: '2468', action: 'credit', shift_id: shift.id }, ctoken);
-  r = await sale({ lines: lines(3), contact_id: client.id, credit: true, auth_token: auth.data.token });
+  assert.equal(r.status, 403); assert.match(r.data.block_reason, /límite de crédito/);
+  r = await sale({ lines: lines(3), contact_id: client.id, credit: true, override_credit: true });
+  assert.equal(r.status, 403);
+  run("UPDATE users SET role='admin' WHERE id=?", cashier);
+  r = await sale({ lines: lines(3), contact_id: client.id, credit: true, override_credit: true });
   assert.equal(r.status, 201, JSON.stringify(r.data));
+  run("UPDATE users SET role='cashier' WHERE id=?", cashier);
   const info = (await request(`/pos/customers/${client.id}/credit`, 'GET', undefined, ctoken)).data;
   assert.equal(info.credit_limit, 3000); assert.ok(info.owed > 3000);
 

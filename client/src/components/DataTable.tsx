@@ -25,6 +25,7 @@ type DataTableProps<T> = {
   rowClassName?: (row: T) => string | undefined;
   footer?: ReactNode;
   children?: ReactNode;
+  className?: string;
 };
 
 export function DataTable<T extends { id: number | string }>({
@@ -43,13 +44,14 @@ export function DataTable<T extends { id: number | string }>({
   rowClassName,
   footer,
   children,
+  className,
 }: DataTableProps<T>) {
   const tableColumns = columns || [];
   const start = total ? (page - 1) * size + 1 : 0;
   const end = Math.min(page * size, total);
   return <>
     <div className="table-wrap datatable-scroll" aria-busy={loading}>
-      {children || <table className="table">
+      {children || <table className={['table', className].filter(Boolean).join(' ')}>
         <thead>
           <tr>
             {tableColumns.map((column) => (

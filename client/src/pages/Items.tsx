@@ -1,14 +1,14 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import TaxPicker from '../components/TaxPicker';
 import { taxIdsOf } from '../lib/docs';
-import { AlertTriangle, Download, History, SlidersHorizontal, Layers, Package, Pencil, Plus, Trash2, Upload, Wrench, UploadCloud, CheckCircle2, Sparkles, FileSpreadsheet } from 'lucide-react';
+import { AlertTriangle, Download, History, SlidersHorizontal, Layers, Package, Pencil, Plus, Tag, Trash2, Upload, Wrench, UploadCloud, CheckCircle2, Sparkles, FileSpreadsheet, ShoppingCart } from 'lucide-react';
 import { api, qs } from '../lib/api';
-import { fdate, money, num, orderedEntries, today } from '../lib/format';
+import { fdate, money, num, orderedEntries, round2, today } from '../lib/format';
 import { useCan } from '../lib/permissions';
 import { DataColumn, DataTable } from '../components/DataTable';
 import {
-  Combo, DateRangePicker, Empty, ErrorBox, Field, Loading, Modal, PageHeader, SearchInput, useConfirm, useDebounced, useFetch, useToast,
+  Combo, DateRangePicker, Drawer, Empty, ErrorBox, Field, Loading, Modal, PageHeader, SearchInput, useConfirm, useDebounced, useFetch, useToast,
 } from '../components/ui';
 import MoreOptions from '../components/MoreOptions';
 import { useUiMode } from '../lib/mode';
@@ -116,7 +116,225 @@ export function StockAdjustModal({ item, onClose, onSaved }: { item: any; onClos
   );
 }
 
-export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any; defaults?: any; onClose: () => void; onSaved: (i: any) => void }) {
+export type PriceTierForm = {
+  min_quantity: string;
+  max_quantity: string;
+  mode: 'fixed' | 'pct' | 'diff';
+  value: string;
+  price: string;
+};
+
+export function WholesaleTiersEditor({
+  tiers,
+  onChange,
+  basePrice = 0,
+  cost = 0,
+  unit = 'ud',
+}: {
+  tiers: PriceTierForm[];
+  onChange: (t: PriceTierForm[]) => void;
+  basePrice?: number;
+  cost?: number;
+  unit?: string;
+}) {
+  const updateTier = (idx: number, patch: Partial<PriceTierForm>) => {
+    onChange(tiers.map((t, i) => (i === idx ? { ...t, ...patch } : t)));
+  };
+
+  const updateTierMode = (idx: number, mode: 'fixed' | 'pct' | 'diff') => {
+    const t = tiers[idx];
+    let val = t.value;
+    let price = t.price;
+    if (mode === 'pct') {
+      const currentP = Number(price) || basePrice;
+      const pct = basePrice > 0 ? round2(((basePrice - currentP) / basePrice) * 100) : 10;
+      val = String(Math.max(0, pct));
+      price = String(round2(basePrice * (1 - (Number(val) || 0) / 100)));
+    } else if (mode === 'diff') {
+      const currentP = Number(price) || basePrice;
+      const diff = basePrice > 0 ? round2(basePrice - currentP) : 0;
+      val = String(Math.max(0, diff));
+      price = String(round2(basePrice - (Number(val) || 0)));
+    } else {
+      val = t.price || String(basePrice);
+      price = val;
+    }
+    onChange(tiers.map((item, i) => (i === idx ? { ...item, mode, value: val, price } : item)));
+  };
+
+  const updateTierValue = (idx: number, valueStr: string) => {
+    const t = tiers[idx];
+    let price = t.price;
+    const v = Number(valueStr) || 0;
+    if (t.mode === 'pct') {
+      price = String(Math.max(0, round2(basePrice * (1 - v / 100))));
+    } else if (t.mode === 'diff') {
+      price = String(Math.max(0, round2(basePrice - v)));
+    } else {
+      price = valueStr;
+    }
+    onChange(tiers.map((item, i) => (i === idx ? { ...item, value: valueStr, price } : item)));
+  };
+
+  const addTier = () => {
+    const last = tiers[tiers.length - 1];
+    let nextMin = 6;
+    let nextMax = '';
+    if (last) {
+      const lastMax = Number(last.max_quantity);
+      const lastMin = Number(last.min_quantity);
+      if (lastMax && lastMax >= lastMin) {
+        nextMin = lastMax + 1;
+        nextMax = String(nextMin + (lastMax - lastMin));
+      } else {
+        nextMin = (lastMin * 2) || 12;
+      }
+    }
+    const defaultPrice = round2(basePrice > 0 ? basePrice * 0.9 : 0);
+    onChange([
+      ...tiers,
+      {
+        min_quantity: String(nextMin),
+        max_quantity: nextMax,
+        mode: 'fixed',
+        value: String(defaultPrice),
+        price: String(defaultPrice),
+      },
+    ]);
+  };
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row justify-between" style={{ alignItems: 'center' }}>
+        <div>
+          <b style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+            Escalas y Topes de Precios al por Mayor
+          </b>
+          <div className="muted small" style={{ marginTop: 2 }}>
+            Define rangos de cantidad (desde y tope) y montos automáticos para facturas y POS.
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn sm"
+          style={{ gap: 4 }}
+          onClick={addTier}
+        >
+          <Plus size={14} /> Agregar escala
+        </button>
+      </div>
+
+      {!tiers.length ? (
+        <div className="muted small" style={{ fontStyle: 'italic', padding: '6px 0' }}>
+          Sin escalas configuradas. El producto se venderá al precio regular de lista independientemente de las unidades.
+        </div>
+      ) : (
+        <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 8, background: 'var(--card)' }}>
+          <table className="table" style={{ margin: 0 }}>
+            <thead>
+              <tr>
+                <th style={{ width: '34%' }}>Rango de Cantidad (Desde – Tope)</th>
+                <th style={{ width: '38%' }}>Definición del Monto</th>
+                <th style={{ width: '22%' }} className="num">Precio Resultante</th>
+                <th style={{ width: '6%' }} />
+              </tr>
+            </thead>
+            <tbody>
+              {tiers.map((t, idx) => {
+                const unitP = Number(t.price) || 0;
+                const isBelowCost = cost > 0 && unitP < cost;
+                const margin = cost > 0 ? round2(((unitP - cost) / cost) * 100) : null;
+                return (
+                  <tr key={idx}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span className="muted small">De</span>
+                        <input
+                          className="input sm num"
+                          type="number"
+                          min="2"
+                          placeholder="Desde"
+                          style={{ width: 64 }}
+                          value={t.min_quantity}
+                          onChange={(e) => updateTier(idx, { min_quantity: e.target.value })}
+                        />
+                        <span className="muted small">a</span>
+                        <input
+                          className="input sm num"
+                          type="number"
+                          min={Number(t.min_quantity) || 2}
+                          placeholder="Tope (∞)"
+                          title="Tope máximo para este precio (deja vacío si no tiene tope / en adelante)"
+                          style={{ width: 78 }}
+                          value={t.max_quantity}
+                          onChange={(e) => updateTier(idx, { max_quantity: e.target.value })}
+                        />
+                        <span className="muted small">{unit}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <select
+                          className="input sm"
+                          style={{ width: 115, fontSize: 12 }}
+                          value={t.mode}
+                          onChange={(e) => updateTierMode(idx, e.target.value as any)}
+                        >
+                          <option value="fixed">Precio fijo (RD$)</option>
+                          <option value="pct">% Descuento</option>
+                          <option value="diff">$ Descuento</option>
+                        </select>
+                        <input
+                          className="input sm num"
+                          type="number"
+                          step="any"
+                          min="0"
+                          style={{ width: 85 }}
+                          placeholder={t.mode === 'pct' ? 'Ej. 10%' : '0.00'}
+                          value={t.value}
+                          onChange={(e) => updateTierValue(idx, e.target.value)}
+                        />
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                        <span className="mono" style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 13.5 }}>
+                          {money(unitP)}
+                        </span>
+                        {isBelowCost ? (
+                          <span style={{ fontSize: 10, color: 'var(--red)', fontWeight: 600 }}>
+                            Menor al costo ({money(cost)})
+                          </span>
+                        ) : margin !== null ? (
+                          <span className="muted small" style={{ fontSize: 10 }}>
+                            Margen: +{margin}%
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="center">
+                      <button
+                        type="button"
+                        className="btn ghost icon sm"
+                        aria-label="Quitar escala"
+                        title="Eliminar escala"
+                        onClick={() => onChange(tiers.filter((_, j) => j !== idx))}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ItemFormModal({ item, defaults, onClose, onSaved, asDrawer = false }: { item?: any; defaults?: any; onClose: () => void; onSaved: (i: any) => void; asDrawer?: boolean }) {
   const toast = useToast();
   const { isSimple } = useUiMode();
   const { data: taxes } = useFetch<any[]>('/taxes');
@@ -133,8 +351,18 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
   const [selAttrs, setSelAttrs] = useState<Record<number, string[]>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [priceTiers, setPriceTiers] = useState<PriceTierForm[]>([]);
   useEffect(() => {
     if (detail?.components?.length) setComponents(detail.components.map((c: any) => ({ item_id: c.item_id, quantity: String(c.quantity) })));
+    if (detail?.price_tiers?.length) {
+      setPriceTiers(detail.price_tiers.map((t: any) => ({
+        min_quantity: String(t.min_quantity || ''),
+        max_quantity: t.max_quantity ? String(t.max_quantity) : '',
+        mode: 'fixed',
+        value: String(t.price || ''),
+        price: String(t.price || ''),
+      })));
+    }
   }, [detail]);
   const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
   const [taxIds, setTaxIds] = useState<number[]>(() => taxIdsOf(item || defaults || {}));
@@ -154,7 +382,20 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
     if (withVariants && !combos) return setError('Selecciona al menos un valor de atributo para generar las variantes.');
     setBusy(true);
     try {
-      const body = { ...f, tax_ids: taxIds, tax_id: taxIds[0] || null, track_inventory: f.type === 'product' && !withVariants ? f.track_inventory : 0 };
+      const cleanTiers = priceTiers
+        .filter((t) => Number(t.min_quantity) > 0 && Number(t.price) >= 0)
+        .map((t) => ({
+          min_quantity: Number(t.min_quantity),
+          max_quantity: t.max_quantity !== '' && t.max_quantity !== null && t.max_quantity !== undefined ? Number(t.max_quantity) : null,
+          price: Number(t.price),
+        }));
+      const body = {
+        ...f,
+        tax_ids: taxIds,
+        tax_id: taxIds[0] || null,
+        track_inventory: f.type === 'product' && !withVariants ? f.track_inventory : 0,
+        price_tiers: cleanTiers,
+      };
       let saved = item ? await api.put(`/items/${item.id}`, body) : await api.post('/items', body);
       if (isKit) await api.put(`/items/${saved.id}/components`, { components: components.map((c) => ({ ...c, quantity: Number(c.quantity) })) });
       if (!item && withVariants) await api.post(`/items/${saved.id}/variants`, { attributes: variantAttrs });
@@ -166,13 +407,19 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
         else if (stagedImage && stagedImage !== 'remove') { const r = await api.put(`/items/${saved.id}/image`, { image: stagedImage.image }); saved = { ...saved, thumb: r.thumb }; }
       } catch (imgErr: any) { toast(`El producto se guardó, pero la imagen no: ${imgErr.message}`, 'error'); }
       toast(item ? 'Ítem actualizado' : withVariants ? `Producto creado con ${combos} variantes` : 'Ítem creado');
-      onSaved({ ...saved, tax_rate: tax?.percentage });
-    } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+      onSaved({ ...saved, tax_rate: tax?.percentage, price_tiers: cleanTiers });
+    } catch (err: any) { setError(err.message); toast(err.message || 'No se pudieron guardar las escalas de precio.', 'error'); } finally { setBusy(false); }
   };
-  return (
-    <Modal title={item ? 'Editar ítem' : 'Nuevo producto/servicio'} onClose={onClose} size="lg"
-      footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" form="item-form" disabled={busy}>Guardar</button></>}>
-      <form id="item-form" onSubmit={submit} className="stack">
+  const title = item ? 'Editar ítem' : 'Nuevo producto/servicio';
+  const footer = (
+    <>
+      <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+      <button type="submit" className="btn primary" form="item-form" disabled={busy}>Guardar</button>
+    </>
+  );
+
+  const formElement = (
+    <form id="item-form" onSubmit={submit} className="stack">
         <ErrorBox error={error} />
         <div className="seg" style={{ alignSelf: 'flex-start' }}>
           {(isSimple ? [['product', 'Producto'], ['service', 'Servicio']] : [['product', 'Producto'], ['service', 'Servicio'], ['kit', 'Combo']]).map(([v, l]) => (
@@ -210,6 +457,17 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
           </Field>
           <Field label="Código de barras"><input className="input" value={f.barcode || ''} onChange={(e) => set('barcode', e.target.value)} /></Field>
           {!isSimple && <Field label="Descripción" className={isKit ? 'span2' : ''}><input className="input" value={f.description || ''} onChange={(e) => set('description', e.target.value)} /></Field>}
+        </div>
+
+        {/* Precios al por mayor por cantidad */}
+        <div className="card card-pad stack" style={{ background: 'var(--surface-2, #F8FAFC)', border: '1px solid var(--line, #E2E8F0)', marginTop: 4 }}>
+          <WholesaleTiersEditor
+            tiers={priceTiers}
+            onChange={setPriceTiers}
+            basePrice={Number(f.price) || 0}
+            cost={Number(f.cost) || 0}
+            unit={f.unit || 'ud'}
+          />
         </div>
 
         {isSimple && <MoreOptions defaultOpen={!!item && (item.cost > 0 || item.description || item.type === 'kit' || item.has_variants || item.thumb || detail?.components?.length || detail?.variants?.length)}>
@@ -317,6 +575,20 @@ export function ItemFormModal({ item, defaults, onClose, onSaved }: { item?: any
         )}
         {item && <label className="check"><input type="checkbox" checked={!!f.active} onChange={(e) => set('active', e.target.checked ? 1 : 0)} /> Activo</label>}
       </form>
+  );
+
+  if (asDrawer) {
+    return (
+      <Drawer title={title} onClose={onClose} width={540} footer={footer}>
+        {formElement}
+        {adjusting && item?.id && <StockAdjustModal item={item} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); onSaved(item); }} />}
+      </Drawer>
+    );
+  }
+
+  return (
+    <Modal title={title} onClose={onClose} size="lg" footer={footer}>
+      {formElement}
       {adjusting && item?.id && <StockAdjustModal item={item} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); onSaved(item); }} />}
     </Modal>
   );
@@ -345,6 +617,290 @@ function ItemStockCell({ item }: { item: any }) {
   return <span className="badge success mono item-stock-ok">{num(item.quantity)} {item.unit || ''}</span>;
 }
 
+function ReorderAssistantModal({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate();
+  const { data: providers } = useFetch<any[]>('/contacts?type=provider&limit=50');
+  const [items, setItems] = useState<any[] | null>(null);
+  const [selected, setSelected] = useState<Record<number, boolean>>({});
+  const [quantities, setQuantities] = useState<Record<number, number>>({});
+  const [providerId, setProviderId] = useState<number | ''>('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    // Buscar todos los productos con bajo stock o agotados
+    api.getPage<any>('/items?type=low_stock&limit=100').then((res) => {
+      const list = res.rows || [];
+      setItems(list);
+      const sel: Record<number, boolean> = {};
+      const qtys: Record<number, number> = {};
+      for (const it of list) {
+        sel[it.id] = true;
+        const current = Math.max(0, Number(it.quantity) || 0);
+        const min = Number(it.min_quantity) || 0;
+        const suggested = Math.max(1, (min * 2) - current);
+        qtys[it.id] = suggested;
+      }
+      setSelected(sel);
+      setQuantities(qtys);
+    }).catch((e: any) => setError(e.message)).finally(() => setLoading(false));
+  }, []);
+
+  const toggleSelectAll = (check: boolean) => {
+    if (!items) return;
+    const next: Record<number, boolean> = {};
+    for (const it of items) next[it.id] = check;
+    setSelected(next);
+  };
+
+  const selectedCount = items ? items.filter(it => selected[it.id]).length : 0;
+  const totalUnits = items ? items.filter(it => selected[it.id]).reduce((s, it) => s + (quantities[it.id] || 0), 0) : 0;
+  const totalEstimatedCost = items ? items.filter(it => selected[it.id]).reduce((s, it) => s + (quantities[it.id] || 0) * (it.cost || 0), 0) : 0;
+
+  const generateOrder = () => {
+    if (!items) return;
+    const linesToOrder = items
+      .filter(it => selected[it.id] && (quantities[it.id] || 0) > 0)
+      .map(it => ({
+        item_id: it.id,
+        description: it.name,
+        quantity: quantities[it.id] || 1,
+        price: it.cost || 0,
+        tax_id: it.tax_id || null,
+      }));
+    if (!linesToOrder.length) return;
+    onClose();
+    nav('/gastos/ordenes/nueva', {
+      state: {
+        prefillLines: linesToOrder,
+        contact_id: providerId || undefined,
+      }
+    });
+  };
+
+  return (
+    <Modal
+      title="Asistente de Reorden de Inventario"
+      size="xl"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Cancelar</button>
+          <button
+            className="btn primary"
+            disabled={loading || selectedCount === 0}
+            onClick={generateOrder}
+          >
+            <ShoppingCart size={16} /> Generar Orden de Compra ({selectedCount} ítems · {money(totalEstimatedCost)})
+          </button>
+        </>
+      }
+    >
+      <div className="stack" style={{ gap: 16 }}>
+        <ErrorBox error={error} />
+        <div style={{ background: 'var(--surface-2, #F8FAFC)', border: '1px solid var(--line, #E2E8F0)', borderRadius: 8, padding: '12px 16px', fontSize: 13, color: 'var(--slate-600)', lineHeight: 1.5 }}>
+          Este asistente detecta automáticamente todos los productos con existencias por debajo del punto de reorden (stock mínimo). Ajusta las cantidades sugeridas y genera una <strong>Orden de Compra</strong> pre-llenada en un solo clic.
+        </div>
+
+        <div className="row wrap justify-between" style={{ alignItems: 'center', gap: 12 }}>
+          <div style={{ minWidth: 260, flex: 1 }}>
+            <label className="label" style={{ fontSize: 12, marginBottom: 4, display: 'block' }}>Proveedor sugerido (opcional):</label>
+            <select
+              className="input sm"
+              value={providerId}
+              onChange={(e) => setProviderId(e.target.value ? Number(e.target.value) : '')}
+            >
+              <option value="">Seleccionar proveedor posterior en la orden</option>
+              {(providers || []).map((p: any) => (
+                <option key={p.id} value={p.id}>{p.name} {p.identification ? `(${p.identification})` : ''}</option>
+              ))}
+            </select>
+          </div>
+          <div className="row" style={{ gap: 16 }}>
+            <div className="card" style={{ padding: '6px 12px', minWidth: 100 }}>
+              <div className="muted small">Ítems a pedir</div>
+              <b className="mono">{selectedCount} de {items?.length || 0}</b>
+            </div>
+            <div className="card" style={{ padding: '6px 12px', minWidth: 100 }}>
+              <div className="muted small">Unidades totales</div>
+              <b className="mono">{totalUnits} ud</b>
+            </div>
+            <div className="card" style={{ padding: '6px 12px', minWidth: 120 }}>
+              <div className="muted small">Inversión estimada</div>
+              <b className="mono font-semibold" style={{ color: 'var(--brand)' }}>{money(totalEstimatedCost)}</b>
+            </div>
+          </div>
+        </div>
+
+        {loading ? <Loading /> : !items?.length ? (
+          <div className="empty" style={{ padding: 24, textAlign: 'center' }}>
+            <CheckCircle2 size={36} style={{ color: 'var(--green)', margin: '0 auto 8px' }} />
+            <div style={{ fontWeight: 600 }}>¡Inventario saludable!</div>
+            <div className="muted small">No hay productos con existencias por debajo del stock mínimo configurado.</div>
+          </div>
+        ) : (
+          <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+            <table className="table">
+              <thead style={{ position: 'sticky', top: 0, background: 'var(--card)', zIndex: 1 }}>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Seleccionar todos"
+                      checked={selectedCount === items.length && items.length > 0}
+                      onChange={(e) => toggleSelectAll(e.target.checked)}
+                    />
+                  </th>
+                  <th>Producto / SKU</th>
+                  <th className="num" style={{ width: 100 }}>Stock Actual</th>
+                  <th className="num" style={{ width: 100 }}>Stock Mín.</th>
+                  <th className="num" style={{ width: 130 }}>Cantidad a Pedir</th>
+                  <th className="num" style={{ width: 110 }}>Costo Estimado</th>
+                  <th className="num" style={{ width: 120 }}>Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => {
+                  const isChecked = !!selected[it.id];
+                  const qty = quantities[it.id] || 0;
+                  const lineTotal = (it.cost || 0) * qty;
+                  const isZero = Number(it.quantity) <= 0;
+
+                  return (
+                    <tr key={it.id} style={{ background: isChecked ? (isZero ? '#FEF2F2' : undefined) : 'var(--surface-2, #FAFBFD)' }}>
+                      <td style={{ textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => setSelected({ ...selected, [it.id]: e.target.checked })}
+                        />
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--slate-900)' }}>{it.name}</div>
+                        <div className="muted small mono">{it.reference ? `SKU: ${it.reference}` : 'Sin SKU'}</div>
+                      </td>
+                      <td className="num">
+                        <span className={`badge-tag mono font-semibold ${isZero ? 'item-stock-danger' : 'item-stock-warn'}`} style={{ fontSize: 12 }}>
+                          {num(it.quantity)} {it.unit || 'ud'}
+                        </span>
+                      </td>
+                      <td className="num mono muted">{num(it.min_quantity || 0)}</td>
+                      <td className="num">
+                        <input
+                          className="input sm num"
+                          type="number"
+                          min="1"
+                          step="1"
+                          style={{ width: 90, textAlign: 'right', fontWeight: 600 }}
+                          value={qty || ''}
+                          disabled={!isChecked}
+                          onChange={(e) => setQuantities({ ...quantities, [it.id]: Math.max(1, Number(e.target.value) || 1) })}
+                        />
+                      </td>
+                      <td className="num mono">{money(it.cost)}</td>
+                      <td className="num mono font-semibold" style={{ color: isChecked ? 'var(--brand)' : 'var(--muted)' }}>
+                        {money(lineTotal)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function WholesaleTiersModal({ item, onClose, onSaved }: { item: any; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [priceTiers, setPriceTiers] = useState<PriceTierForm[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    api.get<any[]>(`/items/${item.id}/price-tiers`)
+      .then((tiers) => {
+        if (!active) return;
+        setPriceTiers((tiers || []).map((t) => ({
+          min_quantity: String(t.min_quantity ?? ''),
+          max_quantity: t.max_quantity != null ? String(t.max_quantity) : '',
+          mode: 'fixed',
+          value: String(t.price ?? ''),
+          price: String(t.price ?? ''),
+        })));
+      })
+      .catch((e: any) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [item.id]);
+
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const cleanTiers = priceTiers
+        .filter((t) => Number(t.min_quantity) > 1 && Number(t.price) >= 0)
+        .map((t) => ({
+          min_quantity: Number(t.min_quantity),
+          max_quantity: t.max_quantity !== '' && t.max_quantity !== null && t.max_quantity !== undefined ? Number(t.max_quantity) : null,
+          price: Number(t.price),
+        }));
+      await api.put(`/items/${item.id}/price-tiers`, { price_tiers: cleanTiers });
+      toast('Escalas al por mayor actualizadas con éxito');
+      onSaved();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={`Escalas al por Mayor · ${item.name}`}
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button type="button" className="btn primary" onClick={save} disabled={busy || loading}>
+            {busy ? 'Guardando…' : 'Guardar escalas'}
+          </button>
+        </>
+      }
+    >
+      <div className="stack" style={{ gap: 14 }}>
+        <ErrorBox error={error} />
+        <div style={{ display: 'flex', gap: 16, background: 'var(--surface-2, #F8FAFC)', padding: '10px 14px', borderRadius: 6, border: '1px solid var(--line, #E2E8F0)', fontSize: 13, flexWrap: 'wrap' }}>
+          <div><span className="muted">Precio base:</span> <b>{money(item.price)}</b></div>
+          <div><span className="muted">Costo:</span> <span className="mono">{money(item.cost)}</span></div>
+          <div><span className="muted">Unidad:</span> <span>{item.unit || 'Unidad'}</span></div>
+        </div>
+
+        {loading ? (
+          <Loading />
+        ) : (
+          <WholesaleTiersEditor
+            tiers={priceTiers}
+            onChange={setPriceTiers}
+            basePrice={Number(item.price) || 0}
+            cost={Number(item.cost) || 0}
+            unit={item.unit || 'ud'}
+          />
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function ItemsList() {
   const can = useCan(); const writable = can('inventory', 'write');
   const toast = useToast();
@@ -365,6 +921,7 @@ export function ItemsList() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<any>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [tiersItem, setTiersItem] = useState<any | null>(null);
   const updateParams = (changes: Record<string, string | number | null>, resetPage = false) => {
     const next = new URLSearchParams(sp);
     if (resetPage) next.delete('page');
@@ -425,6 +982,7 @@ export function ItemsList() {
   const reload = () => setReloadKey((key) => key + 1);
   const [history, setHistory] = useState<any>(null);
   const [adjust, setAdjust] = useState<any>(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importSummary, setImportSummary] = useState<any>(null);
@@ -469,7 +1027,53 @@ export function ItemsList() {
     },
     {
       key: 'price', label: 'Precio', className: 'num', sortable: true,
-      render: (item) => <span className="mono font-semibold">{money(item.price)}</span>,
+      render: (item) => (
+        <div>
+          <span className="mono font-semibold">{money(item.price)}</span>
+          {item.price_tiers && item.price_tiers.length > 0 ? (
+            <div style={{ marginTop: 2 }}>
+              <button
+                type="button"
+                className="badge-tag"
+                onClick={(e) => { e.stopPropagation(); setTiersItem(item); }}
+                style={{
+                  background: '#EFF6FF',
+                  color: 'var(--blue)',
+                  fontSize: 10,
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  cursor: writable ? 'pointer' : 'default',
+                  border: '1px solid #BFDBFE'
+                }}
+                title={item.price_tiers.map((t: any) => `${t.min_quantity}${t.max_quantity ? `–${t.max_quantity}` : '+'} ${item.unit || 'ud'}: ${money(t.price)}`).join(', ')}
+              >
+                {item.price_tiers.length} escala{item.price_tiers.length > 1 ? 's' : ''} ({money(item.price_tiers[0].price)})
+              </button>
+            </div>
+          ) : writable ? (
+            <div style={{ marginTop: 2 }}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setTiersItem(item); }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--muted)',
+                  fontSize: 10,
+                  padding: 0,
+                  cursor: 'pointer',
+                  textDecoration: 'underline'
+                }}
+              >
+                + Escalas por mayor
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'tax_name', label: 'Impuesto',
@@ -491,6 +1095,16 @@ export function ItemsList() {
         {writable && item.type === 'product' && !!item.track_inventory && !item.has_variants && (
           <button className="btn ghost icon sm item-adjust" aria-label="Ajustar stock" title="Ajustar stock" onClick={() => setAdjust(item)}><SlidersHorizontal size={15} /></button>
         )}
+        {writable && (
+          <button
+            className="btn ghost icon sm"
+            aria-label="Escalas al por mayor"
+            title="Configurar escalas y topes al por mayor"
+            onClick={() => setTiersItem(item)}
+          >
+            <Tag size={15} />
+          </button>
+        )}
         {writable && <button className="btn ghost icon sm" aria-label="Editar" title="Editar" onClick={() => setEdit(item)}><Pencil size={15} /></button>}
         {writable && <button className="btn ghost icon sm" aria-label="Eliminar" title="Eliminar" onClick={() => del(item)}><Trash2 size={15} /></button>}
       </span>,
@@ -500,7 +1114,13 @@ export function ItemsList() {
   return (
     <>
       <PageHeader title="Catálogo de Productos y Servicios" sub="Inventario, listas de precios y control de costos"
-        actions={<>{writable && <><button className="btn" data-tour="item-import" onClick={() => { setImportOpen(true); setImportSummary(null); setImportError(''); }}><Upload size={16} /> Importar productos</button><button className="btn primary" data-tour="item-new" onClick={() => setEdit({})}><Plus size={16} /> Nuevo ítem</button></>}</>} />
+        actions={<>{writable && <>
+          <button className="btn" onClick={() => setReorderOpen(true)} title="Sugerir orden de compra para productos con bajo stock">
+            <ShoppingCart size={16} /> Asistente de Reorden {lowStockCount > 0 && <span className="badge-tag mono font-semibold" style={{ background: '#FEE2E2', color: 'var(--red)', marginLeft: 4, padding: '1px 6px', borderRadius: 10, fontSize: 11 }}>{lowStockCount}</span>}
+          </button>
+          <button className="btn" data-tour="item-import" onClick={() => { setImportOpen(true); setImportSummary(null); setImportError(''); }}><Upload size={16} /> Importar productos</button>
+          <button className="btn primary" data-tour="item-new" onClick={() => setEdit({})}><Plus size={16} /> Nuevo ítem</button>
+        </>}</>} />
 
       <DuplicateCodesNotice refreshKey={reloadKey} />
 
@@ -527,8 +1147,21 @@ export function ItemsList() {
       <div className="card" data-tour="items-list">
         <div className="card-head">
           <div className="tabs items-tabs">
-            {[['', 'Todos'], ['product', 'Productos'], ['service', 'Servicios'], ['kit', 'Combos']].map(([v, l]) => (
-              <button key={v} className={type === v ? 'active' : ''} onClick={() => updateParams({ type: v }, true)}>{l}</button>
+            {[
+              ['', 'Todos'],
+              ['product', 'Productos'],
+              ['service', 'Servicios'],
+              ['kit', 'Combos'],
+              ['low_stock', `Bajo Stock (${lowStockCount})`],
+              ['out_of_stock', `Agotados (${outOfStockCount})`]
+            ].map(([v, l]) => (
+              <button
+                key={v}
+                className={`${type === v ? 'active' : ''} ${v === 'low_stock' && lowStockCount > 0 ? 'badge-tab-warn' : ''} ${v === 'out_of_stock' && outOfStockCount > 0 ? 'badge-tab-danger' : ''}`}
+                onClick={() => updateParams({ type: v }, true)}
+              >
+                {l}
+              </button>
             ))}
           </div>
           <SearchInput value={searchText} onChange={setSearchText} placeholder="Buscar por nombre, referencia o código" />
@@ -553,6 +1186,8 @@ export function ItemsList() {
         />}
       </div>
       {writable && edit && <ItemFormModal item={edit.id ? edit : undefined} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+      {writable && tiersItem && <WholesaleTiersModal item={tiersItem} onClose={() => setTiersItem(null)} onSaved={() => { setTiersItem(null); reload(); }} />}
+      {reorderOpen && <ReorderAssistantModal onClose={() => setReorderOpen(false)} />}
       {importOpen && <Modal title="Importador Masivo de Catálogo e Inventario" onClose={() => setImportOpen(false)} size="lg"
         footer={importSummary ? (
           <>
@@ -625,20 +1260,20 @@ export function ItemsList() {
               {/* Resumen de importación */}
               <div className="recon-metrics">
                 <div className="recon-metric-card matched">
-                  <span className="small" style={{ color: '#15803D', fontWeight: 600 }}>Nuevos Importados</span>
-                  <span className="font-semibold mono" style={{ fontSize: 20, color: '#15803D' }}>
+                  <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Nuevos Importados</span>
+                  <span className="font-semibold mono" style={{ fontSize: 20, color: 'var(--green)' }}>
                     +{importSummary.imported}
                   </span>
                 </div>
                 <div className="recon-metric-card" style={{ borderLeft: '3px solid #0284C7', background: '#F0F9FF' }}>
-                  <span className="small" style={{ color: '#0369A1', fontWeight: 600 }}>Existentes Actualizados</span>
-                  <span className="font-semibold mono" style={{ fontSize: 20, color: '#0369A1' }}>
+                  <span className="small" style={{ color: 'var(--blue)', fontWeight: 600 }}>Existentes Actualizados</span>
+                  <span className="font-semibold mono" style={{ fontSize: 20, color: 'var(--blue)' }}>
                     {importSummary.updated}
                   </span>
                 </div>
                 <div className={`recon-metric-card ${importSummary.failed > 0 ? 'unmatched' : ''}`}>
-                  <span className="small" style={{ color: importSummary.failed > 0 ? '#B45309' : 'var(--slate-600)', fontWeight: 600 }}>Filas con Error</span>
-                  <span className="font-semibold mono" style={{ fontSize: 20, color: importSummary.failed > 0 ? '#B45309' : 'var(--slate-700)' }}>
+                  <span className="small" style={{ color: importSummary.failed > 0 ? 'var(--amber)' : 'var(--slate-600)', fontWeight: 600 }}>Filas con Error</span>
+                  <span className="font-semibold mono" style={{ fontSize: 20, color: importSummary.failed > 0 ? 'var(--amber)' : 'var(--slate-700)' }}>
                     {importSummary.failed}
                   </span>
                 </div>
@@ -646,7 +1281,7 @@ export function ItemsList() {
 
               {!!importSummary.errors?.length && (
                 <div className="stack" style={{ gap: 8 }}>
-                  <div style={{ fontWeight: 650, fontSize: 13, color: '#DC2626' }}>
+                  <div style={{ fontWeight: 650, fontSize: 13, color: 'var(--red)' }}>
                     Detalle de filas con errores (no se importaron):
                   </div>
                   <div className="table-wrap" style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)' }}>
@@ -663,7 +1298,7 @@ export function ItemsList() {
                           <tr key={`${err.row}-${i}`}>
                             <td className="mono font-semibold">{err.row}</td>
                             <td>{err.name || <span className="muted">(Sin nombre)</span>}</td>
-                            <td style={{ color: '#DC2626', fontSize: 12 }}>{err.error}</td>
+                            <td style={{ color: 'var(--red)', fontSize: 12 }}>{err.error}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -744,7 +1379,7 @@ export function Adjustments() {
         </div>
         <div className="card doc-kpi-card" style={{ borderLeftColor: totalValue < 0 ? '#DC2626' : totalValue > 0 ? '#10B981' : '#64748B' }}>
           <div className="doc-kpi-label">Impacto Neto en Costo</div>
-          <div className="doc-kpi-value mono" style={{ color: totalValue < 0 ? '#DC2626' : totalValue > 0 ? '#047857' : 'inherit' }}>
+          <div className="doc-kpi-value mono" style={{ color: totalValue < 0 ? 'var(--red)' : totalValue > 0 ? 'var(--green)' : 'inherit' }}>
             {money(totalValue)}
           </div>
           <div className="doc-kpi-sub muted">Efecto en el valor del inventario</div>
@@ -801,7 +1436,7 @@ export function Adjustments() {
                     </td>
                     <td className="num"><span className="mono">{a.line_count} ítems</span></td>
                     <td className="num">
-                      <span className="mono font-semibold" style={{ color: a.total_cost < 0 ? '#DC2626' : a.total_cost > 0 ? '#047857' : 'inherit' }}>
+                      <span className="mono font-semibold" style={{ color: a.total_cost < 0 ? 'var(--red)' : a.total_cost > 0 ? 'var(--green)' : 'inherit' }}>
                         {money(a.total_cost)}
                       </span>
                     </td>
@@ -846,7 +1481,7 @@ function PhysicalAdjustmentForm({ warehouses, onClose, onSaved }: { warehouses: 
     <Modal title="Nuevo Ajuste Físico de Inventario" size="lg" onClose={onClose}
       footer={<>
         <div className="grow" style={{ fontWeight: 650 }}>
-          Valor del ajuste: <span className="mono" style={{ color: value < 0 ? '#DC2626' : value > 0 ? '#047857' : 'var(--ink)' }}>{money(value)}</span>
+          Valor del ajuste: <span className="mono" style={{ color: value < 0 ? 'var(--red)' : value > 0 ? 'var(--green)' : 'var(--ink)' }}>{money(value)}</span>
         </div>
         <button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn primary" onClick={save}>Guardar ajuste</button>
@@ -889,12 +1524,12 @@ function PhysicalAdjustmentForm({ warehouses, onClose, onSaved }: { warehouses: 
                         onChange={(e) => setCounts({ ...counts, [item.id]: e.target.value })} placeholder={num(item.system_qty)} />
                     </td>
                     <td className="num">
-                      <span className="mono font-semibold" style={{ color: diff < 0 ? '#DC2626' : diff > 0 ? '#047857' : 'var(--muted)' }}>
+                      <span className="mono font-semibold" style={{ color: diff < 0 ? 'var(--red)' : diff > 0 ? 'var(--green)' : 'var(--muted)' }}>
                         {diff > 0 ? '+' : ''}{num(diff)}
                       </span>
                     </td>
                     <td className="num">
-                      <span className="mono" style={{ fontWeight: 600, color: diff < 0 ? '#DC2626' : diff > 0 ? '#047857' : 'inherit' }}>
+                      <span className="mono" style={{ fontWeight: 600, color: diff < 0 ? 'var(--red)' : diff > 0 ? 'var(--green)' : 'inherit' }}>
                         {money(diff * item.cost)}
                       </span>
                     </td>
@@ -937,7 +1572,7 @@ function AdjustmentDetail({ id, onClose }: { id: number; onClose: () => void }) 
                 <span className="muted">Productos:</span>
                 <span className="mono">{data.lines?.length || 0} ítems</span>
                 <span className="muted">Valor total:</span>
-                <span className="mono font-semibold" style={{ color: data.total_cost < 0 ? '#DC2626' : data.total_cost > 0 ? '#047857' : 'inherit' }}>
+                <span className="mono font-semibold" style={{ color: data.total_cost < 0 ? 'var(--red)' : data.total_cost > 0 ? 'var(--green)' : 'inherit' }}>
                   {money(data.total_cost)}
                 </span>
               </div>
@@ -957,7 +1592,7 @@ function AdjustmentDetail({ id, onClose }: { id: number; onClose: () => void }) 
                   <td className="num"><span className="mono">{num(l.system_qty)}</span></td>
                   <td className="num"><span className="mono">{num(l.counted_qty)}</span></td>
                   <td className="num">
-                    <span className="mono font-semibold" style={{ color: l.diff_qty < 0 ? '#DC2626' : l.diff_qty > 0 ? '#047857' : 'inherit' }}>
+                    <span className="mono font-semibold" style={{ color: l.diff_qty < 0 ? 'var(--red)' : l.diff_qty > 0 ? 'var(--green)' : 'inherit' }}>
                       {l.diff_qty > 0 ? '+' : ''}{num(l.diff_qty)}
                     </span>
                   </td>

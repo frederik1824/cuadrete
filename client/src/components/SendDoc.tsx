@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download, Link2, Mail, MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Link2, Mail, MessageCircle, Globe, ExternalLink, Copy } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fdate, fdatetime, money } from '../lib/format';
@@ -52,42 +52,298 @@ export function SendDocActions({ type, doc, onSent, hideLink, pos }: { type: str
   const toast = useToast();
   const { company } = useAuth();
   const [email, setEmail] = useState(false);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (doc.status === 'draft') return null;
   const fileName = `${DOC_NAMES[type] || 'documento'} ${doc.number || doc.id}`;
-
-  const share = async (channel?: string, to?: string) =>
-    (await api.post(`${docBase(type, doc.id, pos)}/share`, { base: window.location.origin, channel, to })).url as string;
 
   const pdf = async () => {
     setBusy(true);
     try { await downloadPdf(type, doc.id, fileName); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
-  const whatsapp = async () => {
-    const w = window.open('', '_blank');
-    try {
-      const phone = waPhone(doc.contact_phone);
-      const url = await share('whatsapp', phone || undefined);
-      const text = encodeURIComponent(greeting(doc, company?.name || '', url));
-      const target = `https://wa.me/${phone}?text=${text}`;
-      if (w) w.location.href = target; else window.location.href = target;
-      onSent?.();
-    } catch (e: any) { w?.close(); toast(e.message, 'error'); }
-  };
+
   const copyLink = async () => {
     await copyShareLink(type, doc.id, toast, onSent);
+  };
+
+  const openPortal = async () => {
+    setBusy(true);
+    try {
+      const res = await api.post<any>(`${docBase(type, doc.id, pos)}/share`, { base: window.location.origin, channel: 'share' });
+      if (res?.url) {
+        window.open(res.url, '_blank', 'noopener,noreferrer');
+        onSent?.();
+      } else {
+        toast('No se pudo generar el enlace del portal.', 'error');
+      }
+    } catch (e: any) {
+      toast(e.message || 'Error al abrir portal', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
       {!pos && <button className="btn" disabled={busy} onClick={pdf}><Download size={15} /> PDF</button>}
-      <button className="btn" onClick={() => setEmail(true)}><Mail size={15} /> Enviar</button>
-      <button className="btn" onClick={whatsapp} title={doc.contact_phone ? `WhatsApp a ${doc.contact_phone}` : 'El cliente no tiene teléfono; elige el chat en WhatsApp'}>
+      <button className="btn" onClick={() => setEmail(true)}><Mail size={15} /> Correo</button>
+      <button
+        type="button"
+        className="btn btn-whatsapp"
+        onClick={() => setWhatsappOpen(true)}
+        title={doc.contact_phone ? `Enviar por WhatsApp a ${doc.contact_phone}` : 'Enviar por WhatsApp'}
+      >
         <MessageCircle size={15} /> WhatsApp
       </button>
-      {!hideLink && <button className="btn ghost icon" onClick={copyLink} aria-label="Copiar enlace" title="Copiar enlace público"><Link2 size={16} /></button>}
+      <button
+        type="button"
+        className="btn"
+        onClick={openPortal}
+        disabled={busy}
+        title="Abrir portal digital y estado de cuenta interactivo"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+      >
+        <Globe size={15} /> Portal Digital
+      </button>
+      <button
+        type="button"
+        className="btn ghost icon sm"
+        onClick={copyLink}
+        disabled={busy}
+        aria-label="Copiar enlace"
+        title="Copiar enlace público del portal"
+      >
+        <Link2 size={16} />
+      </button>
       {email && <EmailModal type={type} doc={doc} pos={pos} onClose={() => setEmail(false)} onSent={() => { setEmail(false); onSent?.(); }} />}
+      {whatsappOpen && (
+        <WhatsAppModal
+          type={type}
+          doc={doc}
+          pos={pos}
+          onClose={() => setWhatsappOpen(false)}
+          onSent={() => {
+            setWhatsappOpen(false);
+            onSent?.();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+export function WhatsAppModal({
+  type,
+  doc,
+  pos,
+  onClose,
+  onSent,
+}: {
+  type: string;
+  doc: any;
+  pos?: boolean;
+  onClose: () => void;
+  onSent?: () => void;
+}) {
+  const toast = useToast();
+  const { company } = useAuth();
+  const [phone, setPhone] = useState(() => doc.contact_phone || '');
+  const [savePhone, setSavePhone] = useState(false);
+  const [template, setTemplate] = useState<'standard' | 'reminder' | 'receipt'>(
+    doc.balance > 0 && doc.status === 'open' ? 'reminder' : doc.balance === 0 ? 'receipt' : 'standard'
+  );
+  const [busy, setBusy] = useState(false);
+  const [publicUrl, setPublicUrl] = useState<string | null>(null);
+
+  const share = async (channel?: string, to?: string) =>
+    (await api.post(`${docBase(type, doc.id, pos)}/share`, { base: window.location.origin, channel, to })).url as string;
+
+  // Cargar enlace público para compartir
+  useEffect(() => {
+    let active = true;
+    share('whatsapp')
+      .then((url) => {
+        if (active && url) {
+          const full = url.startsWith('http') ? url : window.location.origin + url;
+          setPublicUrl(full);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [type, doc.id, pos]);
+
+  const name = DOC_NAMES[type] || 'documento';
+  const docNumber = doc.ncf || doc.number || `#${doc.id}`;
+  const companyName = company?.name || 'CUÁDRATE';
+
+  const buildMessage = () => {
+    const linkText = publicUrl ? `\n\nPuede ver su factura digital, descargar su PDF oficial o reportar su comprobante de pago aquí:\n${publicUrl}` : '';
+    if (template === 'reminder' && doc.balance > 0) {
+      return `Hola ${doc.contact_name || ''}, le saludamos de ${companyName}. Le recordamos cordialmente que su ${name} ${docNumber} por valor de ${money(doc.total)} tiene un balance pendiente de ${money(doc.balance)}${doc.due_date ? ` con fecha límite el ${fdate(doc.due_date)}` : ''}.${linkText}\n\nQuedamos a su disposición para cualquier consulta. ¡Gracias!`;
+    }
+    if (template === 'receipt' || doc.balance === 0) {
+      return `Hola ${doc.contact_name || ''}, le confirmamos el cobro de su ${name} ${docNumber} de ${companyName} por un total de ${money(doc.total)}. Su cuenta se encuentra al día.${linkText}\n\n¡Muchas gracias por su preferencia!`;
+    }
+    return `Hola ${doc.contact_name || ''}, le compartimos su ${name} ${docNumber} de ${companyName} por un total de ${money(doc.total)}.${linkText}\n\nGracias por su compra.`;
+  };
+
+  const messageText = buildMessage();
+
+  const handleSend = async () => {
+    setBusy(true);
+    try {
+      const cleanPhone = waPhone(phone);
+      if (!cleanPhone && phone.trim()) {
+        toast('El número ingresado no es válido.', 'error');
+        setBusy(false);
+        return;
+      }
+
+      // Guardar teléfono en el contacto si se marcó la opción
+      if (savePhone && phone.trim() && doc.contact_id) {
+        api.put(`/contacts/${doc.contact_id}`, { phone: phone.trim() }).catch(() => {});
+      }
+
+      const encoded = encodeURIComponent(messageText);
+      const target = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+      window.open(target, '_blank');
+      toast('Abriendo chat de WhatsApp...');
+      onSent?.();
+      onClose();
+    } catch (e: any) {
+      toast(e.message || 'Error al abrir WhatsApp', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <MessageCircle size={20} className="wa-modal-icon" />
+          <span>Enviar por WhatsApp</span>
+        </div>
+      }
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn-whatsapp" disabled={busy} onClick={handleSend}>
+            <MessageCircle size={16} /> Abrir en WhatsApp
+          </button>
+        </>
+      }
+    >
+      <div className="stack" style={{ gap: 14 }}>
+        <Field label="Número de WhatsApp del cliente" hint="Ej: 809-555-0101 o 829-555-0202">
+          <input
+            className="input"
+            type="tel"
+            autoFocus={!phone}
+            value={phone}
+            placeholder="809-000-0000"
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </Field>
+
+        {doc.contact_id && !doc.contact_phone && (
+          <label className="check" style={{ fontSize: 13, color: 'var(--muted)' }}>
+            <input
+              type="checkbox"
+              checked={savePhone}
+              onChange={(e) => setSavePhone(e.target.checked)}
+            />
+            Guardar este número en los datos de {doc.contact_name}
+          </label>
+        )}
+
+        <div className="wa-template-tabs">
+          <button
+            type="button"
+            className={`wa-template-btn ${template === 'standard' ? 'is-active' : ''}`}
+            onClick={() => setTemplate('standard')}
+          >
+            <span>Factura emitida</span>
+          </button>
+          {doc.balance > 0 && (
+            <button
+              type="button"
+              className={`wa-template-btn ${template === 'reminder' ? 'is-active' : ''}`}
+              onClick={() => setTemplate('reminder')}
+            >
+              <span>Recordatorio de cobro</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={`wa-template-btn ${template === 'receipt' ? 'is-active' : ''}`}
+            onClick={() => setTemplate('receipt')}
+          >
+            <span>Confirmación de pago</span>
+          </button>
+        </div>
+
+        {/* Acceso directo interactivo al Portal Digital */}
+        <div className="wa-portal-panel" style={{
+          borderRadius: 8,
+          padding: '12px 14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span className="wa-portal-title">
+              <Globe size={15} /> Enlace al Portal Digital del Cliente:
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {publicUrl && (
+                <button
+                  type="button"
+                  className="btn sm wa-portal-copy"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(publicUrl);
+                    toast('Enlace copiado al portapapeles');
+                  }}
+                >
+                  <Copy size={13} /> Copiar
+                </button>
+              )}
+              {publicUrl && (
+                <a
+                  href={publicUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn sm wa-portal-open"
+                  style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  <ExternalLink size={13} /> Abrir Portal Web ↗
+                </a>
+              )}
+            </div>
+          </div>
+          <div className="wa-portal-url" style={{
+            fontSize: 12,
+            fontFamily: 'monospace',
+            padding: '6px 10px',
+            borderRadius: 6,
+            wordBreak: 'break-all'
+          }}>
+            {publicUrl || 'Generando enlace público seguro…'}
+          </div>
+        </div>
+
+        <Field label="Mensaje a enviar (vista previa)">
+          <textarea
+            className="input"
+            rows={5}
+            readOnly
+            value={messageText}
+            style={{ fontSize: 12.5, lineHeight: 1.5, background: 'var(--surface-2)', resize: 'vertical' }}
+          />
+        </Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -127,7 +383,12 @@ function EmailModal({ type, doc, pos, onClose, onSent }: { type: string; doc: an
   );
 }
 
-const EVENT_LABELS: Record<string, string> = { email: 'Enviado por correo', whatsapp: 'Compartido por WhatsApp', share: 'Enlace copiado' };
+const EVENT_LABELS: Record<string, string> = {
+  email: 'Enviado por correo', whatsapp: 'Compartido por WhatsApp', share: 'Enlace copiado',
+  payment_reported: 'Pago reportado por el cliente',
+  payment_report_accepted: 'Reporte de pago aceptado',
+  payment_report_rejected: 'Reporte de pago rechazado',
+};
 
 /** Historial de envíos del documento. */
 export function DocEvents({ events }: { events: any[] | null }) {

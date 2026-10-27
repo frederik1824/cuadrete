@@ -12,6 +12,8 @@ import { assertUserSeatAvailable } from '../subscription.js';
 import { imageUsage, normalizeProductImage } from '../images.js';
 import { recordActivity, recordConfiguredIfReady } from '../analytics/events.js';
 import { isValidSkin } from '../lib/ui-skins.js';
+import { replacePriceTiers } from '../price-tiers.js';
+import { creditCheck } from '../credit.js';
 
 export const catalog = Router();
 
@@ -284,7 +286,7 @@ catalog.post('/catalog/items/import', h((req, res) => {
 
 crud('contacts', 'contacts',
   ['is_client', 'is_provider', 'name', 'id_type', 'identification', 'email', 'phone', 'phone2', 'mobile', 'address', 'city',
-    'payment_term_days', 'credit_limit', 'default_template_id', 'notes', 'active', 'price_list_id'],
+    'payment_term_days', 'credit_limit', 'grace_days', 'block_on_overdue', 'default_template_id', 'notes', 'active', 'price_list_id'],
   {
     refs: { price_list_id: 'price_lists', default_template_id: 'number_templates' },
     beforeSave: (req, data, id) => {
@@ -318,6 +320,12 @@ crud('contacts', 'contacts',
         ? 'El cliente o proveedor tiene documentos asociados. Puedes desactivarlo en lugar de eliminarlo.'
         : null,
   });
+
+catalog.get('/contacts/:id/credit-status', h((req, res) => {
+  const status = creditCheck(req.cid, req.params.id);
+  if (!status) throw new HttpError(404, 'Contacto no encontrado.');
+  res.json(status);
+}));
 
 // Resumen del catálogo con los mismos filtros del listado.
 catalog.get('/items/summary', h((req, res) => {
@@ -359,7 +367,24 @@ crud('items', 'items',
       if (page.paged) setPageHeaders(req.res, count);
       else if (count > page.limit) setTruncatedHeaders(req.res, count, { route: '/items', companyId: req.cid, limit: page.limit });
       const pagingParams = page.paged ? [page.limit, page.offset] : [];
-      return all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams);
+      const items = all(`${select} FROM ${fromSql} WHERE ${whereSql} ORDER BY ${page.orderBy}`, ...p, ...pagingParams);
+      if (items.length) {
+        const itemIds = items.map((i) => i.id);
+        const tiers = all(`SELECT item_id, min_quantity, max_quantity, price FROM item_price_tiers WHERE company_id=? AND item_id IN (${itemIds.map(() => '?').join(',')}) ORDER BY min_quantity ASC`, req.cid, ...itemIds);
+        const map = {};
+        for (const t of tiers) {
+          if (!map[t.item_id]) map[t.item_id] = [];
+          map[t.item_id].push({ min_quantity: t.min_quantity, max_quantity: t.max_quantity, price: t.price });
+        }
+        for (const i of items) i.price_tiers = map[i.id] || [];
+      }
+      return items;
+    },
+    afterSave: (req, id) => {
+      const itemId = Number(id?.id ?? id);
+      if (Array.isArray(req.body?.price_tiers)) {
+        replacePriceTiers(req.cid, itemId, req.body.price_tiers);
+      }
     },
     beforeSave: (req, data, existing) => {
       // En PUT el tercer argumento es el id de la ruta; en POST no hay registro previo.
@@ -742,7 +767,24 @@ catalog.get('/items/:id/detail', h((req, res) => {
     `SELECT w.id, w.name, COALESCE(SUM(m.quantity),0) quantity FROM warehouses w
      LEFT JOIN inventory_movements m ON m.warehouse_id=w.id AND m.item_id=? WHERE w.company_id=? GROUP BY w.id ORDER BY w.is_default DESC, w.name`,
     item.id, req.cid);
+  item.price_tiers = all(
+    'SELECT id, min_quantity, max_quantity, price FROM item_price_tiers WHERE item_id=? AND company_id=? ORDER BY min_quantity ASC',
+    item.id, req.cid);
   res.json(item);
+}));
+
+catalog.get('/items/:id/price-tiers', h((req, res) => {
+  const item = get('SELECT id FROM items WHERE id=? AND company_id=?', req.params.id, req.cid);
+  if (!item) throw new HttpError(404, 'Ítem no encontrado.');
+  res.json(all('SELECT id, min_quantity, max_quantity, price FROM item_price_tiers WHERE item_id=? AND company_id=? ORDER BY min_quantity ASC', item.id, req.cid));
+}));
+
+catalog.put('/items/:id/price-tiers', h((req, res) => {
+  const item = get('SELECT id FROM items WHERE id=? AND company_id=?', req.params.id, req.cid);
+  if (!item) throw new HttpError(404, 'Ítem no encontrado.');
+  let tiers;
+  tx(() => { tiers = replacePriceTiers(req.cid, item.id, req.body?.price_tiers || []); });
+  res.json({ ok: true, price_tiers: tiers });
 }));
 
 // Imagen del producto: el servidor la reduce y la vuelve a codificar (ver images.js); la miniatura va en el listado y la versión mostrable aparte.

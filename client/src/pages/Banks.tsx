@@ -221,6 +221,20 @@ export function BankDetail() {
     } catch (e: any) { setStatementError(e.message); }
     finally { setStatementBusy(false); }
   };
+  const autoMatchExact = () => {
+    if (!statementRows || !transactions) return;
+    const unreconciled = transactions.filter((t: any) => !t.reconciled);
+    const usedIds = new Set<number>((statementRows || []).map(r => Number(r.selected_id)).filter(x => x > 0));
+    setStatementRows(prev => (prev || []).map(line => {
+      if (line.selected_id) return line;
+      const candidate = unreconciled.find((t: any) => !usedIds.has(t.id) && Math.abs(t.amount - line.amount) < 0.01);
+      if (candidate) {
+        usedIds.add(candidate.id);
+        return { ...line, selected_id: candidate.id, matched_id: candidate.id };
+      }
+      return line;
+    }));
+  };
   const reconcileSelected = async () => {
     const ids = [...new Set((statementRows || []).map((x) => Number(x.selected_id)).filter((x) => x > 0))];
     if (!ids.length) return setStatementError('Selecciona al menos un movimiento del sistema.');
@@ -339,6 +353,48 @@ export function BankDetail() {
                 />
               </div>
 
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <label className="label" style={{ fontWeight: 600, fontSize: 13 }}>Presets de Bancos Dominicanos:</label>
+                <div className="grid g3" style={{ gap: 10 }}>
+                  <button
+                    type="button"
+                    className="card btn ghost"
+                    style={{ padding: '10px 12px', textAlign: 'left', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, height: 'auto', border: '1px solid var(--line)' }}
+                    onClick={() => {
+                      const sample = 'Fecha,Referencia/Descripción,Monto\n2026-10-14,DEP ELECTRONICO POPULAR,48500.00\n2026-10-15,PAGO SERVICIO ELECTRICIDAD,-4200.00\n2026-10-16,COMISION CHEQUE DEVUELTO,-350.00\n2026-10-18,TRANSF INTERBANCARIA RECIBIDA,18200.00';
+                      setStatementText(sample);
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--brand)' }}>Banco Popular</span>
+                    <span className="muted small" style={{ fontSize: 11 }}>Cargar extracto de prueba</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="card btn ghost"
+                    style={{ padding: '10px 12px', textAlign: 'left', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, height: 'auto', border: '1px solid var(--line)' }}
+                    onClick={() => {
+                      const sample = 'Fecha,Referencia/Descripción,Monto\n2026-10-12,TRANSFERENCIA ACH BANRESERVAS,32000.00\n2026-10-14,CARGO POR MANEJO DE CUENTA,-150.00\n2026-10-15,PAGO IMPUESTOS DGII,-15600.00\n2026-10-17,DEPOSITO EN EFECTIVO SUCURSAL,65000.00';
+                      setStatementText(sample);
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 13, color: '#15803D' }}>Banreservas</span>
+                    <span className="muted small" style={{ fontSize: 11 }}>Cargar extracto de prueba</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="card btn ghost"
+                    style={{ padding: '10px 12px', textAlign: 'left', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, height: 'auto', border: '1px solid var(--line)' }}
+                    onClick={() => {
+                      const sample = 'Fecha,Referencia/Descripción,Monto\n2026-10-11,COBRO POS TARJETA BHD,27450.00\n2026-10-13,TRANSFERENCIA A TERCEROS BHD,-8900.00\n2026-10-14,PAGO NOMINA EMPRESARIAL,-52000.00\n2026-10-16,ABONO A PRESTAMO COMERCIAL,-18500.00';
+                      setStatementText(sample);
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 13, color: '#D97706' }}>Banco BHD</span>
+                    <span className="muted small" style={{ fontSize: 11 }}>Cargar extracto de prueba</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="field">
                 <div className="row justify-between" style={{ marginBottom: 6 }}>
                   <label className="label" style={{ fontWeight: 600, fontSize: 13 }}>O pega el texto del extracto bancario:</label>
@@ -393,8 +449,19 @@ export function BankDetail() {
                 </div>
               </div>
 
-              <div style={{ fontSize: 13, color: 'var(--slate-600)', marginBottom: -6 }}>
-                Verifica las asociaciones sugeridas en base al monto y fecha (±3 días). Puedes reasignar o desmarcar cualquier registro antes de confirmar.
+              <div className="row wrap justify-between" style={{ alignItems: 'center', marginBottom: -4 }}>
+                <div style={{ fontSize: 13, color: 'var(--slate-600)' }}>
+                  Verifica las asociaciones sugeridas en base al monto y fecha (±3 días). Puedes reasignar o desmarcar cualquier registro antes de confirmar.
+                </div>
+                <button
+                  type="button"
+                  className="btn sm"
+                  style={{ gap: 6, fontWeight: 600 }}
+                  onClick={autoMatchExact}
+                  title="Auto-conciliar automáticamente movimientos con montos idénticos"
+                >
+                  <Sparkles size={14} /> Auto-vincular coincidencias exactas
+                </button>
               </div>
 
               <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)' }}>
@@ -405,7 +472,7 @@ export function BankDetail() {
                       <th>Detalle en Extracto Bancario</th>
                       <th className="num" style={{ width: 130 }}>Monto</th>
                       <th style={{ width: 140 }}>Estado</th>
-                      <th style={{ minWidth: 280 }}>Movimiento en CUÁDRATE</th>
+                      <th style={{ minWidth: 280 }}>Movimiento en Rubi</th>
                       <th className="center" style={{ width: 80 }}>Conciliar</th>
                     </tr>
                   </thead>

@@ -75,7 +75,7 @@ reports.get('/dashboard', h((req, res) => {
      WHERE d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
      GROUP BY COALESCE(l.item_id, l.description) ORDER BY total DESC LIMIT 5`, cid, months[0] + '-01');
   const topClients = all(
-    `SELECT c.name, SUM(d.total) total FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
+    `SELECT c.name, SUM(d.total) total, COUNT(d.id) count FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
      WHERE d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
      GROUP BY c.id ORDER BY total DESC LIMIT 5`, cid, months[0] + '-01');
   const lowStock = all(
@@ -118,6 +118,7 @@ reports.get('/summary', h((req, res) => {
   const returns = get(`SELECT COALESCE(SUM(d.total),0) v ${inv} AND d.doc_type='credit_note'`, cid, from, to).v;
   const clients = get(`SELECT COUNT(DISTINCT d.contact_id) v ${inv} AND d.doc_type='invoice'`, cid, from, to).v;
   const salesTotal = get(`SELECT COALESCE(SUM(${NET_SALES} * d.total),0) v ${inv} AND d.doc_type IN ('invoice','credit_note','sales_debit_note')`, cid, from, to).v;
+  const invoiceCount = get(`SELECT COUNT(*) v ${inv} AND d.doc_type='invoice'`, cid, from, to).v;
   const daily = Object.fromEntries(all(
     `SELECT d.date, SUM(${NET_SALES} * d.total) v ${inv} AND d.doc_type IN ('invoice','credit_note','sales_debit_note') GROUP BY d.date`, cid, from, to)
     .map((r) => [r.date, r.v]));
@@ -135,6 +136,7 @@ reports.get('/summary', h((req, res) => {
   res.json({
     from, to, receivable: ar('sales_docs', ['invoice', 'sales_debit_note']), payable: ar('purchase_docs', 'bill'),
     taxes: round2(taxes), itemsSold: round2(qty), returns: round2(returns), clients, salesTotal: round2(salesTotal),
+    invoiceCount,
     change: prev ? round2(((salesTotal - prev) / prev) * 100) : null, series,
   });
 }));

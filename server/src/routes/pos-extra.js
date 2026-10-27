@@ -199,7 +199,12 @@ export function enforceSaleControls(req, lines, token, contact) {
     if (Number(l.discount_pct) > cfg.max_discount_pct + 0.001) needDiscount = true;
     if (l.item_id) {
       const it = get('SELECT id, price FROM items WHERE id=? AND company_id=?', l.item_id, req.cid);
-      if (it && Math.abs(Number(l.price) - it.price) > 0.005 && Math.abs(Number(l.price) - listPriceFor(req.cid, contact?.price_list_id, it)) > 0.005) needPrice = true;
+      if (it && Math.abs(Number(l.price) - it.price) > 0.005 && Math.abs(Number(l.price) - listPriceFor(req.cid, contact?.price_list_id, it)) > 0.005) {
+        const tier = get('SELECT price FROM item_price_tiers WHERE item_id=? AND company_id=? AND min_quantity<=? AND (max_quantity IS NULL OR max_quantity>=?) ORDER BY min_quantity DESC LIMIT 1', l.item_id, req.cid, Number(l.quantity) || 1, Number(l.quantity) || 1);
+        if (!tier || Math.abs(Number(l.price) - tier.price) > 0.005) {
+          needPrice = true;
+        }
+      }
     }
   }
   if (needPrice && !cfg.allow_price_edit) requireSupervisor(req, 'price', token);

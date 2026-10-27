@@ -1,11 +1,11 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, fdate, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
 import TaxPicker from '../components/TaxPicker';
-import { Combo, ErrorBox, Field, Loading, PageHeader, useFetch, useToast } from '../components/ui';
+import { Combo, ErrorBox, Field, Loading, PageHeader, useConfirm, useFetch, useToast } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { ContactFormModal } from './Contacts';
 import { ItemFormModal } from './Items';
@@ -28,6 +28,7 @@ export default function DocForm({ type }: { type: string }) {
   }, [type, id]);
   const [sp] = useSearchParams();
   const nav = useNavigate();
+  const loc = useLocation();
   const toast = useToast();
   const { isSimple } = useUiMode();
   const kind = kindOf(type);
@@ -56,6 +57,21 @@ export default function DocForm({ type }: { type: string }) {
   const [pay, setPay] = useState<{ on: boolean; amount: string; method: string; date: string }>({ on: false, amount: '', method: 'cash', date: today() });
   const [showWithholding, setShowWithholding] = useState(false);
   const { data: retentionCatalog } = useFetch<any[]>('/retentions');
+  const { confirm, dialog } = useConfirm();
+  const [creditStatus, setCreditStatus] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (isSales && f.contact_id) {
+      let active = true;
+      api.get<any>(`/contacts/${f.contact_id}/credit-status`)
+        .then((st) => { if (active) setCreditStatus(st); })
+        .catch(() => { if (active) setCreditStatus(null); });
+      return () => { active = false; };
+    } else {
+      setCreditStatus(null);
+    }
+  }, [isSales, f.contact_id]);
+
   const [rets, setRets] = useState<{ key: number; retention_id: number | null; amount: string; edited: boolean }[]>([]);
   const [legacyWithholding, setLegacyWithholding] = useState(false);
   const [globalDisc, setGlobalDisc] = useState('');
@@ -64,6 +80,83 @@ export default function DocForm({ type }: { type: string }) {
   const [ready, setReady] = useState(!id && !sp.get('from'));
   const [newContact, setNewContact] = useState<string | null>(null);
   const [newItem, setNewItem] = useState<{ key: number; name: string } | null>(null);
+  const [contactDrawer, setContactDrawer] = useState<string | null>(null);
+  const [itemDrawer, setItemDrawer] = useState<{ key: number; name: string } | null>(null);
+  const [focusLineKey, setFocusLineKey] = useState<number | null>(null);
+
+  const quickCreateContact = async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    try {
+      const res = await api.post<any>('/contacts', {
+        name: trimmed,
+        is_client: isSales ? 1 : 0,
+        is_provider: isSales ? 0 : 1,
+        id_type: 'RNC',
+      });
+      setContacts((old) => [...(old || []).filter((x) => x.id !== res.id), res]);
+      onContact(res);
+      toast(`${isSales ? 'Cliente' : 'Proveedor'} "${trimmed}" creado`);
+    } catch (e: any) {
+      toast(e.message || 'Error al crear contacto', 'error');
+    }
+  };
+
+  const quickCreateItem = async (lineKey: number, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    try {
+      const defaultTaxId = taxes?.find((t) => t.is_default)?.id || taxes?.[0]?.id || null;
+      const res = await api.post<any>('/items', {
+        name: trimmed,
+        type: 'product',
+        price: 0,
+        cost: 0,
+        tax_id: defaultTaxId,
+        tax_ids: defaultTaxId ? [defaultTaxId] : [],
+        track_inventory: 0,
+      });
+      setItems((old) => [...(old || []).filter((x) => x.id !== res.id), res]);
+      pickItem(lineKey, res);
+      toast(`Ítem "${trimmed}" creado`);
+    } catch (e: any) {
+      toast(e.message || 'Error al crear ítem', 'error');
+    }
+  };
+
+  const addNewLine = () => {
+    const k = Date.now() + Math.random();
+    setLines((ls) => [...ls, newLine({ key: k })]);
+    setFocusLineKey(k);
+  };
+
+  useEffect(() => {
+    if (!focusLineKey) return;
+    const timer = setTimeout(() => {
+      const row = document.querySelector(`[data-line-key="${focusLineKey}"]`);
+      if (row) {
+        const input = row.querySelector('input') as HTMLInputElement;
+        if (input) input.focus();
+      }
+      setFocusLineKey(null);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [focusLineKey, lines.length]);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        if (busy) return;
+        const target = e.target as HTMLElement;
+        if (target?.closest('.drawer-backdrop, .overlay')) return;
+        e.preventDefault();
+        const saveBtn = document.querySelector('[data-tour="doc-save"]') as HTMLButtonElement;
+        if (saveBtn && !saveBtn.disabled) saveBtn.click();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [busy]);
   const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
   const { data: pendingRemissions } = useFetch<any[]>(type === 'invoice' && f.contact_id ? `/sales/remissions/pending?contact_id=${f.contact_id}` : null);
   const [showRemissions, setShowRemissions] = useState(false);
@@ -82,11 +175,26 @@ export default function DocForm({ type }: { type: string }) {
     }));
 
   // Al elegir la factura afectada en una nota de crédito se cargan sus líneas (editables) para acreditarla completa
-  // o solo una parte. Solo se hace si el usuario aún no escribió líneas propias.
+  // o solo una parte. Si cambia la factura afectada o se limpia, se actualizan las líneas para evitar mezclar
+  // productos de diferentes facturas o clientes (prevención de errores humanos).
   const [prefilledFor, setPrefilledFor] = useState<number | null>(null);
   const linesAreBlank = lines.every((l) => !l.item_id && !l.description && !Number(l.price));
   useEffect(() => {
-    if (id || type !== 'credit_note' || !f.related_id || f.related_id === prefilledFor || !linesAreBlank) return;
+    if (id || type !== 'credit_note') return;
+
+    if (!f.related_id) {
+      if (prefilledFor) {
+        setLines([newLine()]);
+        setPrefilledFor(null);
+      }
+      return;
+    }
+
+    if (f.related_id === prefilledFor) return;
+
+    // Solo cargamos si las líneas estaban en blanco o si ya habían sido precargadas de otra factura
+    if (!linesAreBlank && prefilledFor === null) return;
+
     let live = true;
     api.get(`${apiBase('invoice')}/${f.related_id}`).then((d) => {
       if (!live || !d?.lines?.length) return;
@@ -94,8 +202,7 @@ export default function DocForm({ type }: { type: string }) {
       setPrefilledFor(d.id);
     }).catch(() => { /* el usuario puede escribir las líneas a mano */ });
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.related_id]);
+  }, [f.related_id, id, type, prefilledFor, linesAreBlank]);
 
   // Cargar documento existente o documento de origen (conversión)
   useEffect(() => {
@@ -128,11 +235,26 @@ export default function DocForm({ type }: { type: string }) {
         if (type !== 'sales_debit_note') setLines(fromDocLines(srcType === 'remission' && type === 'invoice'
           ? { ...d, lines: d.lines.map((l: any) => ({ ...l, remission_line_id: l.id })) }
           : d));
+        const selectedContact = d.contact_id ? api.get<any>(`/contacts/${d.contact_id}`).catch(() => null) : Promise.resolve(null);
+        const selectedItems = [...new Set<number>((d.lines || []).map((line: any) => Number(line.item_id)).filter(Boolean))].map((itemId) => api.get<any>(`/items/${itemId}`).catch(() => null));
+        Promise.all([selectedContact, ...selectedItems]).then(([contactRow, ...itemRows]) => {
+          if (contactRow) setContacts((old) => [...(old || []).filter((row) => row.id !== contactRow.id), contactRow]);
+          const found = itemRows.filter(Boolean);
+          if (found.length) setItems((old) => [...(old || []).filter((row) => !found.some((item: any) => item.id === row.id)), ...found]);
+        });
         setReady(true);
       }).catch((e) => setError(e.message));
     }
     const c = sp.get('contact');
     if (c) set('contact_id', Number(c));
+    // Precarga de líneas desde el asistente de reorden u otros flujos
+    const stateLines = (loc.state as any)?.prefillLines;
+    if (stateLines && Array.isArray(stateLines) && stateLines.length > 0 && !id && !from) {
+      setLines(stateLines.map((l: any) => newLine(l)));
+      if ((loc.state as any)?.contact_id) {
+        setF((p: any) => ({ ...p, contact_id: (loc.state as any).contact_id }));
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, type]);
 
@@ -153,9 +275,19 @@ export default function DocForm({ type }: { type: string }) {
 
   // Al elegir cliente: plazo de pago y comprobante sugerido (B01 si tiene RNC, B02 si no)
   const onContact = (c: any) => {
-    if (!c) return set('contact_id', null);
+    if (!c) {
+      if (type === 'credit_note' && !id) {
+        setLines([newLine()]);
+        setPrefilledFor(null);
+      }
+      return setF((p: any) => ({ ...p, contact_id: null, related_id: null }));
+    }
+    const isDifferentContact = f.contact_id !== c.id;
     const next: any = { contact_id: c.id };
-    if (!id && usesPriceList && c.price_list_id) next.price_list_id = c.price_list_id;
+    if (!id && usesPriceList) {
+      const defaultListId = (priceLists?.find((l) => l.is_default) || priceLists?.[0])?.id;
+      next.price_list_id = c.price_list_id || defaultListId;
+    }
     if (!id) {
       next.due_date = addDays(f.date, c.payment_term_days || 0);
       if (type === 'invoice') {
@@ -165,8 +297,13 @@ export default function DocForm({ type }: { type: string }) {
         next.payment_method = c.payment_term_days ? 'credit' : f.payment_method;
       }
     }
-    // El documento afectado solo se borra si cambia el cliente
-    setF((p: any) => ({ ...p, ...next, related_id: p.contact_id === c.id ? p.related_id : null }));
+    // Si cambia el cliente en una nota de crédito, se limpian las líneas y se reinicia prefilledFor
+    // para evitar que se queden fijados los ítems del cliente anterior (prevención de errores humanos)
+    if (isDifferentContact && type === 'credit_note' && !id) {
+      setLines([newLine()]);
+      setPrefilledFor(null);
+    }
+    setF((p: any) => ({ ...p, ...next, related_id: isDifferentContact ? null : p.related_id }));
   };
 
   // Al convertir (cotización → factura) o llegar con ?contact=, sugerir comprobante y vencimiento una sola vez
@@ -197,16 +334,23 @@ export default function DocForm({ type }: { type: string }) {
 
   // Precios efectivos de la lista seleccionada
   const { data: listPrices } = useFetch<any>(usesPriceList && f.price_list_id ? `/price-lists/${f.price_list_id}/prices` : null);
-  const priceFor = (it: any) => {
+  const priceFor = (it: any, qty = 1) => {
     if (!isSales) return it.cost;
     const p = listPrices?.prices?.find((x: any) => x.item_id === it.id);
-    return p ? p.price : it.price;
+    const base = p ? p.price : it.price;
+    // Evaluar escalas de precio al por mayor por cantidad
+    if (it.price_tiers && it.price_tiers.length && qty > 0) {
+      const sorted = [...it.price_tiers].sort((a: any, b: any) => b.min_quantity - a.min_quantity);
+      const match = sorted.find((t: any) => qty >= t.min_quantity && (!t.max_quantity || qty <= t.max_quantity));
+      if (match) return match.price;
+    }
+    return base;
   };
   const applyPriceList = () => {
     if (!listPrices || !items) return;
     setLines((ls) => ls.map((l) => {
       const it = items.find((i) => i.id === l.item_id);
-      return it ? { ...l, price: priceFor(it) } : l;
+      return it ? { ...l, price: priceFor(it, l.quantity || 1) } : l;
     }));
   };
   useEffect(() => { if (listPrices && !id) applyPriceList(); }, [listPrices]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,12 +363,25 @@ export default function DocForm({ type }: { type: string }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const updLine = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const updLine = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => {
+    if (l.key !== key) return l;
+    const updated = { ...l, ...patch };
+    // Si cambió la cantidad y tiene un item_id seleccionado, verificar si cambia a precio mayorista
+    if ('quantity' in patch && updated.item_id && isSales) {
+      const it = items?.find((i) => i.id === updated.item_id);
+      if (it && it.price_tiers && it.price_tiers.length && !('price' in patch)) {
+        updated.price = priceFor(it, Number(patch.quantity) || 0);
+      }
+    }
+    return updated;
+  }));
   const pickItem = (key: number, it: any) => {
     if (!it) return updLine(key, { item_id: null });
+    const currentLine = lines.find((l) => l.key === key);
+    const qty = currentLine?.quantity || 1;
     updLine(key, {
       item_id: it.id, category_id: null, description: it.description || it.name,
-      price: priceFor(it), tax_id: it.tax_id, tax_ids: taxIdsOf(it),
+      price: priceFor(it, qty), tax_id: it.tax_id, tax_ids: taxIdsOf(it),
     });
   };
 
@@ -262,6 +419,15 @@ export default function DocForm({ type }: { type: string }) {
     if (!valid.length) return fail('Agrega al menos un ítem.');
     if (!isSales && valid.some((l) => !l.item_id && !l.category_id)) return fail('Cada línea debe tener un producto o una categoría de gasto.');
     if (relatedType && !f.related_id) return fail(`Selecciona el documento que afecta esta ${label.one.toLowerCase()}.`);
+
+    const requestedPayment = canPay && pay.on ? Number(pay.amount) || payable : 0;
+    const issuingOnCredit = type === 'invoice' && (!id || f.payment_method === 'credit') && requestedPayment < payable - 0.005;
+    let overrideCredit = false;
+    if (!draft && isSales && issuingOnCredit && creditStatus?.is_blocked) {
+      overrideCredit = await confirm(`Restricción de crédito del cliente:\n\n${creditStatus.block_reason}\n\n¿Confirmas solicitar una excepción de crédito? Solo un administrador puede autorizarla.`);
+      if (!overrideCredit) return;
+    }
+
     setBusy(true);
     try {
       const paidNow = canPay && pay.on ? Number(pay.amount) || payable : 0;
@@ -273,6 +439,7 @@ export default function DocForm({ type }: { type: string }) {
           ? { retentions: rets.filter((x) => x.retention_id).map((x) => ({ retention_id: x.retention_id, amount: x.edited ? Number(x.amount) || 0 : undefined })) }
           : {}),
         payment_method: type === 'invoice' && !id ? (paidNow >= payable - 0.005 ? 'cash' : 'credit') : f.payment_method,
+        ...(overrideCredit ? { override_credit: true } : {}),
       };
       const saved = id ? await api.put(`${apiBase(type)}/${id}`, body) : await api.post(apiBase(type), body, { idempotencyKey: idempotencyKey.current });
       // Pago recibido / realizado junto con el documento
@@ -308,8 +475,56 @@ export default function DocForm({ type }: { type: string }) {
             <Field label={isSales ? 'Cliente *' : 'Proveedor *'} className="span2">
               <Combo items={contacts} value={f.contact_id} onChange={(c) => { if (c) setContacts((old) => [...(old || []).filter((x) => x.id !== c.id), c]); onContact(c); }} label={(c) => c.name} search={searchContacts}
                 meta={(c) => (c.identification ? `${c.id_type} ${c.identification}` : '')}
-                placeholder={`Buscar ${isSales ? 'cliente' : 'proveedor'}…`} onCreate={(t) => setNewContact(t)} />
+                placeholder={`Buscar ${isSales ? 'cliente' : 'proveedor'}…`}
+                onCreate={(t) => quickCreateContact(t)}
+                onCreateDetail={(t) => setContactDrawer(t)} />
             </Field>
+          )}
+
+          {isSales && creditStatus && (creditStatus.credit_limit > 0 || creditStatus.total_balance > 0 || creditStatus.overdue_count > 0) && (
+            <div
+              className="span4"
+              style={{
+                marginTop: 2,
+                padding: '9px 14px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                border: creditStatus.is_blocked ? '1px solid var(--red)' : creditStatus.is_overdue ? '1px solid var(--amber)' : '1px solid var(--blue-border)',
+                background: creditStatus.is_blocked ? 'var(--red-bg)' : creditStatus.is_overdue ? 'var(--surface)BEB' : 'var(--blue-bg)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {creditStatus.is_blocked ? (
+                  <span style={{ color: 'var(--red)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    Bloqueado para crédito:
+                  </span>
+                ) : creditStatus.is_overdue ? (
+                  <span style={{ color: 'var(--amber)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    Alerta de mora:
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--blue)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    Control de Crédito:
+                  </span>
+                )}
+                <span style={{ color: creditStatus.is_blocked ? 'var(--red)' : 'var(--ink-2)' }}>
+                  {creditStatus.block_reason || (creditStatus.credit_limit > 0
+                    ? `Límite: ${money(creditStatus.credit_limit)} · Deuda: ${money(creditStatus.total_balance)} · Disponible: ${money(creditStatus.available_credit)}`
+                    : `Deuda pendiente acumulada: ${money(creditStatus.total_balance)}`)}
+                </span>
+              </div>
+
+              {creditStatus.overdue_count > 0 && (
+                <span className="badge-tag" style={{ background: 'var(--red-bg)', color: 'var(--red)', fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                  {creditStatus.overdue_count} factura(s) vencida(s) · {creditStatus.oldest_overdue_days}d de atraso
+                </span>
+              )}
+            </div>
           )}
           {type === 'invoice' && f.contact_id && (pendingRemissions?.length || f.remissions?.length) ? (
             <div className="span2">
@@ -445,6 +660,34 @@ export default function DocForm({ type }: { type: string }) {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }} data-tour="doc-lines">
+        {usesPriceList && f.price_list_id && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', background: 'var(--surface-2, var(--bg))', borderBottom: '1px solid var(--line, var(--line))', fontSize: 13 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span>Lista de Precios activa:</span>
+              <strong style={{ color: 'var(--brand)' }}>{priceLists?.find((l) => l.id === f.price_list_id)?.name || 'General'}</strong>
+              {contact?.price_list_id === f.price_list_id && (
+                <span className="badge-tag" style={{ background: 'var(--green-bg)', color: 'var(--green)', fontSize: 11, padding: '1px 6px', borderRadius: 4 }}>
+                  Asignada al cliente
+                </span>
+              )}
+            </span>
+            {(priceLists?.length || 0) > 1 && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <span className="muted">Cambiar lista:</span>
+                <select
+                  className="input sm"
+                  style={{ width: 'auto', minWidth: 150, padding: '3px 8px' }}
+                  value={f.price_list_id || ''}
+                  onChange={(e) => set('price_list_id', Number(e.target.value))}
+                >
+                  {(priceLists || []).filter((l) => l.active).map((l) => (
+                    <option key={l.id} value={l.id}>{l.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         <div className="doc-lines-desktop">
           <div className="table-wrap">
             <table className="table doc-lines">
@@ -465,7 +708,7 @@ export default function DocForm({ type }: { type: string }) {
                   const gross = l.quantity * l.price;
                   const sub = gross - (gross * (l.discount_pct || 0)) / 100;
                   return (
-                    <tr key={l.key}>
+                    <tr key={l.key} data-line-key={l.key} className="doc-line-row-enter">
                       <td>
                         {!isSales && l.category_id ? (
                           <select className="input sm" aria-label={`Categoría de gasto, línea ${idx + 1}`} value={l.category_id} onChange={(e) => updLine(l.key, { category_id: Number(e.target.value) || null })}>
@@ -475,7 +718,9 @@ export default function DocForm({ type }: { type: string }) {
                         ) : (
                           <Combo items={sellable} value={l.item_id} onChange={(it) => { if (it) setItems((old) => [...(old || []).filter((x) => x.id !== it.id), it]); pickItem(l.key, it); }} label={(i) => i.name} search={searchItems} ariaLabel={`Producto o servicio, línea ${idx + 1}`}
                             meta={(i) => [i.type === 'kit' ? 'Combo' : '', i.reference, money(priceFor(i)), i.type === 'product' && i.track_inventory ? `Disp. ${i.quantity}` : ''].filter(Boolean).join(' · ')}
-                            placeholder="Buscar ítem…" onCreate={(t) => setNewItem({ key: l.key, name: t })} />
+                            placeholder="Buscar ítem…"
+                            onCreate={(t) => quickCreateItem(l.key, t)}
+                            onCreateDetail={(t) => setItemDrawer({ key: l.key, name: t })} />
                         )}
                         {!isSales && !l.item_id && !l.category_id && (
                           <select className="input sm" style={{ marginTop: 6 }} aria-label={`Categoría de gasto, línea ${idx + 1}`} value="" onChange={(e) => updLine(l.key, { category_id: Number(e.target.value) || null })}>
@@ -493,8 +738,22 @@ export default function DocForm({ type }: { type: string }) {
                         )}
                       </td>
                       <td><input className="input sm num" type="number" step="any" min={0} aria-label={`Cantidad, línea ${idx + 1}`} value={l.quantity} onChange={(e) => updLine(l.key, { quantity: Number(e.target.value) })} /></td>
-                      <td><input className="input sm num" type="number" step="any" min={0} aria-label={`Precio, línea ${idx + 1}`} value={l.price} onChange={(e) => updLine(l.key, { price: Number(e.target.value) })} /></td>
-                      <td><input className="input sm num" type="number" step="any" min={0} max={100} aria-label={`Descuento %, línea ${idx + 1}`} value={l.discount_pct} onChange={(e) => updLine(l.key, { discount_pct: Number(e.target.value) })} /></td>
+                      <td>
+                        <input className="input sm num" type="number" step="any" min={0} aria-label={`Precio, línea ${idx + 1}`} value={l.price} onChange={(e) => updLine(l.key, { price: Number(e.target.value) })} />
+                        {(() => {
+                          const it = items?.find((i) => i.id === l.item_id);
+                          const matchingTier = it?.price_tiers?.slice().sort((a: any, b: any) => b.min_quantity - a.min_quantity).find((t: any) => (l.quantity || 0) >= t.min_quantity && (!t.max_quantity || (l.quantity || 0) <= t.max_quantity));
+                          if (matchingTier && isSales) {
+                            return (
+                              <div className="badge-pop-in" style={{ fontSize: 10, color: 'var(--green)', fontWeight: 600, marginTop: 2, whiteSpace: 'nowrap' }}>
+                                Mayorista ({matchingTier.min_quantity}{matchingTier.max_quantity ? `–${matchingTier.max_quantity}` : '+'})
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </td>
+                      <td><input className="input sm num" type="number" step="any" min={0} max={100} aria-label={`Descuento %, línea ${idx + 1}`} value={l.discount_pct} onChange={(e) => updLine(l.key, { discount_pct: Number(e.target.value) })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNewLine(); } }} /></td>
                       {!isCompact && (
                         <td>
                           <TaxPicker small taxes={taxes} value={l.tax_ids || []} onChange={(ids) => updLine(l.key, { tax_ids: ids, tax_id: ids[0] || null })} />
@@ -530,7 +789,9 @@ export default function DocForm({ type }: { type: string }) {
                     ) : (
                       <Combo items={sellable} value={l.item_id} onChange={(it) => { if (it) setItems((old) => [...(old || []).filter((x) => x.id !== it.id), it]); pickItem(l.key, it); }} label={(i) => i.name} search={searchItems} ariaLabel={`Producto o servicio, línea ${idx + 1}`}
                         meta={(i) => [i.reference, money(priceFor(i))].filter(Boolean).join(' · ')}
-                        placeholder="Buscar ítem…" onCreate={(t) => setNewItem({ key: l.key, name: t })} />
+                        placeholder="Buscar ítem…"
+                        onCreate={(t) => quickCreateItem(l.key, t)}
+                        onCreateDetail={(t) => setItemDrawer({ key: l.key, name: t })} />
                     )}
                     {!isSales && !l.item_id && !l.category_id && (
                       <select className="input sm" style={{ marginTop: 6 }} aria-label={`Categoría de gasto, línea ${idx + 1}`} value="" onChange={(e) => updLine(l.key, { category_id: Number(e.target.value) || null })}>
@@ -694,18 +955,46 @@ export default function DocForm({ type }: { type: string }) {
         {type === 'invoice' && (!id || f.draft) && (
           <button type="button" className="btn" disabled={busy} onClick={(e) => submit(e as any, true)}>Guardar borrador</button>
         )}
-        <button className="btn primary" data-tour="doc-save" disabled={busy}>{busy ? 'Guardando…' : id && !f.draft ? 'Guardar cambios' : `Guardar ${label.one.toLowerCase()}`}</button>
+        <button className="btn primary" data-tour="doc-save" disabled={busy}>
+          {busy ? 'Guardando…' : id && !f.draft ? 'Guardar cambios' : `Guardar ${label.one.toLowerCase()}`}
+          <kbd className="shortcut-badge" title="Atajo de teclado">⌘↵</kbd>
+        </button>
       </div>
 
+      {contactDrawer !== null && (
+        <ContactFormModal
+          asDrawer
+          defaults={{ name: contactDrawer, is_client: isSales ? 1 : 0, is_provider: isSales ? 0 : 1 }}
+          onClose={() => setContactDrawer(null)}
+          onSaved={(c) => {
+            setContacts([...(contacts || []).filter((x) => x.id !== c.id), c]);
+            onContact(c);
+            setContactDrawer(null);
+          }}
+        />
+      )}
+      {itemDrawer !== null && (
+        <ItemFormModal
+          asDrawer
+          defaults={{ name: itemDrawer.name }}
+          onClose={() => setItemDrawer(null)}
+          onSaved={(it) => {
+            setItems([...(items || []).filter((x) => x.id !== it.id), it]);
+            pickItem(itemDrawer.key, it);
+            setItemDrawer(null);
+          }}
+        />
+      )}
       {newContact !== null && (
         <ContactFormModal defaults={{ name: newContact, is_client: isSales ? 1 : 0, is_provider: isSales ? 0 : 1 }}
           onClose={() => setNewContact(null)}
-          onSaved={(c) => { setContacts([...(contacts || []), c]); onContact(c); setNewContact(null); }} />
+          onSaved={(c) => { setContacts([...(contacts || []).filter((x) => x.id !== c.id), c]); onContact(c); setNewContact(null); }} />
       )}
       {newItem && (
         <ItemFormModal defaults={{ name: newItem.name }} onClose={() => setNewItem(null)}
-          onSaved={(it) => { setItems([...(items || []), it]); pickItem(newItem.key, it); setNewItem(null); }} />
+          onSaved={(it) => { setItems([...(items || []).filter((x) => x.id !== it.id), it]); pickItem(newItem.key, it); setNewItem(null); }} />
       )}
+      {dialog}
     </form>
   );
 }

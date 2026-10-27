@@ -1,7 +1,7 @@
 export const SKINS = [
   { id: 'default', label: 'Esencia', description: 'Estilo visual original de CUÁDRATE con tonos petróleo y esmeralda.' },
   { id: 'flox', label: 'Vanguardia', description: 'Estilo moderno de alto contraste con acentos índigo y cifras amplias.' },
-  { id: 'fiscalpro', label: 'Fiscal Pro', description: 'Estilo financiero ligero y optimizado para comprobantes fiscales e-CF.' },
+  { id: 'fiscalpro', label: 'Rubí', description: 'Estilo financiero ligero y optimizado para comprobantes fiscales e-CF.' },
 ];
 
 export const SKIN_STORAGE_KEY = 'devs_erp_skin';
