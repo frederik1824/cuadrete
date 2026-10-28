@@ -1946,7 +1946,7 @@ export default function Landing() {
                   <dl className="plan-limits">
                     <div>
                       <dt>Facturas (acum.)</dt>
-                      <dd>{cap(plan.max_invoices, money.format, 'Según tope RD$')}</dd>
+                      <dd>{plan.code === 'advanced' && plan.max_invoices == null ? 'Sin límite por cantidad' : cap(plan.max_invoices, money.format, 'Según tope RD$')}</dd>
                     </div>
                     <div>
                       <dt>Monto facturado</dt>
@@ -1954,7 +1954,7 @@ export default function Landing() {
                     </div>
                     <div>
                       <dt>Usuarios incluidos</dt>
-                      <dd>{cap(plan.max_users, money.format, 'Según plan')}</dd>
+                      <dd>{plan.code === 'advanced' && plan.max_users == null ? 'Ilimitados' : cap(plan.max_users, money.format, 'Según plan')}</dd>
                     </div>
                   </dl>
 
