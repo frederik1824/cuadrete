@@ -3,7 +3,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import TaxPicker from '../components/TaxPicker';
 import { taxIdsOf } from '../lib/docs';
 import { AlertTriangle, Download, History, SlidersHorizontal, Layers, Package, Pencil, Plus, Tag, Trash2, Upload, Wrench, UploadCloud, CheckCircle2, Sparkles, FileSpreadsheet, ShoppingCart } from 'lucide-react';
-import { api, qs } from '../lib/api';
+import { api, getToken, qs } from '../lib/api';
 import { fdate, money, num, orderedEntries, round2, today } from '../lib/format';
 import { useCan } from '../lib/permissions';
 import { DataColumn, DataTable } from '../components/DataTable';
@@ -919,6 +919,7 @@ export function ItemsList() {
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [error, setError] = useState<any>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [tiersItem, setTiersItem] = useState<any | null>(null);
@@ -980,6 +981,23 @@ export function ItemsList() {
     return () => { active = false; };
   }, [page, size, sort, dir, type, q, reloadKey]);
   const reload = () => setReloadKey((key) => key + 1);
+  const exportItems = async () => {
+    setExportBusy(true);
+    try {
+      const token = getToken();
+      const response = await fetch(`/api/items/export${qs({ type, q })}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'No se pudo exportar el catálogo.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url; link.download = `productos-${today()}.csv`; link.style.display = 'none';
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      toast('Listado de productos exportado en CSV');
+    } catch (err: any) { toast(err.message || 'No se pudo exportar el catálogo.', 'error'); }
+    finally { setExportBusy(false); }
+  };
   const [history, setHistory] = useState<any>(null);
   const [adjust, setAdjust] = useState<any>(null);
   const [reorderOpen, setReorderOpen] = useState(false);
@@ -1114,7 +1132,11 @@ export function ItemsList() {
   return (
     <>
       <PageHeader title="Catálogo de Productos y Servicios" sub="Inventario, listas de precios y control de costos"
-        actions={<>{writable && <>
+        actions={<>
+          <button className="btn" onClick={exportItems} disabled={exportBusy} title="Exportar el catálogo filtrado a CSV">
+            <Download size={15} /> {exportBusy ? 'Exportando…' : 'Exportar CSV'}
+          </button>
+          {writable && <>
           <button className="btn" onClick={() => setReorderOpen(true)} title="Sugerir orden de compra para productos con bajo stock">
             <ShoppingCart size={16} /> Asistente de Reorden {lowStockCount > 0 && <span className="badge-tag mono font-semibold" style={{ background: '#FEE2E2', color: 'var(--red)', marginLeft: 4, padding: '1px 6px', borderRadius: 10, fontSize: 11 }}>{lowStockCount}</span>}
           </button>

@@ -1,5 +1,10 @@
 [
   {
+    "file": "routes/catalog.js",
+    "sql": "SELECT COUNT(*) count FROM items i WHERE ${where}",
+    "reason": "auditoría"
+  },
+  {
     "file": "db.js",
     "sql": "UPDATE items SET quantity=? WHERE id=?",
     "reason": "pendiente de clasificar"

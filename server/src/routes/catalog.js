@@ -348,6 +348,38 @@ catalog.get('/items/summary', h((req, res) => {
   res.json(summary);
 }));
 
+// Exportación completa del catálogo con los mismos filtros del listado, sin paginación.
+catalog.get('/items/export', h((req, res) => {
+  const { q, type } = req.query;
+  let where = 'i.company_id=?';
+  const params = [req.cid];
+  if (type) { where += ' AND i.type=?'; params.push(type); }
+  if (q) { where += ' AND (i.name LIKE ? OR i.reference LIKE ? OR i.barcode LIKE ?)'; params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  const count = get(`SELECT COUNT(*) count FROM items i WHERE ${where}`, ...params).count;
+  if (count > 20000) return res.status(413).json({ error: 'La exportación supera el límite de 20 000 productos. Aplica filtros e inténtalo de nuevo.' });
+  const rows = all(`SELECT i.id, i.name, i.reference, i.type, c.name category_name, i.unit, i.price, i.cost,
+      t.percentage tax_rate, i.quantity, i.active,
+      EXISTS(SELECT 1 FROM item_images im WHERE im.item_id=i.id AND im.company_id=i.company_id) has_image,
+      i.parent_id
+    FROM items i LEFT JOIN item_categories c ON c.id=i.category_id LEFT JOIN taxes t ON t.id=i.tax_id
+    WHERE ${where} ORDER BY i.id`, ...params);
+  const headers = ['id', 'nombre', 'referencia', 'tipo', 'categoría', 'unidad', 'precio', 'costo', 'impuesto %', 'existencia', 'activo', 'tiene imagen', 'variante'];
+  const safe = (value) => {
+    if (value == null) return '';
+    const text = String(value);
+    return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  };
+  const cell = (value) => `"${safe(value).replace(/"/g, '""')}"`;
+  const csv = [headers, ...rows.map((r) => [r.id, r.name, r.reference, r.type, r.category_name, r.unit, r.price, r.cost, r.tax_rate, r.quantity,
+    r.active ? 'Sí' : 'No', r.has_image ? 'Sí' : 'No', r.parent_id ? 'Sí' : 'No'])]
+    .map((row) => row.map(cell).join(';')).join('\r\n');
+  const date = new Date().toISOString().slice(0, 10);
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="productos-${date}.csv"`);
+  res.set('Cache-Control', 'no-store');
+  res.send(`\uFEFF${csv}`);
+}));
+
 crud('items', 'items',
   ['type', 'name', 'reference', 'barcode', 'description', 'category_id', 'unit', 'price', 'price_includes_tax', 'cost',
     'tax_id', 'tax_ids', 'track_inventory', 'min_quantity', 'active', 'allow_negative'],
