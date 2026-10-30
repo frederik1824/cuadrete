@@ -75,6 +75,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   t.after(() => rmSync(tempDir, { recursive: true, force: true }));
   const routes = discoveredRoutes();
   assert.ok(routes.length > 0, 'Se encontró el router Express para descubrir rutas.');
+  // 176 rutas del WIP + renovación/revocación de seguimiento; A/B en antigravity-modules.test.js.
   const withId = routes.filter((route) => route.split(' ')[1].split('/').some((part) => part.startsWith(':')));
   // Express 5 no conserva el prefijo de montaje en la capa de router. Este inventario
   // evita que aparezca una nueva ruta con parámetro sin actualizar explícitamente la auditoría.
@@ -84,7 +85,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
   // excluyen la empresa interna y escriben en la bitácora.
   // Incluye las cuatro rutas autenticadas de revisión de reportes de pago del cliente.
-  assert.equal(withId.length, 159, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  assert.equal(withId.length, 177, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');

@@ -188,7 +188,10 @@ export function PublicDocPortal() {
             {!isPaid && (
               <button
                 type="button"
-                onClick={() => setReportOpen(true)}
+                onClick={() => {
+                  setReportAmount(String(doc.balance > 0 ? doc.balance : ''));
+                  setReportOpen(true);
+                }}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 18px', background: 'var(--green)',
                   border: 'none', borderRadius: 8, color: 'var(--on-brand)', fontSize: 13, fontWeight: 600,
@@ -262,13 +265,51 @@ export function PublicDocPortal() {
           </div>
         )}
 
-        {/* Notificaciones de pagos reportados pendientes */}
+        {/* Notificaciones y estado de pagos reportados */}
         {customer_reports && customer_reports.length > 0 && (
-          <div style={{ background: 'var(--green-bg)', border: '1px solid var(--green-border)', borderRadius: 10, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <CheckCircle2 size={20} style={{ color: 'var(--green)', flexShrink: 0 }} />
-            <div style={{ fontSize: 13, color: 'var(--green)' }}>
-              <strong>Has reportado {customer_reports.length} pago(s) de transferencia para esta factura.</strong> Nuestro equipo de contabilidad está verificando la acreditación en la cuenta bancaria.
-            </div>
+          <div style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {customer_reports.map((rep: any) => {
+              const isAccepted = rep.status === 'accepted';
+              const isRejected = rep.status === 'rejected';
+              const bg = isAccepted ? 'var(--green-bg)' : isRejected ? 'var(--red-bg)' : 'var(--amber-bg)';
+              const border = isAccepted ? 'var(--green-border)' : isRejected ? 'var(--red-border)' : 'var(--amber)';
+              const color = isAccepted ? 'var(--green)' : isRejected ? 'var(--red)' : 'var(--amber)';
+
+              return (
+                <div key={rep.id || rep.reference} style={{ background: bg, border: `1px solid ${border}`, borderRadius: 10, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                  {isAccepted ? (
+                    <CheckCircle2 size={20} style={{ color, flexShrink: 0, marginTop: 2 }} />
+                  ) : isRejected ? (
+                    <AlertCircle size={20} style={{ color, flexShrink: 0, marginTop: 2 }} />
+                  ) : (
+                    <Clock size={20} style={{ color, flexShrink: 0, marginTop: 2 }} />
+                  )}
+                  <div style={{ fontSize: 13, color: 'var(--ink)' }}>
+                    <div style={{ fontWeight: 600, color, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>
+                        {isAccepted ? 'Pago aprobado y aplicado a la factura' : isRejected ? 'Pago no conciliado / rechazado' : 'Pago reportado en proceso de verificación'}
+                      </span>
+                      <span style={{ fontSize: 11, background: 'var(--surface-2)', padding: '1px 6px', borderRadius: 4 }}>
+                        Ref: {rep.reference}
+                      </span>
+                    </div>
+                    <div style={{ marginTop: 3, color: 'var(--ink-2)' }}>
+                      Monto: <strong>RD$ {Number(rep.amount).toLocaleString('es-DO', { minimumFractionDigits: 2 })}</strong> · Banco: {rep.bank_name || 'Transferencia'} · Fecha: {rep.date}
+                    </div>
+                    {isRejected && rep.rejection_reason && (
+                      <div style={{ marginTop: 4, color: 'var(--red)', fontSize: 12, fontWeight: 500 }}>
+                        Motivo del rechazo: "{rep.rejection_reason}"
+                      </div>
+                    )}
+                    {!isAccepted && !isRejected && (
+                      <div style={{ marginTop: 3, color: 'var(--muted)', fontSize: 12 }}>
+                        Nuestro departamento de cobros verificará la acreditación y actualizará el balance automáticamente.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

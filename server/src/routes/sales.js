@@ -1,3 +1,5 @@
+import { syncInvoicePoints } from '../loyalty-ledger.js';
+import { reviewPaymentReport } from '../payment-report-review.js';
 import { Router } from 'express';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
@@ -100,7 +102,7 @@ function paymentReportDoc(req) {
 }
 sales.get('/invoice/:id/payment-reports', h((req, res) => {
   const doc = paymentReportDoc(req);
-  res.json(all(`SELECT id, amount, bank_name, reference, date, notes, status, created_at,
+  res.json(all(`SELECT id, amount, bank_name, reference, date, notes, status, created_at, rejection_reason, resolved_at, resolved_by,
       CASE WHEN receipt_img IS NOT NULL AND receipt_img<>'' THEN 1 ELSE 0 END has_receipt
     FROM customer_payment_reports WHERE company_id=? AND doc_id=? ORDER BY id DESC`, req.cid, doc.id));
 }));
@@ -117,19 +119,7 @@ sales.get('/invoice/:id/payment-reports/:rid/receipt', h((req, res) => {
 }));
 for (const decision of ['accept', 'reject']) sales.post(`/invoice/:id/payment-reports/:rid/${decision}`, h((req, res) => {
   const doc = paymentReportDoc(req);
-  const report = get('SELECT id, status FROM customer_payment_reports WHERE id=? AND doc_id=? AND company_id=?', req.params.rid, doc.id, req.cid);
-  if (!report) throw new HttpError(404, 'Reporte no encontrado.');
-  if (report.status !== 'pending') throw new HttpError(409, 'El reporte ya fue resuelto.');
-  const status = decision === 'accept' ? 'accepted' : 'rejected';
-  tx(() => {
-    const changed = run("UPDATE customer_payment_reports SET status=? WHERE id=? AND company_id=? AND status='pending'", status, report.id, req.cid).changes;
-    if (!changed) throw new HttpError(409, 'El reporte ya fue resuelto.');
-    const detail = `Reporte de pago #${report.id} ${status === 'accepted' ? 'aceptado' : 'rechazado'}; no se registró un cobro.`;
-    insert('doc_events', { company_id: req.cid, doc_kind: 'sales', doc_id: doc.id, event: `payment_report_${status}`, detail, created_by: req.user.id });
-    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: status, entity: 'customer_payment_report', entityId: report.id,
-      before: { status: 'pending' }, after: { status, doc_id: doc.id } });
-  });
-  res.json({ ok: true, status });
+  res.json(reviewPaymentReport(req, req.params.rid, decision, doc.id));
 }));
 
 sales.get('/:type', h((req, res) => {
@@ -323,7 +313,10 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
       touchActivity(cid, isPos ? 'pos' : 'sales', { significant: true });
       recordActivity(cid, 'first_sale', { module: isPos ? 'pos' : 'sales', userId, dedupeKey: 'milestone:first_sale' });
       if (isPos) recordActivity(cid, 'first_pos_sale', { module: 'pos', userId, dedupeKey: 'milestone:first_pos_sale' });
+
     }
+    if (type === 'invoice') syncInvoicePoints(cid, docId, userId);
+    if (type === 'credit_note' && related) syncInvoicePoints(cid, related.id, userId);
     return docId;
   });
 }
@@ -404,6 +397,8 @@ sales.put('/:type/:id', h((req, res) => {
     if (type === 'invoice' || type === 'sales_debit_note') recalcSalesDoc(doc.id);
     if (doc.related_id && ['credit_note', 'sales_debit_note'].includes(type)) recalcSalesDoc(doc.related_id);
     if (related && related.id !== doc.related_id) recalcSalesDoc(related.id);
+    if (type === 'invoice') syncInvoicePoints(req.cid, doc.id, req.user.id);
+    if (type === 'credit_note' && doc.related_id) syncInvoicePoints(req.cid, doc.related_id, req.user.id);
     post(req.cid, 'sales', doc.id);
     if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'sales_doc', entityId: doc.id,
       before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
@@ -437,6 +432,8 @@ sales.post('/:type/:id/void', h((req, res) => {
     if (MOVE_REF[type]) removeMovements(req.cid, MOVE_REF[type], doc.id);
     run(`UPDATE sales_docs SET status='void', void_reason=? WHERE id=?`, req.body?.reason || null, doc.id);
     if (['credit_note', 'sales_debit_note'].includes(type) && doc.related_id) recalcSalesDoc(doc.related_id);
+    if (type === 'invoice') syncInvoicePoints(req.cid, doc.id, req.user.id);
+    if (type === 'credit_note' && doc.related_id) syncInvoicePoints(req.cid, doc.related_id, req.user.id);
     post(req.cid, 'sales', doc.id);
     if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: 'sales_doc', entityId: doc.id,
       before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },

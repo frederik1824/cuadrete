@@ -92,7 +92,7 @@ const publicShareCleanup = setInterval(() => {
   }
 }, PUBLIC_SHARE_WINDOW).unref();
 void publicShareCleanup;
-function limitPublicShare(req, res) {
+export function limitPublicShare(req, res) {
   const now = Date.now();
   const key = req.ip || req.socket?.remoteAddress || 'unknown';
   const hits = (publicShareHits.get(key) || []).filter((at) => now - at < PUBLIC_SHARE_WINDOW);
@@ -126,7 +126,7 @@ publicDocs.get('/portal/docs/:token', h(async (req, res) => {
   const { doc: d, company_id, id, token } = resolved;
   markPublicResponse(res);
   const company = get('SELECT name, trade_name, rnc, phone, address, city, website, logo, currency FROM companies WHERE id=?', company_id);
-  const customerReports = all('SELECT status FROM customer_payment_reports WHERE company_id=? AND doc_id=? ORDER BY id DESC LIMIT 20', company_id, id);
+  const customerReports = all('SELECT amount, bank_name, reference, date, notes, status, rejection_reason, created_at, resolved_at FROM customer_payment_reports WHERE company_id=? AND doc_id=? ORDER BY id DESC LIMIT 20', company_id, id);
 
   res.json({
     doc: {

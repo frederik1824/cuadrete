@@ -88,7 +88,7 @@ test('barrido entre empresas: ids ajenos en rutas, sin fugas, sin escrituras cru
   }
   for (const v of bValues) markers.delete(v);
   assert.ok(markers.size >= 10, 'hay marcadores suficientes de la empresa A');
-  const ids = [...new Set(tenantTables.flatMap((tb) => all(`SELECT id FROM ${tb} WHERE company_id=? AND id IS NOT NULL`, cidA).map((r) => r.id)))]
+  const ids = [...new Set(tenantTables.flatMap((tb) => all(`SELECT rowid AS id FROM ${tb} WHERE company_id=?`, cidA).map((r) => r.id)))]
     .filter(Number.isInteger).slice(0, 60);
 
   const routes = discoverRoutes();
@@ -122,7 +122,7 @@ test('barrido entre empresas: ids ajenos en rutas, sin fugas, sin escrituras cru
   // Claves foráneas de A dentro del cuerpo de POST/PUT.
   const parentOf = {};
   for (const tb of tables) for (const f of all(`PRAGMA foreign_key_list(${tb})`)) parentOf[f.from] = f.table;
-  const firstOfA = (col) => get(`SELECT id FROM ${parentOf[col]} WHERE company_id=? ORDER BY id LIMIT 1`, cidA)?.id;
+  const firstOfA = (col) => get(`SELECT rowid AS id FROM ${parentOf[col]} WHERE company_id=? ORDER BY rowid LIMIT 1`, cidA)?.id;
   const body = { name: 'sonda', code: 'S1', type: 'income', amount: 5, price: 5, quantity: 1, percentage: 1, date: '2026-01-01', description: 'sonda', allocations: [], tax_ids: [] };
   for (const col of Object.keys(parentOf).filter((c) => hasCompany(parentOf[c]))) { const v = firstOfA(col); if (v != null) body[col] = v; }
   body.lines = [{ description: 'x', quantity: 1, price: 5, item_id: firstOfA('item_id'), tax_id: firstOfA('tax_id'), category_id: firstOfA('category_id'), account_id: firstOfA('account_id') }];
@@ -134,7 +134,7 @@ test('barrido entre empresas: ids ajenos en rutas, sin fugas, sin escrituras cru
   const crossed = [];
   for (const tb of tenantTables) for (const f of all(`PRAGMA foreign_key_list(${tb})`)) {
     if (!hasCompany(f.table)) continue;
-    const n = all(`SELECT c.id FROM ${tb} c JOIN ${f.table} p ON p.id=c.${f.from} WHERE c.company_id=? AND p.company_id=?`, cidB, cidA).length;
+    const n = all(`SELECT c.rowid FROM ${tb} c JOIN ${f.table} p ON p.id=c.${f.from} WHERE c.company_id=? AND p.company_id=?`, cidB, cidA).length;
     if (n) crossed.push(`${tb}.${f.from} -> ${f.table}: ${n}`);
   }
   assert.deepEqual(crossed, [], 'ninguna fila de B apunta a datos de A');

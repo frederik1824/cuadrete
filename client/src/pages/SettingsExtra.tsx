@@ -1,10 +1,11 @@
 import { ChangeEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck, Upload } from 'lucide-react';
+import { FileText, Printer, QrCode, Receipt, RotateCcw, Scissors, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 import { api, getToken, setToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fdate, fdatetime, money } from '../lib/format';
 import { ErrorBox, Field, Loading, useFetch, useToast } from '../components/ui';
+import { useQr } from '../components/Ecf';
 
 const LEGAL_TITLES: Record<string, string> = {
   terminos: 'Términos y condiciones de uso', privacidad: 'Política de privacidad', 'tratamiento-datos': 'Acuerdo de tratamiento de datos',
@@ -80,63 +81,456 @@ const TEMPLATES: [string, string, string][] = [
   ['fiscalpro', 'Rubí DGII', 'Estructura formal de alta densidad certificada para cumplimiento tributario.'],
 ];
 
+function printTestThermalTicket(f: any, company: any) {
+  const is58 = (f.ticket_width || '80mm') === '58mm';
+  const widthMm = is58 ? '58mm' : '80mm';
+  const bodyWidth = is58 ? '48mm' : '72mm';
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument!;
+  doc.open();
+  const fontSize = f.ticket_font_size || 12;
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ticket de Prueba POS</title><style>
+    @page { size: ${widthMm} auto; margin: ${is58 ? '2mm' : '3mm'}; }
+    body { width: ${bodyWidth}; margin: 0 auto; font: ${fontSize}px/1.35 'SF Mono', Menlo, Consolas, 'Courier New', monospace; color: #000; }
+    h1 { font-size: ${fontSize + 2}px; margin: 0 0 4px; text-align: center; }
+    .c { text-align: center; } .r { text-align: right; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: inherit; }
+    td { vertical-align: top; padding: 2px 0; }
+    .b { font-weight: 700; }
+    .big { font-size: ${fontSize + 3}px; }
+    .policy { font-size: 0.85em; text-align: center; margin: 8px 0; white-space: pre-line; }
+    .cut { border-top: 1px dashed #000; margin-top: 12px; padding-top: 4px; text-align: center; font-size: 10px; }
+  </style></head><body>
+    ${f.ticket_show_logo && company?.logo ? `<div class="c"><img src="${company.logo}" style="max-height:44px;max-width:120px;filter:grayscale(100%);"></div>` : ''}
+    <h1>${company?.name || '—'}</h1>
+    <div class="c">RNC: ${company?.rnc || '—'}<br>${company?.address || '—'}<br>Tel: ${company?.phone || '—'}</div>
+    <hr>
+    <div class="c b">FACTURA DE CONSUMO</div>
+    <div>NCF: <b>—</b></div>
+    <div>Fecha: —</div>
+    <div>Cliente: —</div>
+    ${f.ticket_show_seller ? '<div>Caja: —</div>' : ''}
+    <hr>
+    <table>
+      <tr><td colspan="2">—</td></tr>
+      <tr><td>—</td><td class="r">—</td></tr>
+      <tr><td colspan="2">—</td></tr>
+      <tr><td>—</td><td class="r">—</td></tr>
+    </table>
+    <hr>
+    <table>
+      <tr><td>Subtotal</td><td class="r">—</td></tr>
+      ${f.ticket_show_taxes ? '<tr><td>Impuestos</td><td class="r">—</td></tr>' : ''}
+      <tr class="b big"><td>TOTAL</td><td class="r">—</td></tr>
+    </table>
+    <hr>
+    <table>
+      <tr><td>Efectivo recibido</td><td class="r">—</td></tr>
+      <tr class="b"><td>Cambio devuelto</td><td class="r">—</td></tr>
+    </table>
+    ${f.ticket_footer_msg ? `<hr><div class="c b">${f.ticket_footer_msg}</div>` : ''}
+    ${f.ticket_policy ? `<div class="policy">${f.ticket_policy}</div>` : ''}
+    ${f.ticket_auto_cut ? '<div class="cut">--- CORTE DE PAPEL ---</div>' : ''}
+  </body></html>`);
+  doc.close();
+  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => iframe.remove(), 1000); }, 250);
+}
+
 export function PrintTab() {
   const toast = useToast();
   const { company } = useAuth();
   const { data } = useFetch<any>('/print-settings');
+  const [formatMode, setFormatMode] = useState<'ticket' | 'invoice'>('ticket');
   const [f, setF] = useState<any>(null);
-  useEffect(() => { if (data) setF(data); }, [data]);
+
+  useEffect(() => {
+    if (data) {
+      setF({
+        ...data,
+        ticket_width: data.ticket_width || '80mm',
+        ticket_show_logo: data.ticket_show_logo ?? true,
+        ticket_show_qr: data.ticket_show_qr ?? true,
+        ticket_show_seller: data.ticket_show_seller ?? true,
+        ticket_show_taxes: data.ticket_show_taxes ?? true,
+        ticket_font_size: data.ticket_font_size || 12,
+        ticket_footer_msg: data.ticket_footer_msg ?? '¡Gracias por su compra!',
+        ticket_policy: data.ticket_policy ?? '',
+        ticket_auto_cut: data.ticket_auto_cut ?? true,
+      });
+    }
+  }, [data]);
+
+  // Simular QR Fiscal con DGII
+  const sampleQr = useQr('https://dgii.gov.do/consultaTimbre?RncEmisor=131000001&RncComprador=224000000&eNCF=E310000000001&MontoTotal=7198.00');
+
   if (!f) return <Loading />;
   const set = (k: string, v: unknown) => setF({ ...f, [k]: v });
+
   const save = async () => {
-    try { await api.put('/print-settings', f); toast('Plantilla guardada'); } catch (e: any) { toast(e.message, 'error'); }
+    try {
+      await api.put('/print-settings', f);
+      toast('Configuración de impresión guardada correctamente');
+    } catch (e: any) {
+      toast(e.message, 'error');
+    }
   };
+
+  const is58 = f.ticket_width === '58mm';
+
   return (
-    <div className="grid g2" style={{ alignItems: 'start' }}>
-      <div className="card card-pad stack">
-        <h3>Plantilla</h3>
-        <div className="stack" style={{ gap: 8 }}>
-          {TEMPLATES.map(([k, l, d]) => (
-            <label key={k} className="card" style={{ padding: 12, cursor: 'pointer', borderColor: f.template === k ? 'var(--brand)' : undefined }}>
-              <div className="row"><input type="radio" name="tpl" checked={f.template === k} onChange={() => set('template', k)} style={{ accentColor: 'var(--brand)' }} /><b>{l}</b></div>
-              <div className="muted small" style={{ marginLeft: 26 }}>{d}</div>
-            </label>
-          ))}
-        </div>
-        <div className="grid g2">
-          <Field label="Color principal"><input className="input" type="color" value={f.color} onChange={(e) => set('color', e.target.value)} style={{ padding: 4 }} /></Field>
-          <Field label="Tamaño de letra">
-            <select className="input" value={f.font_size} onChange={(e) => set('font_size', Number(e.target.value))}>
-              {[11, 12, 13, 14, 15].map((n) => <option key={n} value={n}>{n}px</option>)}
-            </select>
-          </Field>
-        </div>
-        {[['show_logo', 'Mostrar logo'], ['show_reference', 'Mostrar referencia de los ítems'], ['show_discount', 'Mostrar columna de descuento'], ['show_signatures', 'Agregar líneas de firma (entregado / recibido)']].map(([k, l]) => (
-          <label key={k} className="check"><input type="checkbox" checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} /> {l}</label>
-        ))}
-        <div><button className="btn primary" onClick={save}>Guardar plantilla</button></div>
+    <div className="stack" style={{ gap: 20 }}>
+      {/* Selector de Modo: Facturas Carta / A4 vs Tickets Térmicos POS */}
+      <div className="designer-mode-nav">
+        <button
+          type="button"
+          className={`designer-mode-btn ${formatMode === 'ticket' ? 'active' : ''}`}
+          onClick={() => setFormatMode('ticket')}
+        >
+          <Receipt size={17} />
+          <span>Diseñador de Tickets Térmicos POS (80mm & 58mm)</span>
+        </button>
+        <button
+          type="button"
+          className={`designer-mode-btn ${formatMode === 'invoice' ? 'active' : ''}`}
+          onClick={() => setFormatMode('invoice')}
+        >
+          <FileText size={17} />
+          <span>Plantillas de Factura Formal (Carta / A4)</span>
+        </button>
       </div>
-      <div style={{ minWidth: 0, overflowX: 'auto' }}>
-        <div className="muted small" style={{ marginBottom: 8 }}>Vista previa</div>
-        <div className={`paper tpl-${f.template}`} style={{ ['--doc' as any]: f.color, fontSize: f.font_size, padding: f.template === 'modern' ? '0 28px 28px' : 28 }}>
-          <div className="doc-head" style={f.template === 'modern' ? { margin: '0 -28px', padding: '20px 28px' } : undefined}>
-            <div>
-              {f.show_logo && company?.logo && <img src={company.logo} alt="" className="print-logo-preview" />}
-              <b>{company?.name}</b><div className="muted small">RNC {company?.rnc || '—'}</div>
+
+      {formatMode === 'ticket' ? (
+        /* =========================================================================
+           DISEÑADOR DE TICKETS TÉRMICOS (80mm y 58mm)
+           ========================================================================= */
+        <div className="grid g2" style={{ alignItems: 'start', gap: 24 }}>
+          {/* Controles de Configuración de Ticket */}
+          <div className="card card-pad stack" style={{ gap: 18 }}>
+            <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Parámetros de Ticket Térmico</h3>
+                <div className="muted small">Configura el diseño de recibo para tus impresoras de punto de venta.</div>
+              </div>
+              <span className="badge blue">POS Térmico</span>
             </div>
-            <div className="doc-title"><div className="muted small" style={{ fontWeight: 600 }}>FACTURA DE CRÉDITO FISCAL</div><div className="ncf">NCF de ejemplo</div></div>
+
+            {/* Selector de Ancho de Papel */}
+            <Field label="Formato y Ancho de Rollo">
+              <div className="grid g2" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className={`btn ${f.ticket_width === '80mm' ? 'primary' : 'outline'}`}
+                  style={{ justifyContent: 'center', fontWeight: 600, padding: '10px 14px' }}
+                  onClick={() => set('ticket_width', '80mm')}
+                >
+                  80 mm (Estándar POS)
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${f.ticket_width === '58mm' ? 'primary' : 'outline'}`}
+                  style={{ justifyContent: 'center', fontWeight: 600, padding: '10px 14px' }}
+                  onClick={() => set('ticket_width', '58mm')}
+                >
+                  58 mm (Mini / Portátil)
+                </button>
+              </div>
+            </Field>
+
+            {/* Opciones de Visualización */}
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="muted small font-semibold" style={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Elementos Visibles del Recibo
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!f.ticket_show_logo}
+                  onChange={(e) => set('ticket_show_logo', e.target.checked)}
+                />
+                Mostrar Logotipo corporativo en el encabezado
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!f.ticket_show_qr}
+                  onChange={(e) => set('ticket_show_qr', e.target.checked)}
+                />
+                Incluir Código QR Fiscal (DGII e-CF / Verificación)
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!f.ticket_show_seller}
+                  onChange={(e) => set('ticket_show_seller', e.target.checked)}
+                />
+                Mostrar datos del Cajero y Nombre de la Caja
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!f.ticket_show_taxes}
+                  onChange={(e) => set('ticket_show_taxes', e.target.checked)}
+                />
+                Desglose detallado de ITBIS e Impuestos
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!!f.ticket_auto_cut}
+                  onChange={(e) => set('ticket_auto_cut', e.target.checked)}
+                />
+                Imprimir guía de corte de papel (Tijera ✂ / Corte automático)
+              </label>
+            </div>
+
+            {/* Tipografía y Densidad */}
+            <div className="grid g2" style={{ gap: 12 }}>
+              <Field label="Tamaño de Fuente">
+                <select
+                  className="input"
+                  value={f.ticket_font_size}
+                  onChange={(e) => set('ticket_font_size', Number(e.target.value))}
+                >
+                  <option value={10}>10px — Condensado</option>
+                  <option value={11}>11px — Compacto</option>
+                  <option value={12}>12px — Estándar (Recomendado)</option>
+                  <option value={13}>13px — Grande</option>
+                  <option value={14}>14px — Muy Grande</option>
+                </select>
+              </Field>
+              <Field label="Mensaje de Despedida">
+                <input
+                  className="input"
+                  value={f.ticket_footer_msg || ''}
+                  onChange={(e) => set('ticket_footer_msg', e.target.value)}
+                  placeholder="Ej. ¡Gracias por su compra!"
+                />
+              </Field>
+            </div>
+
+            {/* Políticas de Garantía y Términos */}
+            <Field label="Políticas de Garantía / Condiciones al Pie">
+              <textarea
+                className="input"
+                rows={3}
+                value={f.ticket_policy || ''}
+                onChange={(e) => set('ticket_policy', e.target.value)}
+                placeholder="Indica plazos de cambio, garantía en piezas o condiciones fiscales..."
+              />
+              <span className="muted small">Aparecerá formateado en letra pequeña al final del comprobante.</span>
+            </Field>
+
+            {/* Acciones */}
+            <div className="row wrap" style={{ gap: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <button type="button" className="btn primary" onClick={save}>
+                Guardar Configuración
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => printTestThermalTicket(f, company)}
+                title="Abre el cuadro de diálogo de impresión con el tamaño de papel configurado"
+              >
+                <Printer size={15} /> Imprimir Ticket de Prueba
+              </button>
+            </div>
           </div>
-          <table className="table" style={{ marginTop: 18 }}>
-            <thead><tr><th>Descripción</th><th className="num">Cant.</th>{f.show_discount && <th className="num">Desc.</th>}<th className="num">Total</th></tr></thead>
-            <tbody>
-              <tr><td>Servicio de consultoría{f.show_reference && <div className="muted small">Ref. SRV-01</div>}</td><td className="num">2</td>{f.show_discount && <td className="num">—</td>}<td className="num">{money(5900)}</td></tr>
-              <tr><td>Licencia anual{f.show_reference && <div className="muted small">Ref. LIC-12</div>}</td><td className="num">1</td>{f.show_discount && <td className="num">5%</td>}<td className="num">{money(11210)}</td></tr>
-            </tbody>
-          </table>
-          <div className="totals" style={{ marginTop: 12 }}><div className="row grand"><span>Total</span><span>{money(17110)}</span></div></div>
-          {f.show_signatures && <div className="row" style={{ marginTop: 32, gap: 24 }}>{['Entregado por', 'Recibido conforme'].map((t) => <div key={t} className="grow center small" style={{ borderTop: '1px solid var(--ink)', paddingTop: 4 }}>{t}</div>)}</div>}
+
+          {/* Mesa de Previsualización WYSIWYG en Vivo */}
+          <div style={{ minWidth: 0 }}>
+            <div className="ticket-designer-stage">
+              <div className="ticket-designer-stage-bar">
+                <span className="ticket-stage-pill">
+                  <Receipt size={14} /> Rollo {f.ticket_width} ({is58 ? '236px' : '320px'})
+                </span>
+                <span className="ticket-stage-pill">
+                  {f.ticket_font_size}px · 203 DPI Térmico
+                </span>
+              </div>
+
+              {/* Hoja de Ticket Térmico en Vivo */}
+              <div
+                className={`thermal-receipt-sheet ${is58 ? 'width-58mm' : 'width-80mm'}`}
+                style={{ fontSize: `${f.ticket_font_size || 12}px` }}
+              >
+                <div className="thermal-teeth-top" />
+
+                {/* Encabezado */}
+                <div className="thermal-head">
+                  {f.ticket_show_logo && company?.logo && (
+                    <img src={company.logo} alt="Logo" className="thermal-logo" />
+                  )}
+                  <div className="thermal-biz-name">{company?.name || '—'}</div>
+                  <div className="thermal-biz-meta">
+                    <div>RNC: {company?.rnc || '—'}</div>
+                    {company?.address && <div>{company.address}</div>}
+                    {company?.phone && <div>Tel: {company.phone}</div>}
+                  </div>
+                </div>
+
+                <div className="thermal-divider" />
+
+                {/* Tipo de Documento y NCF */}
+                <div className="thermal-doc-title">FACTURA DE CONSUMO</div>
+                <div className="thermal-meta-list">
+                  <div>NCF: <b>—</b></div>
+                  <div>Fecha: —</div>
+                  <div>Cliente: —</div>
+                  {f.ticket_show_seller && (
+                    <div>Caja: — · Cajero: —</div>
+                  )}
+                </div>
+
+                <div className="thermal-divider" />
+
+                {/* Tabla de Artículos */}
+                <table className="thermal-items-table">
+                  <tbody>
+                    <tr>
+                      <td colSpan={2}><b>— Preventivo</b></td>
+                    </tr>
+                    <tr>
+                      <td className="item-qty-price">— {'—'}</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={2}><b>Memoria RAM DDR4 16GB Kingston</b></td>
+                    </tr>
+                    <tr>
+                      <td className="item-qty-price">— {'—'}</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="thermal-divider" />
+
+                {/* Totales e Impuestos */}
+                <table className="thermal-totals-table">
+                  <tbody>
+                    <tr>
+                      <td>Subtotal</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                    {f.ticket_show_taxes && (
+                      <tr>
+                        <td>Impuestos</td>
+                        <td style={{ textAlign: 'right' }}>{'—'}</td>
+                      </tr>
+                    )}
+                    <tr className="thermal-grand-total">
+                      <td>TOTAL</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="thermal-divider" />
+
+                {/* Forma de Pago y Cambio */}
+                <table className="thermal-totals-table">
+                  <tbody>
+                    <tr>
+                      <td>Efectivo recibido</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                    <tr style={{ fontWeight: 700 }}>
+                      <td>Cambio devuelto</td>
+                      <td style={{ textAlign: 'right' }}>{'—'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Código QR Fiscal DGII */}
+                {f.ticket_show_qr && (
+                  <div className="thermal-qr-container">
+                    {sampleQr ? (
+                      <img src={sampleQr} alt="QR Fiscal" className="thermal-qr-img" />
+                    ) : (
+                      <div className="muted small"><QrCode size={40} /></div>
+                    )}
+                    <span style={{ fontSize: '0.75em', color: 'var(--muted)', marginTop: 3 }}>
+                      Comprobante Fiscal Electrónico (e-CF)
+                    </span>
+                  </div>
+                )}
+
+                {/* Mensaje de Despedida */}
+                {f.ticket_footer_msg && (
+                  <div className="thermal-footer-msg">{f.ticket_footer_msg}</div>
+                )}
+
+                {/* Política y Garantía */}
+                {f.ticket_policy && (
+                  <div className="thermal-policy-box">{f.ticket_policy}</div>
+                )}
+
+                {/* Corte de Papel */}
+                {f.ticket_auto_cut && (
+                  <div className="thermal-cut-indicator">
+                    <Scissors size={12} /> Corte de papel automático <Scissors size={12} />
+                  </div>
+                )}
+
+                <div className="thermal-teeth-bottom" />
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* =========================================================================
+           PLANTILLAS DE FACTURA FORMAL (CARTA / A4)
+           ========================================================================= */
+        <div className="grid g2" style={{ alignItems: 'start', gap: 24 }}>
+          <div className="card card-pad stack">
+            <h3>Estilo de Plantilla Carta / A4</h3>
+            <div className="stack" style={{ gap: 8 }}>
+              {TEMPLATES.map(([k, l, d]) => (
+                <label key={k} className="card" style={{ padding: 12, cursor: 'pointer', borderColor: f.template === k ? 'var(--brand)' : undefined }}>
+                  <div className="row"><input type="radio" name="tpl" checked={f.template === k} onChange={() => set('template', k)} style={{ accentColor: 'var(--brand)' }} /><b>{l}</b></div>
+                  <div className="muted small" style={{ marginLeft: 26 }}>{d}</div>
+                </label>
+              ))}
+            </div>
+            <div className="grid g2">
+              <Field label="Color principal"><input className="input" type="color" value={f.color} onChange={(e) => set('color', e.target.value)} style={{ padding: 4 }} /></Field>
+              <Field label="Tamaño de letra">
+                <select className="input" value={f.font_size} onChange={(e) => set('font_size', Number(e.target.value))}>
+                  {[11, 12, 13, 14, 15].map((n) => <option key={n} value={n}>{n}px</option>)}
+                </select>
+              </Field>
+            </div>
+            {[['show_logo', 'Mostrar logo'], ['show_reference', 'Mostrar referencia de los ítems'], ['show_discount', 'Mostrar columna de descuento'], ['show_signatures', 'Agregar líneas de firma (entregado / recibido)']].map(([k, l]) => (
+              <label key={k} className="check"><input type="checkbox" checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} /> {l}</label>
+            ))}
+            <div><button className="btn primary" onClick={save}>Guardar plantilla</button></div>
+          </div>
+          <div style={{ minWidth: 0, overflowX: 'auto' }}>
+            <div className="muted small" style={{ marginBottom: 8 }}>Vista previa Carta / A4</div>
+            <div className={`paper tpl-${f.template}`} style={{ ['--doc' as any]: f.color, fontSize: f.font_size, padding: f.template === 'modern' ? '0 28px 28px' : 28 }}>
+              <div className="doc-head" style={f.template === 'modern' ? { margin: '0 -28px', padding: '20px 28px' } : undefined}>
+                <div>
+                  {f.show_logo && company?.logo && <img src={company.logo} alt="" className="print-logo-preview" />}
+                  <b>{company?.name}</b><div className="muted small">RNC {company?.rnc || '—'}</div>
+                </div>
+                <div className="doc-title"><div className="muted small" style={{ fontWeight: 600 }}>FACTURA DE CRÉDITO FISCAL</div><div className="ncf">NCF de ejemplo</div></div>
+              </div>
+              <table className="table" style={{ marginTop: 18 }}>
+                <thead><tr><th>Descripción</th><th className="num">Cant.</th>{f.show_discount && <th className="num">Desc.</th>}<th className="num">Total</th></tr></thead>
+                <tbody>
+                  <tr><td>Servicio de consultoría{f.show_reference && <div className="muted small">Ref. SRV-01</div>}</td><td className="num">2</td>{f.show_discount && <td className="num">—</td>}<td className="num">{money(5900)}</td></tr>
+                  <tr><td>Licencia anual{f.show_reference && <div className="muted small">Ref. LIC-12</div>}</td><td className="num">1</td>{f.show_discount && <td className="num">5%</td>}<td className="num">{money(11210)}</td></tr>
+                </tbody>
+              </table>
+              <div className="totals" style={{ marginTop: 12 }}><div className="row grand"><span>Total</span><span>{money(17110)}</span></div></div>
+              {f.show_signatures && <div className="row" style={{ marginTop: 32, gap: 24 }}>{['Entregado por', 'Recibido conforme'].map((t) => <div key={t} className="grow center small" style={{ borderTop: '1px solid var(--ink)', paddingTop: 4 }}>{t}</div>)}</div>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

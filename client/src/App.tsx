@@ -41,9 +41,17 @@ const PriceListEditor = lazy(() => import('./pages/Inventory').then((m) => ({ de
 const PriceLists = lazy(() => import('./pages/Inventory').then((m) => ({ default: m.PriceLists })));
 const Attributes = lazy(() => import('./pages/Inventory').then((m) => ({ default: m.Attributes })));
 const Warehouses = lazy(() => import('./pages/Inventory').then((m) => ({ default: m.Warehouses })));
+const WarehouseTransfersList = lazy(() => import('./pages/WarehouseTransfers').then((m) => ({ default: m.WarehouseTransfersList })));
+const WarehouseTransferNew = lazy(() => import('./pages/WarehouseTransfers').then((m) => ({ default: m.WarehouseTransferNew })));
+const WarehouseTransferView = lazy(() => import('./pages/WarehouseTransfers').then((m) => ({ default: m.WarehouseTransferView })));
+const CommissionsReport = lazy(() => import('./pages/reports/CommissionsReport').then((m) => ({ default: m.CommissionsReport })));
 const EcfWizard = lazy(() => import('./pages/EcfWizard'));
 const PlanPage = lazy(() => import('./pages/Plan'));
 const PublicDocPortal = lazy(() => import('./pages/PublicDocPortal').then((m) => ({ default: m.PublicDocPortal })));
+const PublicServiceTracking = lazy(() => import('./pages/PublicServiceTracking'));
+const Loyalty = lazy(() => import('./pages/Loyalty'));
+const ServiceOrders = lazy(() => import('./pages/ServiceOrders'));
+const Promotions = lazy(() => import('./pages/Promotions'));
 const Profile = lazy(() => import('./pages/Profile'));
 const ImportCenter = lazy(() => import('./pages/ImportCenter'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
@@ -98,6 +106,7 @@ export default function App() {
       {['terminos', 'privacidad', 'cookies', 'tratamiento-datos', 'uso-aceptable', 'pagos-reembolsos', 'sla'].map((slug) => <Route key={slug} path={`/${slug}`} element={<LegalPage />} />)}
       <Route path="/f/:token" element={<PublicDocPortal />} />
       <Route path="/publico/factura/:token" element={<PublicDocPortal />} />
+      <Route path="/seguimiento/:token" element={<PublicServiceTracking />} />
       <Route path="/seguridad/2fa" element={<Private><MfaSetup /></Private>} />
       <Route path="/elegir-modo" element={<Private><ModeSelect /><LegalAcceptanceModal /></Private>} />
       <Route path="/pos" element={<Private><Pos /><LegalAcceptanceModal /></Private>} />
@@ -153,8 +162,15 @@ export default function App() {
         <Route path="gastos/anticipos" element={<AdvancesList key="ao" direction="out" />} />
         <Route path="contactos" element={<ContactsList />} />
         <Route path="contactos/:id" element={<ContactDetail />} />
+        <Route path="fidelizacion" element={<Loyalty />} />
+        <Route path="servicios" element={<ServiceOrders />} />
         <Route path="inventario" element={<Navigate to="/inventario/items" replace />} />
         <Route path="inventario/items" element={<ItemsList />} />
+        <Route path="inventario/promociones" element={<Promotions />} />
+        <Route path="promociones" element={<Navigate to="/inventario/promociones" replace />} />
+        <Route path="inventario/traslados" element={<WarehouseTransfersList />} />
+        <Route path="inventario/traslados/nuevo" element={<WarehouseTransferNew />} />
+        <Route path="inventario/traslados/:id" element={<WarehouseTransferView />} />
         <Route path="inventario/ajustes" element={<Adjustments />} />
         <Route path="inventario/categorias" element={<SimpleCrud path="/item-categories" title="Categorías de ítems" sub="Agrupa tus productos y servicios"
           fields={[{ key: 'name', label: 'Nombre' }, { key: 'description', label: 'Descripción' }]} />} />
@@ -169,6 +185,7 @@ export default function App() {
         <Route path="contabilidad/libro-diario" element={<JournalBook />} />
         <Route path="contabilidad/activos-fijos" element={<FixedAssets />} />
         <Route path="reportes" element={<ReportsIndex />} />
+        <Route path="reportes/comisiones" element={<CommissionsReport />} />
         <Route path="reportes/:key" element={<ReportView />} />
         <Route path="configuracion" element={<Settings />} />
         <Route path="*" element={

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SYSTEM_PROFILES } from './profile-defaults.js';
 import { recordSlowQuery } from './metrics.js';
+import { MIGRATIONS } from './migrations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'devs_erp.db');
@@ -17,6 +18,7 @@ function boundedInteger(name, fallback, minimum, maximum) {
 export const dbPath = DB_PATH;
 
 export const db = new DatabaseSync(DB_PATH);
+const freshDatabase = !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companies'").get();
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 const busyTimeout = boundedInteger('DB_BUSY_TIMEOUT_MS', 5000, 0, 60000);
 const walAutocheckpoint = boundedInteger('DB_WAL_AUTOCHECKPOINT_PAGES', 1000, 100, 100000);
@@ -1224,6 +1226,10 @@ ANALYZE;
 PRAGMA optimize;
 `);
 
+// El esquema de módulos pertenece a la migración 9. Solo las bases recién creadas
+// reciben aquí el mismo esquema; las existentes esperan el respaldo de runMigrations.
+if (freshDatabase) MIGRATIONS.find((m) => m.id === 9).up(db);
+
 // Índices de rendimiento (PM-D1). Adicionales al conjunto histórico; todos son no únicos e idempotentes.
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_items_company_active_name ON items(company_id, active, name);
@@ -1283,6 +1289,8 @@ export function ensureDefaults(cid) {
       insert('number_templates', { company_id: cid, digits: 8, next_number: 1, ...o });
   };
   tpl({ name: 'Conduces', doc_type: 'remission', prefix: 'CD-', digits: 6, is_default: 1 });
+  tpl({ name: 'Traslados de almacén', doc_type: 'transfer', prefix: 'TR-', digits: 6, is_default: 1 });
+  tpl({ name: 'Órdenes de servicio técnico', doc_type: 'service_order', prefix: 'OS-', digits: 6, is_default: 1 });
   tpl({ name: 'Gastos menores (B13)', doc_type: 'minor_expense', prefix: 'B13', is_fiscal: 1, is_default: 1, end_number: 10000, valid_until: validUntil });
   tpl({ name: 'Nota de débito (B03)', doc_type: 'sales_debit_note', prefix: 'B03', is_fiscal: 1, is_default: 1, end_number: 10000, valid_until: validUntil });
   // Comprobantes fiscales electrónicos (inactivos hasta habilitar e-CF)

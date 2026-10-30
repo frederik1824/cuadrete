@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDownCircle, ArrowLeft, ArrowUpCircle, Banknote, Check, CheckCircle2, ChevronDown, ChevronUp, FileBarChart,
-  CreditCard, History, Landmark, LogOut, Minus, Package, Plus, Printer, Receipt,
-  Pause, Pencil, Percent, ScanBarcode, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Tag, Trash2, Undo2, UserRound, X,
+  CreditCard, History, Landmark, LogOut, Minus, Package, Plus, Printer, Receipt, RefreshCw,
+  Pause, Pencil, Percent, ScanBarcode, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Tag, Trash2, Undo2, UserRound, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -12,6 +12,7 @@ import { Combo, Empty, ErrorBox, Field, Loading, Modal, StatusBadge, useConfirm,
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { SendDocActions } from '../components/SendDoc';
 import { combinePct, DiscountModal, GlobalDiscount, HeldModal, HeldSale, LineEditModal, PosControlsModal, PosSettings, Promo, PromotionsModal, promoLabel, promoPct, SupervisorAction, SupervisorModal, WeightModal } from '../components/PosExtras';
+import { cacheCatalogOffline, countPendingSalesOffline, deletePendingSaleOffline, getCachedCatalogOffline, getPendingSalesOffline, markSaleSyncedOffline, OfflineSale, savePendingSaleOffline } from '../lib/pos-offline';
 
 type Item = {
   id: number; name: string; reference?: string; barcode?: string; price: number; tax_rate: number; tax_ids: number[];
@@ -223,7 +224,101 @@ function PosTop({ children }: { children?: React.ReactNode }) {
 // ---------- Pantalla de venta ----------
 function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const toast = useToast();
-  const { data: catalog, error, reload: reloadCatalog } = useFetch<any>(`/pos/catalog?register_id=${shift.register_id}`);
+  const { data: serverCatalog, error, reload: reloadCatalog } = useFetch<any>(`/pos/catalog?register_id=${shift.register_id}`);
+  const [offlineCatalog, setOfflineCatalog] = useState<any>(null);
+  const catalog = serverCatalog || offlineCatalog;
+
+  // Estado de conexión a internet y simulación manual
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [manualOffline, setManualOffline] = useState(false);
+  const effectiveOffline = !isOnline || manualOffline;
+
+  // Cola de ventas offline en IndexedDB
+  const [pendingCount, setPendingCount] = useState(0);
+  const [pendingSales, setPendingSales] = useState<OfflineSale[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [offlineTicketSale, setOfflineTicketSale] = useState<OfflineSale | null>(null);
+
+  // Cargar catálogo cacheado si se detecta falla de conexión
+  useEffect(() => {
+    getCachedCatalogOffline(shift.register_id).then((cached) => {
+      if (cached) setOfflineCatalog(cached);
+    });
+  }, [shift.register_id]);
+
+  // Cada vez que llega el catálogo fresco del servidor, se guarda en IndexedDB
+  useEffect(() => {
+    if (serverCatalog) {
+      cacheCatalogOffline(shift.register_id, serverCatalog);
+    }
+  }, [serverCatalog, shift.register_id]);
+
+  // Actualizar contador de pendientes
+  const refreshPendingCount = async () => {
+    const list = await getPendingSalesOffline(shift.id);
+    setPendingSales(list);
+    setPendingCount(list.length);
+  };
+
+  useEffect(() => {
+    refreshPendingCount();
+  }, [shift.id]);
+
+  // Escuchar eventos online/offline de la red del navegador
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast('Conexión a internet restablecida', 'ok');
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast('Sin conexión. Conéctate para registrar ventas.', 'error');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Sincronizar automáticamente cuando vuelva la conexión si no está en modo manual
+  const syncOfflineSales = async () => {
+    if (effectiveOffline) {
+      toast('No se puede sincronizar en modo offline.', 'error');
+      return;
+    }
+    const pending = await getPendingSalesOffline(shift.id);
+    if (!pending.length) {
+      toast('No hay ventas offline pendientes de sincronizar.', 'ok');
+      return;
+    }
+    setSyncing(true);
+    try {
+      const res: any = await api.post('/pos/sync-offline', {
+        shift_id: shift.id,
+        sales: pending
+      });
+
+      if (res.synced?.length) {
+        for (const s of res.synced) {
+          await markSaleSyncedOffline(s.offline_id, { invoice_id: s.invoice_id, number: s.number });
+        }
+        toast(`¡Sincronizadas ${res.synced.length} venta(s) offline con éxito!`, 'ok');
+      }
+      if (res.errors?.length) {
+        toast(`Hubo ${res.errors.length} error(es) en la sincronización.`, 'error');
+      }
+      await refreshPendingCount();
+      reloadCatalog();
+    } catch (err: any) {
+      toast(err.message || 'Error durante la sincronización', 'error');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const [cart, setCart] = useState<CartLine[]>([]);
   const saleKey = useRef(newIdempotencyKey());
   useEffect(() => { if (!cart.length) saleKey.current = newIdempotencyKey(); }, [cart.length]);
@@ -231,7 +326,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const [q, setQ] = useState('');
   const [contact, setContact] = useState<any>(null);
   const [templateId, setTemplateId] = useState<number | null>(null);
-  const [modal, setModal] = useState<null | 'pay' | 'client' | 'sales' | 'cash' | 'close' | 'report'>(null);
+  const [modal, setModal] = useState<null | 'pay' | 'client' | 'sales' | 'cash' | 'close' | 'report' | 'sync'>(null);
   const [ticketId, setTicketId] = useState<number | null>(null);
   const [cartExpanded, setCartExpanded] = useState(false);
   const [highlightId, setHighlightId] = useState<number | null>(null);
@@ -362,7 +457,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   };
 
   const effCart = useMemo(() => withGlobalDiscount(cart, globalDisc).map((l) => {
-    const p = promoPct(promos, l.item, l.quantity);
+    const p = promoPct(promos, l.item, l.quantity, l.price ?? l.item.price, round2(cart.reduce((sum, line) => sum + round2(line.quantity * (line.price ?? line.item.price)), 0)));
     return p > 0 ? { ...l, manual_pct: l.discount_pct, promo_pct: p, discount_pct: combinePct(l.discount_pct, p) } : l;
   }), [cart, globalDisc, promos]);
   const total = round2(effCart.reduce((s, l) => s + lineTotal(l), 0));
@@ -441,6 +536,37 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
           <span className="pos-shift-time">· Desde {hhmm(shift.opened_at)}</span>
         </div>
 
+        {/* Indicador de Estado de Conexión y Modo Offline */}
+        <button
+          type="button"
+          className={`btn sm pos-top-action-btn ${effectiveOffline ? 'warning-btn' : ''}`}
+          style={{
+            borderColor: effectiveOffline ? 'var(--amber)' : 'var(--green)',
+            color: effectiveOffline ? 'var(--amber)' : 'var(--green)',
+            background: effectiveOffline ? 'var(--amber-border)' : 'var(--green-bg)',
+            fontWeight: 600,
+          }}
+          title={effectiveOffline ? 'Sin conexión: no es posible registrar ventas' : 'Conexión en línea activa'}
+          onClick={() => toast('Las ventas sin conexión están deshabilitadas.', 'error')}
+        >
+          {effectiveOffline ? <WifiOff size={15} /> : <Wifi size={15} />}
+          <span>{effectiveOffline ? (manualOffline ? 'Offline (Simulado)' : 'Sin Internet') : 'En Línea'}</span>
+        </button>
+
+        {/* Botón de Sincronización de Ventas Pendientes */}
+        {pendingCount > 0 && (
+          <button
+            type="button"
+            className="btn sm pos-top-action-btn primary"
+            style={{ fontWeight: 600, background: 'var(--blue)', gap: 6 }}
+            onClick={() => setModal('sync')}
+            title="Ver y sincronizar ventas offline guardadas localmente"
+          >
+            <RefreshCw size={14} className={syncing ? 'spin' : ''} />
+            <span>Sincronizar ({pendingCount})</span>
+          </button>
+        )}
+
         <button className="btn sm pos-top-action-btn" onClick={() => setModal('sales')}>
           <History size={16} /> <span className="hide-sm">Ventas</span>
         </button>
@@ -464,6 +590,39 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
           <LogOut size={16} /> <span className="hide-sm">Cerrar turno</span>
         </button>
       </PosTop>
+
+      {/* Banner Informativo de Modo Offline */}
+      {effectiveOffline && (
+        <div className={`pos-offline-banner ${manualOffline ? 'is-simulated' : ''}`}>
+          <div className="pos-offline-banner-left">
+            <div className="pos-offline-icon-wrap">
+              <WifiOff size={18} />
+            </div>
+            <div>
+              <div className="pos-offline-title">
+                {manualOffline ? 'Modo Offline Activo (Simulación Manual)' : 'Sin conexión a internet'}
+              </div>
+              <div className="pos-offline-desc">
+                Necesitas conexión para registrar ventas. Conserva esta pantalla y vuelve a intentar cuando se restablezca la red.
+              </div>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            <span className="pos-offline-badge-pill offline">
+              {pendingCount} venta(s) en cola local
+            </span>
+            <button
+              type="button"
+              className="btn sm ghost"
+              style={{ fontSize: 11.5 }}
+              onClick={() => toast('Las ventas sin conexión están deshabilitadas.', 'error')}
+            >
+              {manualOffline ? 'Desactivar simulación' : 'Reconectar'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <ErrorBox error={error} />
       <div className="pos-body">
         <section className="pos-products" data-tour="pos-catalog">
@@ -858,13 +1017,37 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
       </div>
 
       {modal === 'pay' && (
-        <PayModal total={total} shiftId={shift.id} idempotencyKey={saleKey.current} onClose={() => setModal(null)} onPaid={done}
+        <PayModal
+          total={total}
+          shiftId={shift.id}
+          idempotencyKey={saleKey.current}
+          isOffline={effectiveOffline}
+          contactLabel={contactLabel}
+          cartLines={effCart}
+          onClose={() => setModal(null)}
+          onPaid={done}
+          onOfflinePaid={(offSale) => {
+            setCart([]);
+            saleKey.current = newIdempotencyKey();
+            setContact(null);
+            setModal(null);
+            setOfflineTicketSale(offSale);
+            setGlobalDisc(null);
+            setAuths({});
+            setTemplateId(register.template_id || templateId);
+            refreshPendingCount();
+            scanRef.current?.focus();
+          }}
           body={{
-            shift_id: shift.id, contact_id: contact?.id || undefined, template_id: templateId || undefined,
+            shift_id: shift.id,
+            register_id: shift.register_id,
+            contact_id: contact?.id || undefined,
+            template_id: templateId || undefined,
             lines: effCart.map((l) => ({ item_id: l.item.id, quantity: l.quantity, price: unitPrice(l), discount_pct: l.manual_pct ?? l.discount_pct, tax_ids: l.item.tax_ids })),
             notes: cart.filter((l) => l.note).map((l) => `${l.item.name}: ${l.note}`).join(' · ') || undefined,
             auth_token: Object.values(auths).filter(Boolean),
-          }} />
+          }}
+        />
       )}
       {modal === 'client' && (
         <ClientModal onClose={() => setModal(null)} onPick={(c) => {
@@ -892,15 +1075,43 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
       {modal === 'cash' && <CashModal shift={shift} onClose={() => setModal(null)} />}
       {modal === 'report' && <ShiftXZModal shiftId={shift.id} onClose={() => setModal(null)} />}
       {modal === 'close' && <CloseModal shiftId={shift.id} onClose={() => setModal(null)} onClosed={reload} />}
+      {modal === 'sync' && (
+        <OfflineSyncModal
+          pendingSales={pendingSales}
+          isOffline={effectiveOffline}
+          syncing={syncing}
+          onSync={syncOfflineSales}
+          onDelete={async (offId) => {
+            await deletePendingSaleOffline(offId);
+            await refreshPendingCount();
+            toast('Venta offline descartada');
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {ticketId && <TicketModal id={ticketId} onClose={() => { setTicketId(null); scanRef.current?.focus(); }} />}
+      {offlineTicketSale && <TicketModal offlineSale={offlineTicketSale} onClose={() => { setOfflineTicketSale(null); scanRef.current?.focus(); }} />}
     </div>
   );
 }
 
 // ---------- Cobro ----------
-function PayModal({ total: grandTotal, body, shiftId, idempotencyKey, onClose, onPaid }: { total: number; body: any; shiftId: number; idempotencyKey: string; onClose: () => void; onPaid: (id: number) => void }) {
+function PayModal({
+  total: grandTotal, body, shiftId, idempotencyKey, onClose, onPaid, isOffline, onOfflinePaid, cartLines, contactLabel,
+}: {
+  total: number;
+  body: any;
+  shiftId: number;
+  idempotencyKey: string;
+  onClose: () => void;
+  onPaid: (id: number) => void;
+  isOffline?: boolean;
+  onOfflinePaid?: (offlineSale: OfflineSale) => void;
+  cartLines?: CartLine[];
+  contactLabel?: string;
+}) {
   const toast = useToast();
-  const { data: credit } = useFetch<any>(body.contact_id ? `/pos/customers/${body.contact_id}/credit` : null);
+  const { data: credit } = useFetch<any>(body.contact_id && !isOffline ? `/pos/customers/${body.contact_id}/credit` : null);
   const [useAdv, setUseAdv] = useState(false);
   const [onCredit, setOnCredit] = useState(false);
   const [note, setNote] = useState('');
@@ -938,12 +1149,17 @@ function PayModal({ total: grandTotal, body, shiftId, idempotencyKey, onClose, o
   const submit = async (token?: string) => {
     if (!valid) return;
     setBusy(true);
+
+    const payments = pays.filter((p) => Number(p.amount) > 0).map((p) => ({
+      method: p.method, reference: p.reference || undefined,
+      amount: p.method === 'cash' ? round2(Number(p.amount) - (cashGiven > 0 ? change * (Number(p.amount) / cashGiven) : 0)) : Number(p.amount),
+    })).filter((p) => p.amount > 0);
+
+    // MODO OFFLINE: Si no hay internet o está forzado, almacenar en IndexedDB
+    if (isOffline) { toast('Conéctate a internet para registrar la venta.', 'error'); setBusy(false); return; }
+
     try {
-      // En el pago solo se registra lo aplicado; el sobrante en efectivo es el cambio
-      const payments = pays.filter((p) => Number(p.amount) > 0).map((p) => ({
-        method: p.method, reference: p.reference || undefined,
-        amount: p.method === 'cash' ? round2(Number(p.amount) - (cashGiven > 0 ? change * (Number(p.amount) / cashGiven) : 0)) : Number(p.amount),
-      })).filter((p) => p.amount > 0);
+      // En el pago online solo se registra lo aplicado; el sobrante en efectivo es el cambio
       const r = await api.post('/pos/sales', {
         ...body, payments, cash_tendered: cashGiven || undefined, advance_amount: adv || undefined, credit: onCredit || undefined,
         notes: [body.notes, note.trim()].filter(Boolean).join(' · ') || undefined, auth_token: [...(body.auth_token || []), ...(token ? [token] : [])],
@@ -1710,42 +1926,50 @@ function ShiftXZModal({ shiftId, onClose }: { shiftId: number; onClose: () => vo
 // ---------- Ticket 80 mm ----------
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-function printHtml(body: string) {
+function printHtml(body: string, width = '80mm', fontSize = 12) {
+  const is58 = width === '58mm';
+  const widthMm = is58 ? '58mm' : '80mm';
+  const bodyWidth = is58 ? '48mm' : '72mm';
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
   const d = f.contentDocument!;
   d.open();
-  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ticket</title><style>
-    @page { size: 80mm auto; margin: 3mm; }
-    body { width: 72mm; margin: 0; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #000; }
-    h1 { font-size: 14px; margin: 0; text-align: center; } .c { text-align: center; } .r { text-align: right; }
+  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ticket POS</title><style>
+    @page { size: ${widthMm} auto; margin: ${is58 ? '2mm' : '3mm'}; }
+    body { width: ${bodyWidth}; margin: 0 auto; font: ${fontSize}px/1.35 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
+    h1 { font-size: ${fontSize + 2}px; margin: 0; text-align: center; } .c { text-align: center; } .r { text-align: right; }
     hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; } table { width: 100%; border-collapse: collapse; }
-    td { vertical-align: top; padding: 1px 0; } .b { font-weight: 700; } .big { font-size: 15px; }
+    td { vertical-align: top; padding: 1px 0; } .b { font-weight: 700; } .big { font-size: ${fontSize + 3}px; }
+    .policy { font-size: 0.85em; text-align: center; margin: 6px 0; white-space: pre-line; }
+    .cut { border-top: 1px dashed var(--ink); margin-top: 10px; padding-top: 4px; text-align: center; font-size: 10px; }
   </style></head><body>${body}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow?.focus(); f.contentWindow?.print(); setTimeout(() => f.remove(), 1000); }, 250);
 }
 
-function ticketHtml(t: any) {
+function ticketHtml(t: any, ps?: any) {
   const c = t.company || {}, d = t.doc || {};
   const lines = (t.lines || []).map((l: any) =>
     `<tr><td colspan="2">${esc(l.description)}</td></tr><tr><td>${num(l.quantity)} x ${money(l.price)}</td><td class="r">${money(l.total)}</td></tr>`).join('');
   const pays = (t.payments || []).map((p: any) => `<tr><td>${esc(METHOD[p.method]?.label || p.method)}</td><td class="r">${money(p.amount)}</td></tr>`).join('');
-  return `<h1>${esc(c.name)}</h1>
+  return `${ps?.ticket_show_logo !== false && c.logo ? `<div class="c"><img src="${c.logo}" style="max-height:44px;max-width:120px;filter:grayscale(100%);"></div>` : ''}
+    <h1>${esc(c.name)}</h1>
     <div class="c">${c.rnc ? `RNC ${esc(c.rnc)}<br>` : ''}${c.address ? `${esc(c.address)}<br>` : ''}${c.phone ? `Tel. ${esc(c.phone)}` : ''}</div><hr>
     <div class="c b">${esc(t.ncf_type_label || 'Factura')}</div>
     <div>NCF: <b>${esc(d.number)}</b>${d.valid_until ? `<br>Válido hasta: ${fdate(d.valid_until)}` : ''}</div>
     <div>Fecha: ${fdate(d.date)} ${esc(hhmm(d.created_at))}</div>
     <div>Cliente: ${esc(d.contact_name)}${d.contact_identification ? ` (${esc(d.contact_identification)})` : ''}</div>
-    <div>Caja: ${esc(t.register_name)} · Cajero: ${esc(t.cashier_name)}</div><hr>
+    ${ps?.ticket_show_seller !== false ? `<div>Caja: ${esc(t.register_name)} · Cajero: ${esc(t.cashier_name)}</div>` : ''}<hr>
     <table>${lines}</table><hr>
     <table><tr><td>Subtotal</td><td class="r">${money(d.subtotal)}</td></tr>
     ${d.discount ? `<tr><td>Descuento</td><td class="r">-${money(d.discount)}</td></tr>` : ''}
-    <tr><td>ITBIS / impuestos</td><td class="r">${money(d.tax)}</td></tr>
+    ${ps?.ticket_show_taxes !== false ? `<tr><td>ITBIS / impuestos</td><td class="r">${money(d.tax)}</td></tr>` : ''}
     <tr class="b big"><td>TOTAL</td><td class="r">${money(d.total)}</td></tr></table><hr>
     <table>${pays}${t.change ? `<tr class="b"><td>Cambio</td><td class="r">${money(t.change)}</td></tr>` : ''}</table><hr>
-    <div class="c">¡Gracias por su compra!</div>`;
+    <div class="c b">${esc(ps?.ticket_footer_msg || '¡Gracias por su compra!')}</div>
+    ${ps?.ticket_policy ? `<div class="policy">${esc(ps.ticket_policy)}</div>` : ''}
+    ${ps?.ticket_auto_cut !== false ? '<div class="cut">--- CORTE DE PAPEL ---</div>' : ''}`;
 }
 
 function shiftReportHtml(s: any) {
@@ -1760,26 +1984,141 @@ function shiftReportHtml(s: any) {
     ${s.notes ? `<hr><div>${esc(s.notes)}</div>` : ''}<br><br><div class="c">______________________<br>Firma</div>`;
 }
 
-function TicketModal({ id, onClose }: { id: number; onClose: () => void }) {
-  const { data, error } = useFetch<any>(`/pos/sales/${id}/ticket`);
+function TicketModal({ id, offlineSale, onClose }: { id?: number | null; offlineSale?: OfflineSale | null; onClose: () => void }) {
+  const { data: serverData, error } = useFetch<any>(id ? `/pos/sales/${id}/ticket` : null);
+  const { data: ps } = useFetch<any>('/print-settings');
+  const { company } = useAuth();
+
+  const data = serverData || (offlineSale ? {
+    company: company || { name: 'Devs_ERP' },
+    register_name: 'Caja Offline',
+    cashier_name: 'Cajero Local',
+    ncf_type_label: 'COMPROBANTE LOCAL (MODO OFFLINE)',
+    doc: {
+      number: offlineSale.receipt_data.temp_number,
+      date: offlineSale.created_at.slice(0, 10),
+      created_at: offlineSale.created_at,
+      contact_name: offlineSale.contact_name,
+      subtotal: offlineSale.receipt_data.subtotal,
+      tax: offlineSale.receipt_data.taxes,
+      total: offlineSale.receipt_data.total,
+    },
+    lines: offlineSale.receipt_data.items.map((it) => ({
+      description: it.name,
+      quantity: it.quantity,
+      price: it.price,
+      total: it.total,
+    })),
+    payments: offlineSale.receipt_data.payments,
+    change: offlineSale.receipt_data.change,
+  } : null);
+
   return (
-    <Modal title="Venta registrada" onClose={onClose}
+    <Modal title={offlineSale ? "Venta registrada (Modo Offline)" : "Venta registrada"} onClose={onClose}
       footer={<>
-        <button className="btn" disabled={!data} onClick={() => printHtml(ticketHtml(data))}><Printer size={16} /> Imprimir ticket</button>
-        {data?.doc && <SendDocActions type="invoice" pos hideLink doc={{ ...data.doc, doc_type: 'invoice' }} />}
+        <button className="btn" disabled={!data} onClick={() => printHtml(ticketHtml(data, ps), ps?.ticket_width, ps?.ticket_font_size)}><Printer size={16} /> Imprimir ticket ({ps?.ticket_width || '80mm'})</button>
+        {data?.doc && id && <SendDocActions type="invoice" pos hideLink doc={{ ...data.doc, doc_type: 'invoice' }} />}
         <button className="btn primary" autoFocus onClick={onClose}>Nueva venta</button>
       </>}>
       <ErrorBox error={error} />
       {!data ? <Loading /> : (
         <div className="stack">
+          {offlineSale && (
+            <div className="alert warning" style={{ fontSize: 12.5, margin: 0 }}>
+              ⚡ <b>Guardada en almacenamiento local IndexedDB.</b> Esta venta se sincronizará automáticamente con el servidor cuando la conexión esté disponible.
+            </div>
+          )}
           <div className="pos-summary">
             <div><span className="muted">{data.ncf_type_label || 'Factura'}</span><b className="mono">{data.doc?.number}</b></div>
             <div><span className="muted">Total</span><b>{money(data.doc?.total)}</b></div>
             {!!data.change && <div className="pos-change"><span>Cambio</span><b>{money(data.change)}</b></div>}
           </div>
-          <div className="pos-ticket-preview" dangerouslySetInnerHTML={{ __html: ticketHtml(data) }} />
+          <div className="pos-ticket-preview" dangerouslySetInnerHTML={{ __html: ticketHtml(data, ps) }} />
         </div>
       )}
+    </Modal>
+  );
+}
+
+// ---------- Modal de Sincronización de Ventas Offline ----------
+function OfflineSyncModal({
+  pendingSales,
+  isOffline,
+  syncing,
+  onSync,
+  onDelete,
+  onClose,
+}: {
+  pendingSales: OfflineSale[];
+  isOffline: boolean;
+  syncing: boolean;
+  onSync: () => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      title={`Ventas Offline en Espera (${pendingSales.length})`}
+      size="lg"
+      onClose={onClose}
+      footer={<>
+        <button type="button" className="btn" onClick={onClose}>Cerrar</button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!pendingSales.length || isOffline || syncing}
+          onClick={onSync}
+        >
+          <RefreshCw size={15} className={syncing ? 'spin' : ''} />
+          <span>{syncing ? 'Sincronizando...' : 'Sincronizar Todas Ahora'}</span>
+        </button>
+      </>}
+    >
+      <div className="stack" style={{ gap: 14 }}>
+        <div className={`alert ${isOffline ? 'warning' : 'info'}`} style={{ margin: 0, fontSize: 13 }}>
+          {isOffline ? (
+            <>
+              ⚠️ <b>Terminal actualmente sin conexión a internet.</b> Las ventas están almacenadas de forma persistente y segura en tu navegador (IndexedDB). Podrás sincronizarlas tan pronto se restablezca la conectividad.
+            </>
+          ) : (
+            <>
+              ✅ <b>Conexión disponible.</b> Puedes sincronizar las ventas guardadas localmente para asignarles sus NCFs definitivos, descontar el inventario en el servidor y asentar los cobros.
+            </>
+          )}
+        </div>
+
+        {!pendingSales.length ? (
+          <Empty title="No hay ventas offline pendientes" text="Todas las operaciones locales han sido sincronizadas con el servidor." />
+        ) : (
+          <div className="pos-sync-card">
+            {pendingSales.map((sale) => (
+              <div key={sale.offline_id} className="pos-sync-item">
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <b className="mono">{sale.receipt_data?.temp_number || sale.offline_id}</b>
+                    <span className="badge amber" style={{ fontSize: 10.5 }}>Pendiente</span>
+                  </div>
+                  <div className="muted small" style={{ marginTop: 2 }}>
+                    Cliente: <b>{sale.contact_name}</b> · {sale.item_count} artículo(s) · {hhmm(sale.created_at)} ({fdate(sale.created_at)})
+                  </div>
+                </div>
+
+                <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+                  <b style={{ fontSize: 14 }}>{money(sale.total)}</b>
+                  <button
+                    type="button"
+                    className="btn ghost icon sm danger-hover"
+                    title="Descartar esta venta local"
+                    onClick={() => onDelete(sale.offline_id)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }

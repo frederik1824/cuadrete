@@ -1,3 +1,4 @@
+import { clearOfflineData } from './pos-offline';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api';
 import { clearPlatformView, readPlatformView } from './platformView.js';
@@ -54,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id, user?.platform_admin, user?.mfa_verified]);
 
   useEffect(() => {
+    clearOfflineData().catch((e) => window.dispatchEvent(new CustomEvent('offline-cleanup-error', { detail: e.message })));
     if (!getToken()) { setReady(true); return; }
     api.get('/auth/me')
       .then((d) => { setUser(d.user); setCompany(d.company); })
@@ -80,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return false;
       },
       logout: () => {
+        clearOfflineData().catch((e) => window.dispatchEvent(new CustomEvent('offline-cleanup-error', { detail: e.message })));
         api.post('/auth/logout').catch(() => {});
         try {
           const skin = company?.ui_skin || localStorage.getItem('devs_erp_company_skin');

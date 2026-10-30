@@ -1,4 +1,6 @@
 :root {
+  --receipt-paper: #ffffff; --receipt-ink: #111827; --receipt-muted: #4b5563; --receipt-line: #9ca3af;
+
   --flow-complete-bg: #DCFCE7;
   --flow-complete-ink: #166534;
   --flow-inactive-bg: #E2E8F0;
@@ -258,6 +260,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --receipt-paper: #ffffff; --receipt-ink: #111827; --receipt-muted: #4b5563; --receipt-line: #9ca3af;
+
     --flow-complete-bg: #064E3B;
     --flow-complete-ink: #D1FAE5;
     --flow-inactive-bg: #27272A;
@@ -289,6 +293,8 @@
   }
 }
 :root[data-theme="dark"] {
+  --receipt-paper: #ffffff; --receipt-ink: #111827; --receipt-muted: #4b5563; --receipt-line: #9ca3af;
+
   --flow-complete-bg: #064E3B;
   --flow-complete-ink: #D1FAE5;
   --flow-inactive-bg: #27272A;
@@ -13328,4 +13334,396 @@ html.skin-switching::after {
   .public-doc-portal { padding: 16px 10px 32px !important; }
   .public-report-dialog { padding: 18px !important; max-height: calc(100dvh - 32px); overflow-y: auto; }
   .public-report-grid { grid-template-columns: 1fr !important; }
+}
+
+/* ==========================================================================
+   DISEÑADOR VISUAL DE TICKETS TÉRMICOS (80mm & 58mm) & FACTURAS
+   ========================================================================== */
+
+.designer-mode-nav {
+  display: flex;
+  background: var(--surface-2, #F1F5F9);
+  padding: 5px;
+  border-radius: var(--radius-lg, 10px);
+  gap: 6px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line, #E2E8F0);
+}
+
+.designer-mode-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border-radius: var(--radius-md, 8px);
+  border: none;
+  background: transparent;
+  color: var(--muted, #64748B);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.designer-mode-btn:hover {
+  color: var(--ink, #0F172A);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.designer-mode-btn.active {
+  background: var(--surface, #FFFFFF);
+  color: var(--brand, #002D5D);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* Área de Trabajo de Previsualización (Mesa de Diseño) */
+.ticket-designer-stage {
+  background: var(--surface-2); /* Carbón oscuro pizarra */
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-radius: var(--radius-xl, 14px);
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 580px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.4);
+  position: relative;
+  overflow-x: auto;
+}
+
+.ticket-designer-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 440px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ticket-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* Hoja de Papel Térmico */
+.thermal-receipt-sheet {
+  background: var(--receipt-paper);
+  color: var(--receipt-ink);
+  font-family: 'SF Mono', 'Courier New', Courier, Menlo, Consolas, monospace;
+  box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  position: relative;
+  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), font-size 0.2s ease;
+  user-select: text;
+}
+
+.thermal-receipt-sheet.width-80mm {
+  width: 320px;
+  padding: 22px 18px;
+}
+
+.thermal-receipt-sheet.width-58mm {
+  width: 236px;
+  padding: 16px 12px;
+}
+
+/* Bordes dentados / corte de cuchilla térmica */
+.thermal-teeth-top {
+  position: absolute;
+  top: -6px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: linear-gradient(135deg, transparent 4px, var(--receipt-paper) 4px),
+              linear-gradient(225deg, transparent 4px, var(--receipt-paper) 4px);
+  background-size: 8px 6px;
+  background-repeat: repeat-x;
+}
+
+.thermal-teeth-bottom {
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: linear-gradient(45deg, var(--receipt-paper) 4px, transparent 4px),
+              linear-gradient(315deg, var(--receipt-paper) 4px, transparent 4px);
+  background-size: 8px 6px;
+  background-repeat: repeat-x;
+}
+
+/* Componentes internos del Ticket Térmico */
+.thermal-head {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.thermal-logo {
+  max-height: 48px;
+  max-width: 140px;
+  margin: 0 auto 8px;
+  display: block;
+  object-fit: contain;
+  filter: grayscale(100%) contrast(120%);
+}
+
+.thermal-biz-name {
+  font-weight: 700;
+  font-size: 1.15em;
+  line-height: 1.25;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+  color: var(--receipt-ink);
+}
+
+.thermal-biz-meta {
+  font-size: 0.9em;
+  color: var(--receipt-muted);
+  line-height: 1.35;
+}
+
+.thermal-divider {
+  border: 0;
+  border-top: 1px dashed var(--receipt-muted);
+  margin: 8px 0;
+}
+
+.thermal-doc-title {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.05em;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.thermal-meta-list {
+  font-size: 0.9em;
+  line-height: 1.4;
+  margin: 6px 0;
+}
+
+.thermal-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+  margin: 8px 0;
+}
+
+.thermal-items-table td {
+  padding: 2px 0;
+  vertical-align: top;
+}
+
+.thermal-items-table .item-qty-price {
+  color: var(--receipt-muted);
+  font-size: 0.9em;
+}
+
+.thermal-totals-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+  margin: 6px 0;
+}
+
+.thermal-totals-table td {
+  padding: 2px 0;
+}
+
+.thermal-grand-total {
+  font-size: 1.25em;
+  font-weight: 800;
+  border-top: 1px solid var(--receipt-ink);
+  border-bottom: 1px solid var(--receipt-ink);
+}
+
+.thermal-grand-total td {
+  padding: 5px 0;
+}
+
+.thermal-qr-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 12px 0 6px;
+  text-align: center;
+}
+
+.thermal-qr-img {
+  width: 110px;
+  height: 110px;
+  image-rendering: pixelated;
+  margin: 0 auto;
+}
+
+.thermal-footer-msg {
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.95em;
+  margin: 10px 0 4px;
+}
+
+.thermal-policy-box {
+  text-align: center;
+  font-size: 0.82em;
+  color: var(--receipt-muted);
+  line-height: 1.35;
+  margin: 8px 0 4px;
+  white-space: pre-line;
+}
+
+.thermal-cut-indicator {
+  margin-top: 16px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--receipt-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.75em;
+  color: var(--receipt-muted);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   MODO OFFLINE Y SINCRONIZACIÓN LOCAL POS (INDEXEDDB & PWA)
+   ========================================================================== */
+
+.pos-offline-banner {
+  background: linear-gradient(135deg, var(--amber-bg) 0%, var(--amber-bg) 100%);
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-md, 8px);
+  padding: 10px 14px;
+  margin: 8px 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.1);
+  animation: slideDown 0.25s ease-out;
+}
+
+.pos-offline-banner.is-simulated {
+  background: linear-gradient(135deg, var(--blue-bg) 0%, var(--blue-bg) 100%);
+  border-color: var(--blue-border);
+}
+
+.pos-offline-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pos-offline-icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--amber);
+  color: var(--on-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pos-offline-banner.is-simulated .pos-offline-icon-wrap {
+  background: var(--blue);
+}
+
+.pos-offline-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--amber);
+  margin-bottom: 2px;
+}
+
+.pos-offline-banner.is-simulated .pos-offline-title {
+  color: var(--blue);
+}
+
+.pos-offline-desc {
+  font-size: 11.5px;
+  color: var(--amber);
+}
+
+.pos-offline-banner.is-simulated .pos-offline-desc {
+  color: var(--blue);
+}
+
+.pos-offline-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--amber-bg);
+  color: var(--amber);
+  border: 1px solid var(--amber-border);
+}
+
+.pos-offline-badge-pill.online {
+  background: var(--green-bg);
+  color: var(--green);
+  border-color: var(--green-border);
+}
+
+.pos-offline-badge-pill.offline {
+  background: var(--red-bg);
+  color: var(--red);
+  border-color: var(--red-border);
+}
+
+.pos-offline-badge-pill.pending {
+  background: var(--blue-bg);
+  color: var(--blue);
+  border-color: var(--blue-border);
+}
+
+.pos-sync-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--surface, var(--on-brand));
+  overflow: hidden;
+}
+
+.pos-sync-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.pos-sync-item:last-child {
+  border-bottom: none;
+}
+
+
+
+/* Módulos operativos: contención a 390 px, con desplazamiento local de tablas. */
+.module-page, .commissions-report-page { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.module-page .table-wrap, .commissions-report-page .table-wrap { max-width: 100%; overflow-x: auto; }
+.module-page [hidden] { display: none !important; }
+@media (max-width: 600px) {
+  .module-page { padding-inline: 12px !important; }
+  .module-page .row { flex-wrap: wrap; }
+  .module-page input, .module-page select, .module-page textarea { max-width: 100%; min-width: 0; }
+  .module-page [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .module-page [style*="position: fixed"] > div { width: 100% !important; max-width: calc(100vw - 24px) !important; }
 }

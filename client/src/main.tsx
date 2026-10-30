@@ -51,3 +51,23 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </React.StrictMode>
 );
+
+// Bandera apagada por defecto. El worker publicado solo retira instalaciones antiguas.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    try {
+      if (import.meta.env.PROD && import.meta.env.VITE_POS_SW_ENABLED === 'true') {
+        await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+      } else {
+        for (const registration of await navigator.serviceWorker.getRegistrations()) {
+          const worker = registration.active || registration.waiting || registration.installing;
+          if (worker && new URL(worker.scriptURL).pathname === '/sw.js') {
+            await registration.update();
+            await registration.unregister();
+          }
+        }
+      }
+      for (const key of await caches.keys()) if (key.startsWith('devs-erp-pos-')) await caches.delete(key);
+    } catch (error) { window.dispatchEvent(new CustomEvent('offline-cleanup-error', { detail: String(error) })); }
+  });
+}

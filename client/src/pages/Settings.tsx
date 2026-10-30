@@ -21,7 +21,7 @@ import { useSkin, SKINS, type SkinId, SKIN_STORAGE_KEY, COMPANY_SKIN_STORAGE_KEY
 const TABS = [
   ['empresa', 'Empresa'], ['numeraciones', 'Numeraciones y NCF'], ['impuestos', 'Impuestos'], ['modo', 'Modo de la interfaz'],
   ['categorias-gasto', 'Categorías de gasto'], ['usuarios', 'Usuarios'], ['perfiles', 'Perfiles y permisos'], ['respaldos', 'Respaldos'], ['centros-costo', 'Centros de costo'],
-  ['plantillas', 'Plantillas de impresión'], ['facturacion-electronica', 'Facturación electrónica'], ['retenciones', 'Retenciones'], ['correo', 'Correo y envíos'], ['privacidad', 'Privacidad: cerrar o eliminar cuenta'],
+  ['plantillas', 'Diseñador de Tickets & Facturas'], ['facturacion-electronica', 'Facturación electrónica'], ['retenciones', 'Retenciones'], ['correo', 'Correo y envíos'], ['privacidad', 'Privacidad: cerrar o eliminar cuenta'],
 ];
 
 const HUB = [
@@ -46,8 +46,8 @@ const HUB = [
     icon: Printer,
     color: '#7C3AED',
     bg: '#EDE9FE',
-    desc: 'Logotipo corporativo, colores de marca y plantillas PDF.',
-    links: [['Plantillas de documentos', 'plantillas'], ['Configuración de correo SMTP', 'correo']]
+    desc: 'Tickets térmicos POS (80mm/58mm), logotipos, colores y facturas A4.',
+    links: [['Diseñador de Tickets & Facturas', 'plantillas'], ['Configuración de correo SMTP', 'correo']]
   },
   {
     title: 'Impuestos y Fiscalidad',

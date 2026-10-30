@@ -643,6 +643,7 @@ catalog.get('/users', h((req, res) => {
   const cap = listHardCap();
   const total = get('SELECT COUNT(*) count FROM users WHERE company_id=?', req.cid).count;
   const rows = all(`SELECT u.id, u.name, u.email, u.role, u.active, u.profile_id, p.name profile_name, u.created_at,
+    COALESCE(u.commission_pct, 0) commission_pct, COALESCE(u.commission_basis, 'collected') commission_basis,
     (SELECT expires_at FROM user_invitations i WHERE i.user_id=u.id AND i.used_at IS NULL AND julianday(i.expires_at)>julianday('now') ORDER BY i.id DESC LIMIT 1) invitation_expires_at,
     EXISTS(SELECT 1 FROM user_invitations i WHERE i.user_id=u.id) has_invitation,
     (u.email_verified_at IS NOT NULL) accepted_invitation,
@@ -978,7 +979,26 @@ crud('cost-centers', 'cost_centers', ['code', 'name', 'description', 'active'], 
 });
 
 // Plantillas de impresión y logo
-const PRINT_DEFAULTS = { template: 'classic', color: '#002D5D', show_logo: true, show_reference: true, show_discount: true, show_signatures: false, font_size: 13 };
+const PRINT_DEFAULTS = {
+  template: 'classic',
+  color: '#002D5D',
+  show_logo: true,
+  show_reference: true,
+  show_discount: true,
+  show_signatures: false,
+  font_size: 13,
+  // Opciones de Ticket Térmico POS (80mm y 58mm)
+  ticket_width: '80mm',
+  ticket_show_logo: true,
+  ticket_show_qr: true,
+  ticket_show_seller: true,
+  ticket_show_taxes: true,
+  ticket_font_size: 12,
+  ticket_spacing: 'normal',
+  ticket_footer_msg: '¡Gracias por su preferencia!',
+  ticket_policy: '',
+  ticket_auto_cut: true,
+};
 catalog.get('/print-settings', h((req, res) => {
   const c = get('SELECT print_settings FROM companies WHERE id=?', req.cid);
   res.json({ ...PRINT_DEFAULTS, ...JSON.parse(c.print_settings || '{}') });

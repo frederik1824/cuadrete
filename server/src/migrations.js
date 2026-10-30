@@ -98,6 +98,142 @@ export const MIGRATIONS = [
     const plansChanged = users.changes || invoices.changes ? 1 : 0;
     log.info(`Migración 8 (plan-advanced-unlimited): ${plansChanged} plan(es) cambiado(s) (filas max_users=${users.changes}, max_invoices=${invoices.changes}).`);
   } },
+  { id: 9, name: 'modulos-comisiones-lealtad-servicio-transferencias', up(db) {
+    const hasTable = (table) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
+    const add = (table, column, definition) => {
+      if (hasTable(table) && !db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column))
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    };
+    add('customer_payment_reports', 'rejection_reason', 'TEXT');
+    add('customer_payment_reports', 'resolved_at', 'TEXT');
+    add('customer_payment_reports', 'resolved_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+    // payment_id de la implementación WIP se conserva si existe, pero no se usa ni se agrega.
+    add('users', 'commission_pct', 'REAL NOT NULL DEFAULT 0 CHECK(commission_pct BETWEEN 0 AND 100)');
+    add('users', 'commission_basis', "TEXT NOT NULL DEFAULT 'collected' CHECK(commission_basis IN ('collected','invoiced'))");
+    add('contacts', 'loyalty_points', 'REAL NOT NULL DEFAULT 0 CHECK(loyalty_points BETWEEN 0 AND 1000000000)');
+    for (const column of ['fixed_discount', 'fixed_price', 'min_order_amount'])
+      add('pos_promotions', column, `REAL NOT NULL DEFAULT 0 CHECK(${column} BETWEEN 0 AND 1000000000)`);
+    add('pos_promotions', 'description', 'TEXT');
+    db.exec(`
+CREATE TABLE IF NOT EXISTS warehouse_transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  number TEXT NOT NULL,
+  date TEXT NOT NULL,
+  from_warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  to_warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+  status TEXT NOT NULL DEFAULT 'in_transit' CHECK(status IN ('in_transit','received','void')),
+  notes TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  received_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  received_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_transfers_company ON warehouse_transfers(company_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_status ON warehouse_transfers(company_id, status);
+
+CREATE TABLE IF NOT EXISTS warehouse_transfer_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  transfer_id INTEGER NOT NULL REFERENCES warehouse_transfers(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  quantity REAL NOT NULL CHECK(quantity > 0 AND quantity <= 1000000),
+  unit_cost REAL NOT NULL DEFAULT 0 CHECK(unit_cost BETWEEN 0 AND 1000000000)
+);
+CREATE INDEX IF NOT EXISTS idx_transfer_lines ON warehouse_transfer_lines(transfer_id);
+
+CREATE TABLE IF NOT EXISTS loyalty_settings (
+  company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+  points_per_amount REAL NOT NULL DEFAULT 100 CHECK(points_per_amount BETWEEN 0.01 AND 1000000000),
+  point_value REAL NOT NULL DEFAULT 1.0 CHECK(point_value BETWEEN 0.01 AND 1000000),
+  min_redeem_points REAL NOT NULL DEFAULT 10 CHECK(min_redeem_points BETWEEN 0 AND 1000000000),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS loyalty_transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK(type IN ('earned','redeemed','adjusted')),
+  points REAL NOT NULL CHECK(points BETWEEN -1000000000 AND 1000000000 AND (type='adjusted' OR (type='earned' AND points>=0) OR (type='redeemed' AND points<=0))),
+  amount_equivalent REAL NOT NULL DEFAULT 0 CHECK(amount_equivalent BETWEEN 0 AND 1000000000),
+  doc_id INTEGER REFERENCES sales_docs(id) ON DELETE SET NULL,
+  payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+  notes TEXT,
+  date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_loyalty_contact ON loyalty_transactions(company_id, contact_id, date DESC);
+
+CREATE TABLE IF NOT EXISTS service_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  number TEXT NOT NULL,
+  contact_id INTEGER NOT NULL REFERENCES contacts(id),
+  date TEXT NOT NULL,
+  due_date TEXT,
+  status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received','diagnosing','budgeted','repairing','ready','delivered','canceled')),
+  equipment_type TEXT NOT NULL,
+  brand TEXT,
+  model TEXT,
+  serial_number TEXT,
+  color TEXT,
+  accessories TEXT,
+  fault_reported TEXT NOT NULL,
+  diagnosis TEXT,
+  solution TEXT,
+  technician_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  notes TEXT,
+  public_token TEXT UNIQUE,
+  total_parts REAL NOT NULL DEFAULT 0 CHECK(total_parts BETWEEN 0 AND 1000000000),
+  total_labor REAL NOT NULL DEFAULT 0 CHECK(total_labor BETWEEN 0 AND 1000000000),
+  total REAL NOT NULL DEFAULT 0 CHECK(total BETWEEN 0 AND 1000000000),
+  invoice_id INTEGER REFERENCES sales_docs(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  delivered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_service_orders_company ON service_orders(company_id, status, date DESC);
+CREATE INDEX IF NOT EXISTS idx_service_orders_contact ON service_orders(company_id, contact_id);
+CREATE INDEX IF NOT EXISTS idx_service_orders_token ON service_orders(public_token) WHERE public_token IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS service_order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES service_orders(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK(type IN ('part','labor')),
+  item_id INTEGER REFERENCES items(id),
+  description TEXT NOT NULL,
+  quantity REAL NOT NULL DEFAULT 1 CHECK(quantity > 0 AND quantity <= 1000000),
+  unit_price REAL NOT NULL DEFAULT 0 CHECK(unit_price BETWEEN 0 AND 1000000000),
+  total REAL NOT NULL DEFAULT 0 CHECK(total BETWEEN 0 AND 1000000000)
+);
+CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_id);
+`);
+    add('service_orders', 'public_token_expires_at', 'TEXT');
+    // Los tokens WIP sin caducidad quedan revocados; solo se publican tokens con vencimiento.
+    // CHECK equivalentes para columnas/tablas WIP ya existentes, sin reconstruir ni borrar datos.
+    const guards = {
+      users: "commission_pct BETWEEN 0 AND 100 AND commission_basis IN ('collected','invoiced')",
+      contacts: 'loyalty_points BETWEEN 0 AND 1000000000',
+      pos_promotions: "kind IN ('percent','fixed_discount','fixed_price','bogo') AND percent BETWEEN 0 AND 100 AND fixed_discount BETWEEN 0 AND 1000000000 AND fixed_price BETWEEN 0 AND 1000000000 AND min_order_amount BETWEEN 0 AND 1000000000 AND buy_qty BETWEEN 0 AND 1000000 AND pay_qty BETWEEN 0 AND 1000000",
+      warehouse_transfers: "status IN ('in_transit','received','void') AND from_warehouse_id<>to_warehouse_id",
+      warehouse_transfer_lines: 'quantity > 0 AND quantity <= 1000000 AND unit_cost BETWEEN 0 AND 1000000000',
+      loyalty_settings: 'enabled IN (0,1) AND points_per_amount BETWEEN 0.01 AND 1000000000 AND point_value BETWEEN 0.01 AND 1000000 AND min_redeem_points BETWEEN 0 AND 1000000000',
+      loyalty_transactions: "type IN ('earned','redeemed','adjusted') AND points BETWEEN -1000000000 AND 1000000000 AND amount_equivalent BETWEEN 0 AND 1000000000 AND (type='adjusted' OR (type='earned' AND points>=0) OR (type='redeemed' AND points<=0))",
+      service_orders: "status IN ('received','diagnosing','budgeted','repairing','ready','delivered','canceled') AND total_parts BETWEEN 0 AND 1000000000 AND total_labor BETWEEN 0 AND 1000000000 AND total BETWEEN 0 AND 1000000000",
+      service_order_items: "type IN ('part','labor') AND quantity > 0 AND quantity <= 1000000 AND unit_price BETWEEN 0 AND 1000000000 AND total BETWEEN 0 AND 1000000000",
+    };
+    for (const [table, condition] of Object.entries(guards)) {
+      if (!hasTable(table)) continue;
+      if (db.prepare(`SELECT 1 FROM ${table} WHERE NOT (${condition}) OR (${condition}) IS NULL LIMIT 1`).get())
+        throw new Error(`Datos inválidos en ${table}; revisar la copia previa antes de migrar.`);
+      const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+      const next = condition.replace(/'(?:''|[^'])*'|\b[a-z_]+\b/g, (word) => cols.includes(word) ? `NEW.${word}` : word);
+      for (const event of ['INSERT', 'UPDATE']) db.exec(`CREATE TRIGGER IF NOT EXISTS m9_${table}_${event.toLowerCase()}
+        BEFORE ${event} ON ${table} WHEN NOT (${next}) OR (${next}) IS NULL
+        BEGIN SELECT RAISE(ABORT, 'CHECK modulos: ${table}'); END;`);
+    }
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

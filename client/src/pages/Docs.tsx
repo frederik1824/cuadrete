@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Ban, Bell, CheckCircle2, ChevronDown, Clock, Copy, Download, FileSpreadsheet, FileText,
-  Filter, Link2, MessageCircle, MoreHorizontal, PackageCheck, Pencil, Plus, Printer, Trash2, TrendingUp, Truck, Undo2, Wallet,
+  Filter, Link2, MessageCircle, MoreHorizontal, PackageCheck, Pencil, Plus, Printer, Receipt, Search, Trash2, TrendingUp, Truck, Undo2, Wallet,
 } from 'lucide-react';
 import { api, getToken, qs } from '../lib/api';
 import {
@@ -13,7 +13,7 @@ import {
 import { apiBase, kindOf } from '../lib/docs';
 import { useAuth } from '../lib/auth';
 import {
-  DateRangePicker, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput, StatusBadge, TableSkeleton, useConfirm, useDebounced, useFetch, useToast,
+  DateRangePicker, Empty, EducationalEmptyState, ErrorBox, Loading, Modal, PageHeader, SearchInput, StatusBadge, TableSkeleton, useConfirm, useDebounced, useFetch, useToast,
 } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { PaymentModal } from './Payments';
@@ -643,8 +643,30 @@ export function DocList({ type }: { type: string }) {
         </div>
         <ErrorBox error={error} />
         {loading && !rows ? <TableSkeleton rows={6} cols={6} /> : !loading && !rows?.length ? (
-          <Empty icon={<FileText size={44} />} title={`No hay ${label.many.toLowerCase()}`} text="Cuando crees documentos aparecerán aquí."
-            action={writable ? <button className="btn primary" onClick={() => nav(`${label.path}/nueva`)}><Plus size={16} /> Crear</button> : undefined} />
+          searchText ? (
+            <Empty icon={<Search size={44} />} title="Sin resultados de búsqueda" text={`No se encontraron ${label.many.toLowerCase()} que coincidan con "${searchText}".`}
+              action={<button className="btn secondary" onClick={() => setSearchText('')}>Limpiar búsqueda</button>} />
+          ) : (
+            <EducationalEmptyState
+              title={`Comienza a gestionar tus ${label.many.toLowerCase()}`}
+              subtitle={`Aún no tienes registros de ${label.many.toLowerCase()}. Crea el primero en segundos con nuestro flujo optimizado.`}
+              icon={<FileText size={32} />}
+              badgeText={`Primeros pasos con ${label.one}`}
+              steps={[
+                { step: 1, title: kindOf(type) === 'sales' ? 'Elige o crea el cliente' : 'Elige el proveedor', desc: 'Busca un contacto existente o regístralo al instante con su RNC o Cédula.' },
+                { step: 2, title: 'Carga productos o servicios', desc: 'Indica cantidades, precios acordados, descuentos e ITBIS correspondiente.' },
+                { step: 3, title: 'Emite y da seguimiento', desc: 'Genera el documento numerado, compártelo por WhatsApp o procesa su cobro.' }
+              ]}
+              action={writable ? (
+                <button className="btn primary" onClick={() => nav(`${label.path}/nueva`)} style={{ padding: '10px 20px', fontWeight: 700 }}>
+                  <Plus size={16} /> Crear primera {label.one.toLowerCase()}
+                </button>
+              ) : undefined}
+              proTip={type === 'invoice'
+                ? 'Puedes habilitar e-CF para emitir facturación electrónica autorizada por la DGII en milisegundos.'
+                : 'Cada documento afecta automáticamente tu contabilidad y kardex de almacén sin doble digitación.'}
+            />
+          )
         ) : (
           <>
             <DataTable
@@ -689,6 +711,62 @@ export function DocList({ type }: { type: string }) {
       {overdueModalOpen && <OverdueCollectionModal onClose={() => setOverdueModalOpen(false)} />}
     </>
   );
+}
+
+function printDocThermalTicket(d: any, company: any, ps: any) {
+  const is58 = (ps?.ticket_width || '80mm') === '58mm';
+  const widthMm = is58 ? '58mm' : '80mm';
+  const bodyWidth = is58 ? '48mm' : '72mm';
+  const fontSize = ps?.ticket_font_size || 12;
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument!;
+  doc.open();
+
+  const linesHtml = (d.lines || []).map((l: any) => `
+    <tr><td colspan="2"><b>${l.description || l.item_name || 'Artículo'}</b></td></tr>
+    <tr><td style="color:#4B5563;">${num(l.quantity)} x ${money(l.price)}</td><td style="text-align:right;">${money(l.total)}</td></tr>
+  `).join('');
+
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Ticket POS - ${d.number || 'Doc'}</title><style>
+    @page { size: ${widthMm} auto; margin: ${is58 ? '2mm' : '3mm'}; }
+    body { width: ${bodyWidth}; margin: 0 auto; font: ${fontSize}px/1.35 'SF Mono', Menlo, Consolas, 'Courier New', monospace; color: var(--ink); }
+    h1 { font-size: ${fontSize + 2}px; margin: 0 0 4px; text-align: center; }
+    .c { text-align: center; } .r { text-align: right; }
+    hr { border: 0; border-top: 1px dashed var(--ink); margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: inherit; }
+    td { vertical-align: top; padding: 2px 0; }
+    .b { font-weight: 700; }
+    .big { font-size: ${fontSize + 3}px; }
+    .policy { font-size: 0.85em; text-align: center; margin: 8px 0; white-space: pre-line; }
+    .cut { border-top: 1px dashed var(--ink); margin-top: 12px; padding-top: 4px; text-align: center; font-size: 10px; }
+  </style></head><body>
+    ${ps?.ticket_show_logo !== false && company?.logo ? `<div class="c"><img src="${company.logo}" style="max-height:44px;max-width:120px;filter:grayscale(100%);"></div>` : ''}
+    <h1>${company?.name || 'EMPRESA DEMO, SRL'}</h1>
+    <div class="c">RNC: ${formatRnc(company?.rnc || '')}<br>${company?.address || ''}<br>Tel: ${company?.phone || ''}</div>
+    <hr>
+    <div class="c b">${d.is_fiscal === 1 ? 'COMPROBANTE FISCAL' : 'FACTURA'}</div>
+    <div>NCF: <b>${d.number || 'BORRADOR'}</b></div>
+    <div>Fecha: ${fdate(d.date)}</div>
+    <div>Cliente: ${d.contact_name || 'Consumidor Final'}</div>
+    ${d.contact_identification ? `<div>RNC/Céd: ${formatRnc(d.contact_identification)}</div>` : ''}
+    ${ps?.ticket_show_seller !== false && d.user_name ? `<div>Vendedor: ${d.user_name}</div>` : ''}
+    <hr>
+    <table>${linesHtml}</table>
+    <hr>
+    <table>
+      <tr><td>Subtotal</td><td class="r">${money(d.subtotal)}</td></tr>
+      ${d.discount ? `<tr><td>Descuento</td><td class="r">-${money(d.discount)}</td></tr>` : ''}
+      ${ps?.ticket_show_taxes !== false ? `<tr><td>ITBIS / Impuestos</td><td class="r">${money(d.tax)}</td></tr>` : ''}
+      <tr class="b big"><td>TOTAL</td><td class="r">${money(d.total)}</td></tr>
+    </table>
+    ${ps?.ticket_footer_msg ? `<hr><div class="c b">${ps.ticket_footer_msg}</div>` : ''}
+    ${ps?.ticket_policy ? `<div class="policy">${ps.ticket_policy}</div>` : ''}
+    ${ps?.ticket_auto_cut !== false ? '<div class="cut">--- CORTE DE PAPEL ---</div>' : ''}
+  </body></html>`);
+  doc.close();
+  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => iframe.remove(), 1000); }, 250);
 }
 
 export function DocView({ type }: { type: string }) {
@@ -788,7 +866,12 @@ export function DocView({ type }: { type: string }) {
               <div className="menu" role="menu" style={{ minWidth: 220 }}>
                 {kind === 'sales' && d.status !== 'draft' && (
                   <button role="menuitem" onClick={() => { setMoreOpen(false); window.print(); }}>
-                    <Printer size={15} /> Imprimir
+                    <Printer size={15} /> Imprimir Factura (Carta)
+                  </button>
+                )}
+                {kind === 'sales' && d.status !== 'draft' && (
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); printDocThermalTicket(d, company, ps); }}>
+                    <Receipt size={15} /> Imprimir Ticket POS ({ps?.ticket_width || '80mm'})
                   </button>
                 )}
                 {kind === 'sales' && d.status !== 'draft' && (

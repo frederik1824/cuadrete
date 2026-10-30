@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { DOC_LABELS, fdate } from '../lib/format';
 import { useDebounced } from './ui';
-import { canUser, isDashboardAccessible, moduleForPath, useCan } from '../lib/permissions';
+import { adminOnlyPath, canUser, isDashboardAccessible, moduleForPath, useCan } from '../lib/permissions';
 import NoAccess from '../pages/NoAccess';
 import { CuadrateLogo, CuadrateMark } from './Brand';
 import { LegalAcceptanceModal, LegalFooter } from '../pages/Legal';
@@ -17,7 +17,7 @@ import { useSkin, SKINS, SKIN_STORAGE_KEY } from '../lib/skin-context';
 export const QUICK: { title: string; items: [string, string][] }[] = [
   { title: 'Ingresos y Ventas', items: [['Factura de venta', '/ingresos/facturas/nueva'], ['Pago recibido', '/ingresos/pagos?nuevo=1'], ['Nota de crédito', '/ingresos/notas-credito/nueva'], ['Nota de débito', '/ingresos/notas-debito/nueva'], ['Anticipo de cliente', '/ingresos/anticipos?nuevo=1'], ['Cotización', '/ingresos/cotizaciones/nueva'], ['Conduce', '/ingresos/conduces/nueva']] },
   { title: 'Compras y Egresos', items: [['Factura de proveedor', '/gastos/facturas/nueva'], ['Pago / gasto', '/gastos/pagos?nuevo=1'], ['Gasto menor', '/gastos/gastos-menores/nueva'], ['Orden de compra', '/gastos/ordenes/nueva']] },
-  { title: 'Catálogo y Diario', items: [['Cliente', '/contactos?nuevo=1'], ['Producto / servicio', '/inventario/items?nuevo=1'], ['Entrada de diario', '/contabilidad/entradas?nuevo=1']] },
+  { title: 'Catálogo y Diario', items: [['Cliente', '/contactos?nuevo=1'], ['Producto / servicio', '/inventario/items?nuevo=1'], ['Traslado de almacén', '/inventario/traslados/nuevo'], ['Entrada de diario', '/contabilidad/entradas?nuevo=1']] },
 ];
 const SIMPLE_QUICK: typeof QUICK = [{ title: 'Crear nuevo', items: [['Factura de venta', '/ingresos/facturas/nueva'], ['Pago recibido', '/ingresos/pagos?nuevo=1'], ['Pago / gasto', '/gastos/pagos?nuevo=1'], ['Cliente', '/contactos?nuevo=1'], ['Producto / servicio', '/inventario/items?nuevo=1']] }];
 
@@ -284,7 +284,7 @@ export default function Layout() {
   };
   const sections = isSimple ? SIMPLE_NAV : ADVANCED_NAV;
   const quickItems = isSimple ? SIMPLE_QUICK : QUICK;
-  const visibleSections = isPlatform ? [] : sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => can(moduleForNav(c.to, item.to))) } : item).filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
+  const visibleSections = isPlatform ? [] : sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => (!adminOnlyPath(c.to) || user?.role === 'admin') && can(moduleForNav(c.to, item.to))) } : item).filter((item) => !adminOnlyPath(item.to) || user?.role === 'admin').filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
   const quickVisible = quickItems.map((group) => ({ ...group, items: group.items.filter(([, to]) => can(to.startsWith('/ingresos') ? 'sales' : to.startsWith('/gastos') ? 'purchases' : to.startsWith('/contactos') ? 'contacts' : to.startsWith('/inventario') ? 'inventory' : 'accounting', 'write')) })).filter((group) => group.items.length);
   const qRef = useRef<HTMLDivElement>(null);
   const uRef = useRef<HTMLDivElement>(null);
@@ -567,7 +567,7 @@ export default function Layout() {
           })()}
           {isSimple && !noticeDismissed && !['/', '/ingresos/facturas', '/ingresos/pagos', '/gastos/pagos', '/pos', '/contactos', '/inventario/items', '/reportes', '/configuracion'].some((base) => loc.pathname === base || (base !== '/' && loc.pathname.startsWith(`${base}/`))) && !['/perfil', '/plan', '/ayuda', '/guias', '/primeros-pasos', '/elegir-modo'].some((base) => loc.pathname === base || loc.pathname.startsWith(`${base}/`)) && <div className="simple-mode-notice" role="status"><span>Estás en una pantalla del modo Avanzado.</span>{user?.role === 'admin' && <Link to="/configuracion?tab=modo">Cambiar a modo Avanzado</Link>}<Link to="/">Volver al inicio</Link><button type="button" aria-label="Descartar aviso" onClick={() => { try { sessionStorage.setItem('simple-advanced-banner-dismissed', '1'); } catch { /* noop */ } setNoticeDismissed(true); }}>×</button></div>}
           <div key={loc.pathname} className="route-page-container">
-            {(() => { const module = moduleForPath(loc.pathname); return module === 'dashboard' ? (isDashboardAccessible(user) ? <Outlet /> : <NoAccess />) : module && !canUser(user, module) ? <NoAccess /> : <Outlet />; })()}
+            {(() => { const module = moduleForPath(loc.pathname); return adminOnlyPath(loc.pathname) && user?.role !== 'admin' ? <NoAccess /> : module === 'dashboard' ? (isDashboardAccessible(user) ? <Outlet /> : <NoAccess />) : module && !canUser(user, module) ? <NoAccess /> : <Outlet />; })()}
           </div>
           <LegalFooter />
         </main>

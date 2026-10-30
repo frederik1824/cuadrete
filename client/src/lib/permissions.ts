@@ -14,8 +14,9 @@ export function moduleForPath(path: string): ModuleKey | 'dashboard' | null {
   if (path === '/') return 'dashboard';
   if (path.startsWith('/ingresos')) return 'sales';
   if (path.startsWith('/gastos')) return 'purchases';
-  if (path.startsWith('/contactos')) return 'contacts';
-  if (path.startsWith('/inventario')) return 'inventory';
+  if (path.startsWith('/contactos') || path.startsWith('/fidelizacion')) return 'contacts';
+  if (path.startsWith('/inventario') || path.startsWith('/promociones')) return 'inventory';
+  if (path.startsWith('/servicios')) return 'sales';
   if (path.startsWith('/bancos')) return 'banks';
   if (path.startsWith('/contabilidad/activos-fijos')) return 'fixed_assets';
   if (path.startsWith('/contabilidad')) return 'accounting';
@@ -32,4 +33,8 @@ export function firstAccessiblePath(user: ReturnType<typeof useAuth>['user']) {
 }
 export function isDashboardAccessible(user: ReturnType<typeof useAuth>['user']) {
   return user?.role === 'admin' || (['sales','purchases','reports'] as ModuleKey[]).some((key) => canUser(user,key));
+}
+
+export function adminOnlyPath(path: string) {
+  return /^\/(?:inventario\/promociones|promociones|reportes\/(?:comisiones|liquidacion-comisiones))(?:\/|$)/.test(path);
 }

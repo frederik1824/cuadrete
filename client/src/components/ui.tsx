@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, Calendar, Inbox, Loader2, Plus, Search, X } from 'lucide-react';
+import { AlertCircle, Calendar, Inbox, Loader2, Plus, Search, X, Sparkles, Lightbulb, ArrowRight } from 'lucide-react';
 import { CuadrateMark } from './Brand';
 import { api } from '../lib/api';
 import { invoiceReturnState, statusInfo } from '../lib/format';
@@ -17,6 +17,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((t) => [...t, { id, text, kind }]);
     setTimeout(() => setItems((t) => t.filter((x) => x.id !== id)), 3800);
   }, []);
+  useEffect(() => {
+    const report = (event: Event) => push((event as CustomEvent<string>).detail, 'error');
+    window.addEventListener('offline-cleanup-error', report);
+    return () => window.removeEventListener('offline-cleanup-error', report);
+  }, [push]);
   const remove = useCallback((id: number) => {
     setItems((t) => t.filter((x) => x.id !== id));
   }, []);
@@ -101,6 +106,83 @@ export function Empty({
       <h3 className="empty-title">{title}</h3>
       {text && <p className="empty-text">{text}</p>}
       {action && <div className="empty-actions">{action}</div>}
+    </div>
+  );
+}
+
+export function EducationalEmptyState({
+  title,
+  subtitle,
+  icon,
+  steps,
+  action,
+  secondaryAction,
+  proTip,
+  badgeText = 'Guía de Inicio Rápido',
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: ReactNode;
+  steps?: { step: number; title: string; desc: string }[];
+  action?: ReactNode;
+  secondaryAction?: ReactNode;
+  proTip?: string;
+  badgeText?: string;
+}) {
+  return (
+    <div style={{
+      maxWidth: 720,
+      margin: '32px auto',
+      background: 'var(--surface)',
+      borderRadius: 20,
+      padding: '36px 32px',
+      border: '1px solid var(--line)',
+      boxShadow: '0 4px 20px var(--surface-2)',
+      textAlign: 'center'
+    }}>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 20, background: 'var(--green-bg)', color: 'var(--green)', fontSize: 12, fontWeight: 700, marginBottom: 16 }}>
+        <Sparkles size={14} /> {badgeText}
+      </div>
+
+      <div style={{ width: 64, height: 64, borderRadius: 18, background: 'var(--surface-2)', border: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: 'var(--primary)' }}>
+        {icon || <CuadrateMark size={32} />}
+      </div>
+
+      <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink)', margin: '0 0 8px', letterSpacing: '-0.02em' }}>
+        {title}
+      </h2>
+
+      {subtitle && (
+        <p style={{ fontSize: 14, color: 'var(--muted)', margin: '0 auto 26px', maxWidth: 480, lineHeight: 1.5 }}>
+          {subtitle}
+        </p>
+      )}
+
+      {steps && steps.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 28, textAlign: 'left' }}>
+          {steps.map((st) => (
+            <div key={st.step} style={{ background: 'var(--surface-2)', padding: '16px 14px', borderRadius: 14, border: '1px solid var(--line)' }}>
+              <div style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--primary)', color: 'var(--on-brand)', fontWeight: 800, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                {st.step}
+              </div>
+              <strong style={{ fontSize: 13, color: 'var(--ink)', display: 'block', marginBottom: 4 }}>{st.title}</strong>
+              <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.4 }}>{st.desc}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        {action}
+        {secondaryAction}
+      </div>
+
+      {proTip && (
+        <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13, color: 'var(--muted)' }}>
+          <Lightbulb size={16} color="var(--amber)" />
+          <span><strong>Consejo Pro:</strong> {proTip}</span>
+        </div>
+      )}
     </div>
   );
 }

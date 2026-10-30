@@ -168,21 +168,24 @@ export function PosControlsModal({ onClose }: { onClose: () => void }) {
 }
 
 // ---------- Promociones automáticas ----------
-export type Promo = { id: number; name: string; kind: 'percent' | 'bogo'; percent: number; buy_qty: number; pay_qty: number; item_id: number | null; category_id: number | null; starts_on: string | null; ends_on: string | null; active: number };
+export type Promo = { id: number; name: string; kind: 'percent' | 'bogo' | 'fixed_discount' | 'fixed_price'; fixed_discount?: number; fixed_price?: number; min_order_amount?: number; percent: number; buy_qty: number; pay_qty: number; item_id: number | null; category_id: number | null; starts_on: string | null; ends_on: string | null; active: number };
 
 /** Mismo cálculo que el servidor (pos-extra.js): mejor promoción de la línea, como % equivalente. */
-export function promoPct(promos: Promo[], item: { id: number; category_id?: number | null }, qty: number): number {
+export function promoPct(promos: Promo[], item: { id: number; category_id?: number | null }, qty: number, price = 0, orderAmount = 0): number {
   let best = 0;
   for (const p of promos) {
     if (p.item_id ? p.item_id !== item.id : p.category_id ? p.category_id !== item.category_id : false) continue;
+    if (Number(p.min_order_amount || 0) > orderAmount) continue;
     let pct = 0;
-    if (p.kind === 'bogo') { if (p.buy_qty > 0 && qty > 0) pct = (Math.floor(qty / p.buy_qty + 1e-9) * (p.buy_qty - p.pay_qty) * 100) / qty; } else pct = p.percent;
+    if (p.kind === 'bogo') { if (p.buy_qty > 0 && qty > 0) pct = (Math.floor(qty / p.buy_qty + 1e-9) * (p.buy_qty - p.pay_qty) * 100) / qty; } else if (p.kind === 'fixed_discount') pct = price > 0 ? Math.min(price, p.fixed_discount || 0) / price * 100 : 0;
+    else if (p.kind === 'fixed_price') pct = price > 0 ? Math.max(0, price - (p.fixed_price || 0)) / price * 100 : 0;
+    else pct = p.percent;
     if (pct > best) best = pct;
   }
   return Math.min(100, Math.round(best * 10000) / 10000);
 }
 export const combinePct = (a: number, b: number) => Math.round((100 - ((100 - a) * (100 - b)) / 100) * 10000) / 10000;
-export const promoLabel = (p: Promo) => (p.kind === 'bogo' ? `Lleva ${num(p.buy_qty)} paga ${num(p.pay_qty)}` : `${num(p.percent)} % de descuento`);
+export const promoLabel = (p: Promo) => p.kind === 'fixed_discount' ? `${money(p.fixed_discount || 0)} de descuento por unidad` : p.kind === 'fixed_price' ? `Precio especial: ${money(p.fixed_price || 0)}` : (p.kind === 'bogo' ? `Lleva ${num(p.buy_qty)} paga ${num(p.pay_qty)}` : `${num(p.percent)} % de descuento`);
 
 export function PromotionsModal({ items, categories, onClose, onChanged }: { items: { id: number; name: string; reference?: string }[]; categories: { id: number; name: string }[]; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();

@@ -91,10 +91,12 @@ const allWrite = SYSTEM_PROFILES[0].permissions;
 // Las rutas se evalúan de arriba abajo; las rutas específicas prevalecen sobre las generales.
 export const ROUTE_MODULES = [
   ['/api/auth', 'auth'], ['/api/health', 'public'], ['/api/subscription', 'subscription'], ['/api/support', 'support'], ['/api/tours', 'tours'], ['/api/start-guide', 'settings'],
-  ['/api/pos', 'pos'], ['/api/inventory-adjustments', 'inventory'], ['/api/dgii', 'contacts'],
+  ['/api/pos', 'pos'], ['/api/inventory-adjustments', 'inventory'], ['/api/inventory-transfers', 'inventory'], ['/api/dgii', 'contacts'],
+  ['/api/loyalty', 'contacts'], ['/api/service-orders', 'sales'], ['/api/promotions', 'inventory'],
   ['/api/fixed-assets', 'fixed_assets'], ['/api/ecf/wizard', 'ecf'], ['/api/ecf', 'ecf'],
   ['/api/sales', 'sales'], ['/api/returns', 'sales'], ['/api/purchases', 'purchases'],
-  ['/api/sellers', 'sales'],
+  ['/api/sellers', 'sales'], ['/api/commissions', 'reports'],
+  ['/api/payment-reports', 'sales'],
   ['/api/payments/in', 'sales'], ['/api/payments/out', 'purchases'], ['/api/payments', 'sales'],
   ['/api/advances/in', 'sales'], ['/api/advances/out', 'purchases'], ['/api/bank-accounts', 'banks'], ['/api/bank-transactions', 'banks'], ['/api/bank-reconciliation', 'banks'],
   ['/api/accounting', 'accounting'], ['/api/reports/summary', 'dashboard'], ['/api/reports/dashboard', 'dashboard'], ['/api/reports', 'reports'],
@@ -143,6 +145,10 @@ export function requirePermission(req, res, next) {
   if (req.path === '/notifications' || req.path.startsWith('/notifications/')) return next();
   if (req.user?.role === 'admin') return next();
   const path = `/api${req.path}`;
+  if (isPrefix(path, '/api/commissions') || /^\/api\/sellers\/[^/]+\/commission$/.test(path)
+      || (isPrefix(path, '/api/promotions') && path !== '/api/promotions/active-list')
+      || (isPrefix(path, '/api/loyalty') && req.method !== 'GET'))
+    return res.status(403).json({ error: 'Esta operación requiere administración.' });
   // Estas áreas tienen autorización propia: plataforma exige superadministrador + 2FA;
   // soporte cliente siempre filtra cada operación por req.cid.
   if (isPrefix(path, '/api/platform') || isPrefix(path, '/api/support') || isPrefix(path, '/api/subscription')) return next();
@@ -161,7 +167,7 @@ export function requirePermission(req, res, next) {
     if (level === 'read' && enabled.length > 0 && !(enabled.length === 1 && enabled[0] === 'pos')) return next();
     return res.status(403).json({ error: 'No tienes permiso para esta sección.' });
   }
-  let module = match[1];
+  let module = path === '/api/promotions/active-list' ? 'pos' : match[1];
   if (path.startsWith('/api/import-center')) {
     const kind = req.params?.kind || req.body?.kind || req.query?.kind;
     const batchKind = !kind && req.params?.id ? get('SELECT kind FROM import_batches WHERE id=? AND company_id=?', req.params.id, req.cid)?.kind : null;

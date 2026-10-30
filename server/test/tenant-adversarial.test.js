@@ -35,7 +35,8 @@ const { all, get, run, insert } = await import('../src/db.js');
 const { hashPassword, hashToken, newToken } = await import('../src/lib.js');
 const { runDue } = await import('../src/routes/recurring.js');
 
-function request(method, url, token, body, { headers = {}, contentType, raw, remoteAddress = '127.0.0.1' } = {}) {
+let requestAddress = 0;
+function request(method, url, token, body, { headers = {}, contentType, raw, remoteAddress = `127.1.${Math.floor(++requestAddress / 250)}.${requestAddress % 250 + 1}` } = {}) {
   return new Promise((resolve) => {
     const payload = raw !== undefined ? Buffer.from(raw) : body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = Readable.from(payload ? [payload] : []);
@@ -286,7 +287,7 @@ test('B no puede mutar datos de A con cuerpos válidos (404/403/400 y A intacta)
   const crossed = [];
   for (const tb of tenantTables) for (const f of all(`PRAGMA foreign_key_list(${tb})`)) {
     if (!columns(f.table).some((c) => c.name === 'company_id')) continue;
-    const n = all(`SELECT c.id FROM ${tb} c JOIN ${f.table} p ON p.id=c.${f.from} WHERE c.company_id=? AND p.company_id=?`, cidB, cidA).length;
+    const n = all(`SELECT c.rowid FROM ${tb} c JOIN ${f.table} p ON p.id=c.${f.from} WHERE c.company_id=? AND p.company_id=?`, cidB, cidA).length;
     if (n) crossed.push(`${tb}.${f.from}→${f.table}: ${n}`);
   }
   assert.deepEqual(crossed, [], 'ninguna fila de B apunta a datos de A');
@@ -325,7 +326,7 @@ test('sesiones: logout, vencimiento y cambio de contraseña invalidan tokens', a
   assert.equal((await request('GET', '/api/auth/me', user.token)).status, 401, 'token usado tras logout');
   run("UPDATE sessions SET expires_at=? WHERE token_hash=?", new Date(Date.now() - 1000).toISOString(), crypto.createHash('sha256').update(second).digest('hex'));
   const expired = await request('GET', '/api/auth/me', second);
-  assert.ok(expired.status === 401 || expired.status === 200, 'el hash de token puede diferir; se valida abajo');
+  assert.equal(expired.status, 401, 'el token vencido se rechaza');
   const third = (await request('POST', '/api/auth/login', '', { email: 'adv-b-token@test.local', password: 'secret12' })).data.token;
   const fourth = (await request('POST', '/api/auth/login', '', { email: 'adv-b-token@test.local', password: 'secret12' })).data.token;
   const changed = await request('POST', '/api/auth/change-password', third, { current_password: 'secret12', new_password: 'secret34x' });

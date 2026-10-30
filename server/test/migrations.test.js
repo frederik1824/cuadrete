@@ -32,13 +32,13 @@ test('base nueva fija la versión de esquema sin crear respaldo previo', (t) => 
   assert.equal(fs.existsSync(backupDir), false);
 });
 
-test('v5 agrega ui_skin con default y crea respaldo v5 a v8 antes de migrar', (t) => {
+test('v5 agrega ui_skin con default y crea respaldo v5 a v9 antes de migrar', (t) => {
   const f = fixture();
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   f.db.exec('PRAGMA user_version=5');
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-22T12:00:00Z') });
-  assert.equal(result.version, 8);
-  assert.match(path.basename(result.backupPath), /^premigracion-v5-a-v8-/);
+  assert.equal(result.version, 9);
+  assert.match(path.basename(result.backupPath), /^premigracion-v5-a-v9-/);
   assert.equal(f.db.prepare("SELECT ui_skin FROM companies WHERE id=1").get().ui_skin, 'default');
   runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs });
   assert.equal(fs.readdirSync(f.backupDir).filter((name) => name.startsWith('premigracion-')).length, 1);
@@ -67,7 +67,7 @@ test('migración 8 sobre base nueva no requiere tabla plans y registra cero camb
   const logs = [];
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, log: { info: (m) => logs.push(m), warn() {} } });
-  assert.equal(result.version, 8);
+  assert.equal(result.version, 9);
   assert.ok(logs.some((line) => /Migración 8 .*0 filas cambiadas/.test(line)));
 });
 
@@ -76,9 +76,9 @@ test('migración 4 agrega app_state y al reejecutar es no-op', (t) => {
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   f.db.exec('PRAGMA user_version=3');
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-21T12:34:56Z') });
-  assert.equal(result.version, 8);
-  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 8);
-  assert.match(path.basename(result.backupPath), /^premigracion-v3-a-v8-/);
+  assert.equal(result.version, 9);
+  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.match(path.basename(result.backupPath), /^premigracion-v3-a-v9-/);
   assert.ok(f.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='app_state'").get());
   runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs });
   assert.equal(fs.readdirSync(f.backupDir).filter((name) => name.startsWith('premigracion-')).length, 1);
@@ -89,8 +89,8 @@ test('base existente v1 conserva sus datos, crea respaldo y agrega llaves idempo
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   f.db.exec('CREATE TABLE legacy_data (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO legacy_data VALUES (1, \'keep\'); PRAGMA user_version=1;');
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-21T12:34:56Z') });
-  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 8);
-  assert.match(path.basename(result.backupPath), /^premigracion-v1-a-v8-/);
+  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.match(path.basename(result.backupPath), /^premigracion-v1-a-v9-/);
   const copy = new DatabaseSync(result.backupPath, { readOnly: true });
   assert.equal(copy.prepare('SELECT value FROM legacy_data WHERE id=1').get().value, 'keep');
   copy.close();
@@ -104,14 +104,14 @@ test('línea base avanza versión, verifica respaldo previo y conserva nombre fu
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-21T12:34:56Z') });
   assert.equal(result.version, LATEST_SCHEMA_VERSION);
-  assert.match(path.basename(result.backupPath), /^premigracion-v0-a-v8-\d{8}-\d{6}\.db$/);
+  assert.match(path.basename(result.backupPath), /^premigracion-v0-a-v9-\d{8}-\d{6}\.db$/);
   assert.equal(/^devs_erp-\d{8}-\d{6}\.db$/.test(path.basename(result.backupPath)), false);
   assert.equal(fs.statSync(result.backupPath).mode & 0o777, 0o600);
   const copy = new DatabaseSync(result.backupPath, { readOnly: true });
   assert.equal(copy.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM companies').get().n, 1);
   copy.close();
-  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 9);
   runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs });
   assert.equal(fs.readdirSync(f.backupDir).filter((name) => name.startsWith('premigracion-')).length, 1);
 });
@@ -129,7 +129,7 @@ test('un fallo al limpiar respaldos previos se advierte y no invalida el nuevo r
     fs.mkdirSync(f.backupDir, { recursive: true });
     for (let i = 0; i < 7; i += 1) fs.writeFileSync(path.join(f.backupDir, `premigracion-prueba-antigua-${i}.db`), 'anterior');
     const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, log: { info() {}, warn: (message) => warnings.push(message) } });
-    assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 8);
+    assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 9);
     assert.equal(fs.existsSync(result.backupPath), true);
     assert.equal(fs.statSync(result.backupPath).mode & 0o777, 0o600);
     assert.match(warnings.join('\n'), /No se pudieron limpiar respaldos previos.*limpieza denegada/);
@@ -170,7 +170,7 @@ test('sin espacio aborta antes de migrar; versión futura avisa o falla en modo 
   assert.throws(() => runMigrations({ db: f.db, backupDir: f.backupDir, statfs: () => ({ bsize: 1, bavail: 1, blocks: 100 }) }), /Espacio insuficiente/);
   assert.equal(f.db.prepare('PRAGMA user_version').get().user_version, 0);
   assert.equal(fs.existsSync(f.backupDir) ? fs.readdirSync(f.backupDir).length : 0, 0);
-  f.db.exec('PRAGMA user_version=9');
+  f.db.exec('PRAGMA user_version=10');
   const warnings = [];
   runMigrations({ db: f.db, backupDir: f.backupDir, log: { warn: (message) => warnings.push(message) } });
   assert.equal(warnings.length, 1);
@@ -211,8 +211,8 @@ test('migración 5 avanza esquema 4 con respaldo previo y reejecución idempoten
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
   f.db.exec('PRAGMA user_version=4');
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-21T12:34:56Z') });
-  assert.equal(result.version, 8);
-  assert.match(path.basename(result.backupPath), /^premigracion-v4-a-v8-/);
+  assert.equal(result.version, 9);
+  assert.match(path.basename(result.backupPath), /^premigracion-v4-a-v9-/);
   assert.ok(f.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_notification_dismissals'").get());
   runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs });
   assert.equal(fs.readdirSync(f.backupDir).filter((name) => name.startsWith('premigracion-')).length, 1);
@@ -221,13 +221,14 @@ test('migración 5 avanza esquema 4 con respaldo previo y reejecución idempoten
 test('migración 7 actualiza una base v6, respalda antes y arranca de nuevo sin cambios', (t) => {
   const f = fixture();
   t.after(() => { f.db.close(); fs.rmSync(f.dir, { recursive: true, force: true }); });
-  f.db.exec(`CREATE TABLE contacts(id INTEGER PRIMARY KEY, company_id INTEGER);
+  f.db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, company_id INTEGER);
+    CREATE TABLE contacts(id INTEGER PRIMARY KEY, company_id INTEGER);
     CREATE TABLE items(id INTEGER PRIMARY KEY, company_id INTEGER);
     CREATE TABLE sales_docs(id INTEGER PRIMARY KEY, company_id INTEGER);
     PRAGMA user_version=6;`);
   const result = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs, now: new Date('2026-10-27T12:00:00Z') });
-  assert.equal(result.version, 8);
-  assert.match(path.basename(result.backupPath), /^premigracion-v6-a-v8-/);
+  assert.equal(result.version, 9);
+  assert.match(path.basename(result.backupPath), /^premigracion-v6-a-v9-/);
   assert.ok(f.db.prepare("SELECT 1 FROM pragma_table_info('contacts') WHERE name='grace_days'").get());
   assert.ok(f.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_customer_payment_reports_status'").get());
   assert.throws(() => f.db.exec("INSERT INTO item_price_tiers(company_id,item_id,min_quantity,max_quantity,price) VALUES(1,1,0,1,1)"), /CHECK constraint failed/);
@@ -235,4 +236,54 @@ test('migración 7 actualiza una base v6, respalda antes y arranca de nuevo sin 
   const second = runMigrations({ db: f.db, backupDir: f.backupDir, statfs: f.statfs });
   assert.equal(second.backupPath, null);
   assert.equal(fs.readdirSync(f.backupDir).filter((name) => name.startsWith('premigracion-')).length, 1);
+});
+
+test('migración 8→9: respaldo intacto, restricciones, idempotencia y segundo arranque', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modules-v8-v9-'));
+  const dbPath = path.join(dir, 'v8.db'), backupDir = path.join(dir, 'backups');
+  const env = { ...process.env, DB_PATH: dbPath, BACKUP_DIR: backupDir, NODE_ENV: 'test' };
+  const init = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./src/index.js');const {db}=await import('./src/db.js');db.close();"], { env, encoding: 'utf8' });
+  assert.equal(init.status, 0, init.stderr);
+  const db = new DatabaseSync(dbPath);
+  t.after(() => { db.close(); fs.rmSync(dir, {recursive:true,force:true}); });
+  // Reconstruye esquema 8 de prueba; jamás abre la base de desarrollo.
+  for (const row of db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'm9_%'").all()) db.exec(`DROP TRIGGER ${row.name}`);
+  for (const table of ['warehouse_transfer_lines','warehouse_transfers','loyalty_transactions','loyalty_settings','service_order_items','service_orders']) db.exec(`DROP TABLE ${table}`);
+  for (const [table, cols] of Object.entries({ users:['commission_pct','commission_basis'], contacts:['loyalty_points'], pos_promotions:['fixed_discount','fixed_price','min_order_amount','description'], customer_payment_reports:['rejection_reason','resolved_at','resolved_by'] }))
+    for (const col of cols) db.exec(`ALTER TABLE ${table} DROP COLUMN ${col}`);
+  db.exec("INSERT INTO companies(name) VALUES('Migración temporal'); PRAGMA user_version=8;");
+  const result = runMigrations({ db, backupDir, now: new Date('2026-10-30T12:00:00Z'), statfs: () => ({ bsize:4096,bavail:100000,blocks:100000 }) });
+  assert.equal(result.version,9);
+  assert.match(path.basename(result.backupPath),/^premigracion-v8-a-v9-\d{8}-\d{6}\.db$/);
+  const backup = new DatabaseSync(result.backupPath,{readOnly:true});
+  assert.equal(backup.prepare('PRAGMA user_version').get().user_version,8);
+  assert.equal(backup.prepare("SELECT name FROM sqlite_master WHERE name='service_orders'").get(),undefined);
+  assert.equal(backup.prepare('PRAGMA integrity_check').get().integrity_check,'ok'); backup.close();
+  assert.throws(()=>db.exec("INSERT INTO users(company_id,name,email,password_hash,role,commission_pct) VALUES(1,'X','x@test.local','x','user',101)"),/CHECK/);
+  assert.throws(()=>db.exec("INSERT INTO contacts(company_id,name,loyalty_points) VALUES(1,'X',-1)"),/CHECK/);
+  assert.throws(()=>db.exec("INSERT INTO loyalty_settings(company_id,point_value) VALUES(1,-1)"),/CHECK/);
+  assert.throws(()=>db.exec("INSERT INTO pos_promotions(company_id,name,kind,fixed_discount) VALUES(1,'X','fixed_discount',-1)"),/CHECK/);
+  db.exec("INSERT INTO pos_promotions(company_id,name,kind,fixed_discount) VALUES(1,'Válida','fixed_discount',2.55)");
+  const schema = JSON.stringify(db.prepare("SELECT type,name,sql FROM sqlite_master ORDER BY type,name").all());
+  MIGRATIONS.find(m=>m.id===9).up(db);
+  assert.equal(JSON.stringify(db.prepare("SELECT type,name,sql FROM sqlite_master ORDER BY type,name").all()),schema);
+  assert.equal(runMigrations({db,backupDir}).backupPath,null);
+  const second = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./src/index.js'); const {db}=await import('./src/db.js'); console.log('SEGUNDO_ARRANQUE_VERSION='+db.prepare('PRAGMA user_version').get().user_version);db.close();"], { env, encoding:'utf8', timeout:15000 });
+  assert.equal(second.status,0,second.stderr); assert.match(second.stdout,/SEGUNDO_ARRANQUE_VERSION=9/);
+  assert.doesNotMatch(second.stdout,/Migración 9 .* aplicada/);
+  assert.equal(fs.readdirSync(backupDir).filter(n=>n.startsWith('premigracion-')).length,1);
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  t.diagnostic(`Migración 8→9: ${path.basename(result.backupPath)}; copia v8 íntegra; segundo arranque v9 sin migraciones ni respaldo adicional.`);
+});
+
+test('migración 9 protege columnas WIP preexistentes sin perder datos ni reconstruirlas', (t) => {
+  const f=fixture(); t.after(()=>{f.db.close();fs.rmSync(f.dir,{recursive:true,force:true});});
+  f.db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY, company_id INTEGER, commission_pct REAL, commission_basis TEXT); INSERT INTO users VALUES(1,1,12.5,'collected'); PRAGMA user_version=8;");
+  runMigrations({db:f.db,backupDir:f.backupDir,statfs:f.statfs});
+  assert.equal(f.db.prepare('SELECT commission_pct FROM users WHERE id=1').get().commission_pct,12.5);
+  assert.throws(()=>f.db.exec('UPDATE users SET commission_pct=-1 WHERE id=1'),/CHECK/);
+  assert.throws(()=>f.db.exec("UPDATE users SET commission_basis='otra' WHERE id=1"),/CHECK/);
+  MIGRATIONS.find(m=>m.id===9).up(f.db);
+  assert.equal(f.db.prepare('SELECT commission_pct FROM users WHERE id=1').get().commission_pct,12.5);
 });

@@ -11,6 +11,7 @@ import {
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { DataColumn, DataTable } from '../components/DataTable';
 import MoreOptions from '../components/MoreOptions';
+import { CustomerPaymentReports } from '../components/CustomerPaymentReports';
 import { useUiMode } from '../lib/mode';
 
 /**
@@ -210,6 +211,9 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
   const [searchText, setSearchText] = useState(q);
   const debouncedSearch = useDebounced(searchText);
   const { data: accounts } = useFetch<any[]>('/bank-accounts');
+  const isIn = direction === 'in';
+  const { data: pendingReports, reload: reloadPendingReports } = useFetch<{ count: number }>(isIn ? '/payment-reports/pending-count' : null);
+  const [tab, setTab] = useState<'registered' | 'reported'>(sp.get('tab') === 'reportados' ? 'reported' : 'registered');
   const [rows, setRows] = useState<any[] | null>(null);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<any | null>(null);
@@ -255,7 +259,6 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
   }, [direction, page, size, sort, dir, q, from, to, accountId, reloadKey]);
   const reload = () => setReloadKey((key) => key + 1);
   const base = direction === 'in' ? '/ingresos/pagos' : '/gastos/pagos';
-  const isIn = direction === 'in';
   const amountTotal = Number(summary?.total || 0);
   const activeCount = Number(summary?.count || 0);
   const voidCount = Math.max(0, total - activeCount);
@@ -332,7 +335,41 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
         }
       />
 
-      <div className="doc-kpis-bar payments-kpis">
+      {isIn && (
+        <div className="tabs" style={{ marginBottom: 16 }}>
+          <button
+            type="button"
+            className={tab === 'registered' ? 'active' : ''}
+            onClick={() => {
+              setTab('registered');
+              updateParams({ tab: null });
+            }}
+          >
+            Recibos de Caja (Registrados)
+          </button>
+          <button
+            type="button"
+            className={tab === 'reported' ? 'active' : ''}
+            onClick={() => {
+              setTab('reported');
+              updateParams({ tab: 'reportados' });
+            }}
+          >
+            Reportes del Portal Digital
+            {!!pendingReports?.count && pendingReports.count > 0 && (
+              <span className="badge warning" style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
+                {pendingReports.count}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {isIn && tab === 'reported' ? (
+        <CustomerPaymentReports onApproveSuccess={() => { reload(); reloadPendingReports(); }} />
+      ) : (
+        <>
+          <div className="doc-kpis-bar payments-kpis">
         <div className={`card doc-kpi-card ${isIn ? 'payment-kpi-in' : 'payment-kpi-out'}`}>
           <div className="doc-kpi-label">{isIn ? 'Total Recaudado' : 'Total Desembolsado'}</div>
           <div className={`doc-kpi-value mono ${isIn ? 'payment-kpi-in-value' : 'payment-kpi-out-value'}`}><AnimatedMoney value={amountTotal} /></div>
@@ -388,6 +425,8 @@ export function PaymentsList({ direction }: { direction: 'in' | 'out' }) {
             onRowClick={(p) => nav(`${base}/${p.id}`)} />
         )}
       </div>
+        </>
+      )}
       {writable && open && <PaymentModal direction={direction} onClose={() => setOpen(false)} onSaved={(p) => { setOpen(false); reload(); nav(`${base}/${p.id}`); }} />}
     </>
   );

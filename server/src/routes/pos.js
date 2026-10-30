@@ -283,6 +283,8 @@ pos.post('/contacts', h((req, res) => {
 
 pos.post('/sales', idempotent(), h((req, res) => {
   const b = req.body || {};
+  if (['loyalty_points', 'redeem_points', 'points_discount'].some((key) => b[key] != null))
+    throw new HttpError(400, 'El canje de puntos en POS no está habilitado; no se aplicó ningún descuento.');
   const s = openShift(req, b.shift_id);
   const r = register(req.cid, s.register_id);
   const cfg = posSettings(req.cid);
@@ -464,4 +466,9 @@ pos.get('/shifts/:id/report', h((req, res) => {
     sales: { count: agg.n, subtotal: round2(agg.subtotal), discount: round2(agg.discount), tax: round2(agg.tax), total: round2(agg.total), average: agg.n ? round2(agg.total / agg.n) : 0, voided, credit_count: agg.credit_count, credit_pending: round2(agg.credit_pending), advance_applied: round2(advance) },
     totals: t, products: products.map((x) => ({ ...x, qty: round2(x.qty), total: round2(x.total) })), hours: hours.map((x) => ({ ...x, total: round2(x.total) })), authorizations,
   });
+}));
+
+// Deshabilitado hasta implementar idempotencia por venta y resolución de conflictos.
+pos.post('/sync-offline', h(() => {
+  throw new HttpError(503, 'La sincronización sin conexión no está habilitada.');
 }));

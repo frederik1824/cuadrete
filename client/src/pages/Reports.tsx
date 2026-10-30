@@ -717,6 +717,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
 }
 
 export function ReportsIndex() {
+  const { user } = useAuth();
   const { isSimple } = useUiMode();
   const [sp] = useSearchParams();
   const [cat, setCat] = useState<string | null>(sp.get('cat'));
@@ -727,7 +728,8 @@ export function ReportsIndex() {
     ...EXTRA,
     ...customEntries.map((e) => ({ ...e, to: undefined as string | undefined })),
   ];
-  const list = all.filter((r) => (q ? `${r.title} ${r.desc}`.toLowerCase().includes(q.toLowerCase()) : r.group === cat));
+  const visible = all.filter((r) => !['comisiones', 'liquidacion-comisiones'].includes(r.key) || user?.role === 'admin');
+  const list = visible.filter((r) => (q ? `${r.title} ${r.desc}`.toLowerCase().includes(q.toLowerCase()) : r.group === cat));
   const essentials = [
     ['ventas-por-cliente', 'Ventas'], ['cuentas-por-cobrar', 'Cuentas por cobrar'], ['ingresos-y-compras', 'Gastos y compras'],
     ['valor-inventario', 'Valor del inventario'], ['flujo-de-caja', 'Flujo de caja'],
@@ -773,7 +775,7 @@ export function ReportsIndex() {
               </div>
               <div>
                 <div style={{ fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>{c.title}</div>
-                <div className="muted small" style={{ marginTop: 2 }}>{all.filter((r) => r.group === c.key).length} reportes disponibles</div>
+                <div className="muted small" style={{ marginTop: 2 }}>{visible.filter((r) => r.group === c.key).length} reportes disponibles</div>
               </div>
             </button>
           ))}

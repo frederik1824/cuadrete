@@ -1,3 +1,5 @@
+import { boundedNumber } from '../module-validation.js';
+import { validatePromo } from './promotions.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { all, get, insert, run } from '../db.js';
@@ -109,14 +111,17 @@ export function activePromos(cid, date = today()) {
 }
 
 /** Mejor promoción para una línea (no se acumulan entre sí): % de descuento equivalente sobre la línea. */
-export function promoPctFor(promos, item, qty) {
+export function promoPctFor(promos, item, qty, price = item.price || 0, orderAmount = 0) {
   let best = 0;
   for (const p of promos) {
     if (p.item_id ? p.item_id !== item.id : p.category_id ? p.category_id !== item.category_id : false) continue;
+    if (Number(p.min_order_amount || 0) > orderAmount) continue;
     let pct = 0;
     if (p.kind === 'bogo') {
       if (p.buy_qty > 0 && qty > 0) pct = (Math.floor(qty / p.buy_qty + 1e-9) * (p.buy_qty - p.pay_qty) * 100) / qty;
-    } else pct = p.percent;
+    } else if (p.kind === 'fixed_discount') pct = price > 0 ? Math.min(price, p.fixed_discount) / price * 100 : 0;
+    else if (p.kind === 'fixed_price') pct = price > 0 ? Math.max(0, price - p.fixed_price) / price * 100 : 0;
+    else pct = p.percent;
     if (pct > best) best = pct;
   }
   return Math.min(100, Math.round(best * 10000) / 10000);
@@ -125,11 +130,18 @@ export function promoPctFor(promos, item, qty) {
 /** Aplica las promociones vigentes a las líneas de una venta; el servidor es quien decide, no la pantalla. */
 export function applyPromotions(cid, lines) {
   const promos = activePromos(cid);
-  if (!promos.length) return lines;
-  return lines.map((l) => {
-    const item = l.item_id && get('SELECT id, category_id FROM items WHERE id=? AND company_id=?', l.item_id, cid);
-    const p = item ? promoPctFor(promos, item, Number(l.quantity) || 0) : 0;
-    return p > 0 ? { ...l, discount_pct: combinePct(Number(l.discount_pct) || 0, p) } : l;
+  const prepared = lines.map((l) => {
+    const quantity = boundedNumber(l.quantity, 'Cantidad', { min: 0.01, max: 1000000 });
+    const price = boundedNumber(l.price, 'Precio');
+    const discount_pct = boundedNumber(l.discount_pct ?? 0, 'Descuento', { max: 100 });
+    return { ...l, quantity, price, discount_pct };
+  });
+  const orderAmount = boundedNumber(round2(prepared.reduce((sum, l) => sum + round2(l.quantity * l.price), 0)), 'Total antes de promociones');
+  return prepared.map((l) => {
+    const item = l.item_id && get('SELECT id, category_id, price FROM items WHERE id=? AND company_id=?', l.item_id, cid);
+    if (l.item_id && !item) throw new HttpError(404, 'Producto no encontrado.');
+    const p = item ? promoPctFor(promos, item, l.quantity, l.price, orderAmount) : 0;
+    return p > 0 ? { ...l, discount_pct: combinePct(l.discount_pct, p) } : l;
   });
 }
 
@@ -140,29 +152,7 @@ posExtra.get('/promotions', h((req, res) => {
   res.json(rows);
 }));
 const PROMO_KINDS = ['percent', 'bogo'];
-function promoBody(req) {
-  const b = req.body || {};
-  const name = String(b.name || '').trim();
-  if (!name) throw new HttpError(400, 'Escribe un nombre para la promoción.');
-  if (!PROMO_KINDS.includes(b.kind)) throw new HttpError(400, 'Tipo de promoción inválido.');
-  const out = { name, kind: b.kind, percent: 0, buy_qty: 0, pay_qty: 0, item_id: null, category_id: null, starts_on: b.starts_on || null, ends_on: b.ends_on || null, active: b.active === 0 || b.active === false ? 0 : 1 };
-  if (b.kind === 'percent') {
-    out.percent = Number(b.percent);
-    if (!(out.percent > 0 && out.percent <= 100)) throw new HttpError(400, 'El porcentaje debe estar entre 0 y 100.');
-  } else {
-    out.buy_qty = Number(b.buy_qty); out.pay_qty = Number(b.pay_qty);
-    if (!(out.buy_qty >= 2 && out.pay_qty >= 0 && out.pay_qty < out.buy_qty)) throw new HttpError(400, 'Indica cuántos lleva el cliente y cuántos paga (menos que los que lleva).');
-  }
-  if (b.item_id) {
-    if (!get('SELECT 1 FROM items WHERE id=? AND company_id=?', b.item_id, req.cid)) throw new HttpError(400, 'Producto inválido.');
-    out.item_id = Number(b.item_id);
-  } else if (b.category_id) {
-    if (!get('SELECT 1 FROM item_categories WHERE id=? AND company_id=?', b.category_id, req.cid)) throw new HttpError(400, 'Categoría inválida.');
-    out.category_id = Number(b.category_id);
-  }
-  if (out.starts_on && out.ends_on && out.ends_on < out.starts_on) throw new HttpError(400, 'La fecha final es anterior a la inicial.');
-  return out;
-}
+const promoBody = validatePromo;
 posExtra.post('/promotions', requireAdmin, h((req, res) => {
   const id = insert('pos_promotions', { company_id: req.cid, ...promoBody(req) });
   res.status(201).json(get('SELECT * FROM pos_promotions WHERE id=?', id));
@@ -170,8 +160,8 @@ posExtra.post('/promotions', requireAdmin, h((req, res) => {
 posExtra.put('/promotions/:id', requireAdmin, h((req, res) => {
   if (!get('SELECT 1 FROM pos_promotions WHERE id=? AND company_id=?', req.params.id, req.cid)) throw new HttpError(404, 'Promoción no encontrada.');
   const d = promoBody(req);
-  run(`UPDATE pos_promotions SET name=?, kind=?, percent=?, buy_qty=?, pay_qty=?, item_id=?, category_id=?, starts_on=?, ends_on=?, active=? WHERE id=? AND company_id=?`,
-    d.name, d.kind, d.percent, d.buy_qty, d.pay_qty, d.item_id, d.category_id, d.starts_on, d.ends_on, d.active, req.params.id, req.cid);
+  run(`UPDATE pos_promotions SET name=?, kind=?, percent=?, buy_qty=?, pay_qty=?, item_id=?, category_id=?, starts_on=?, ends_on=?, active=?, fixed_discount=?, fixed_price=?, min_order_amount=?, description=? WHERE id=? AND company_id=?`,
+    d.name, d.kind, d.percent, d.buy_qty, d.pay_qty, d.item_id, d.category_id, d.starts_on, d.ends_on, d.active, d.fixed_discount, d.fixed_price, d.min_order_amount, d.description, req.params.id, req.cid);
   res.json(get('SELECT * FROM pos_promotions WHERE id=?', req.params.id));
 }));
 posExtra.delete('/promotions/:id', requireAdmin, h((req, res) => {

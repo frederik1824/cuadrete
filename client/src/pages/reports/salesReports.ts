@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type { CustomReportEntry, ReportDef } from './types';
 import { docTypeLabel } from './labels';
 import { CustomerStatement } from './CustomerStatement';
+import { CommissionsReport } from './CommissionsReport';
 
 // Reportes de la familia "sales". Agrega aquí las definiciones de tabla y, si algún reporte necesita
 // pantalla propia, su componente y su entrada de catálogo.
@@ -53,8 +54,16 @@ export const salesReports: Record<string, ReportDef> = {
 
 export const salesCustomComponents: Record<string, ComponentType> = {
   'estado-de-cuenta-cliente': CustomerStatement,
+  'comisiones': CommissionsReport,
+  'liquidacion-comisiones': CommissionsReport,
 };
-export const salesCustomEntries: CustomReportEntry[] = [{
-  group: 'Ventas', key: 'estado-de-cuenta-cliente',
-  title: 'Estado de cuenta por cliente', desc: 'Cargos, abonos y saldo corrido de un cliente.',
-}];
+export const salesCustomEntries: CustomReportEntry[] = [
+  {
+    group: 'Ventas', key: 'estado-de-cuenta-cliente',
+    title: 'Estado de cuenta por cliente', desc: 'Cargos, abonos y saldo corrido de un cliente.',
+  },
+  {
+    group: 'Ventas', key: 'comisiones',
+    title: 'Liquidación de comisiones por vendedor', desc: 'Cálculo y cuadre de comisiones sobre ventas cobradas o facturadas.',
+  },
+];

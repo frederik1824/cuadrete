@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Sparkles } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, fdate, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
@@ -83,6 +83,34 @@ export default function DocForm({ type }: { type: string }) {
   const [contactDrawer, setContactDrawer] = useState<string | null>(null);
   const [itemDrawer, setItemDrawer] = useState<{ key: number; name: string } | null>(null);
   const [focusLineKey, setFocusLineKey] = useState<number | null>(null);
+
+  // Estados de recuperación y autoguardado de borrador
+  const [draftAvailable, setDraftAvailable] = useState<{
+    timestamp: number;
+    contactName?: string;
+    total: number;
+    data: any;
+  } | null>(null);
+  const [lastAutoSaved, setLastAutoSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id && !sp.get('from') && !sp.get('contact') && !(loc.state as any)?.prefillLines) {
+      try {
+        const raw = localStorage.getItem(`devs_erp_draft_${type}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.timestamp && Date.now() - parsed.timestamp < 48 * 3600 * 1000) {
+            setDraftAvailable({
+              timestamp: parsed.timestamp,
+              contactName: parsed.contactName,
+              total: parsed.total || 0,
+              data: parsed,
+            });
+          }
+        }
+      } catch {}
+    }
+  }, [type, id]);
 
   const quickCreateContact = async (name: string) => {
     const trimmed = name.trim();
@@ -403,6 +431,50 @@ export default function DocForm({ type }: { type: string }) {
     setLines((ls) => ls.map((l) => ({ ...l, discount_pct: v })));
   };
 
+  useEffect(() => {
+    if (id || !ready) return;
+    const hasContent = f.contact_id || lines.some((l) => l.item_id || l.description || (Number(l.price) || 0) > 0);
+    if (!hasContent) return;
+
+    const timer = setTimeout(() => {
+      try {
+        const draftObj = {
+          timestamp: Date.now(),
+          contactName: contact?.name || null,
+          total: totals.total,
+          f,
+          lines,
+          globalDisc,
+          pay,
+        };
+        localStorage.setItem(`devs_erp_draft_${type}`, JSON.stringify(draftObj));
+        const d = new Date();
+        setLastAutoSaved(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      } catch {}
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [f, lines, globalDisc, pay, id, ready, type, contact, totals.total]);
+
+  const restoreDraft = () => {
+    if (!draftAvailable) return;
+    const { f: df, lines: dl, globalDisc: dgd, pay: dp } = draftAvailable.data;
+    if (df) setF(df);
+    if (dl && Array.isArray(dl) && dl.length > 0) setLines(dl);
+    if (dgd !== undefined) setGlobalDisc(dgd);
+    if (dp) setPay(dp);
+    setDraftAvailable(null);
+    toast('Borrador restaurado con éxito.', 'ok');
+  };
+
+  const discardDraft = () => {
+    try {
+      localStorage.removeItem(`devs_erp_draft_${type}`);
+    } catch {}
+    setDraftAvailable(null);
+    toast('Borrador descartado.', 'ok');
+  };
+
   // El error se muestra arriba del formulario; el botón de guardar está abajo, así que además se avisa con un mensaje y se lleva la vista hasta el error.
   const errorRef = useRef<HTMLDivElement>(null);
   const fail = (message: string) => {
@@ -452,6 +524,7 @@ export default function DocForm({ type }: { type: string }) {
           }, { idempotencyKey: paymentIdempotencyKey.current });
         } catch (pe: any) { toast(`El documento se guardó, pero el pago no: ${pe.message}`, 'error'); }
       }
+      try { localStorage.removeItem(`devs_erp_draft_${type}`); } catch {}
       toast(`${label.one} ${id ? 'actualizada' : 'guardada'}${saved.number ? ` · ${saved.number}` : ''}`);
       nav(`${label.path}/${saved.id}`);
     } catch (err: any) {
@@ -467,6 +540,58 @@ export default function DocForm({ type }: { type: string }) {
       <PageHeader title={`${id ? 'Editar' : 'Nueva'} ${label.one.toLowerCase()}`}
         sub={f.number ? `Número ${f.number}` : selTemplate ? `Se asignará el siguiente número de "${selTemplate.name}"` : undefined} />
       {isSimple && selTemplate && !selTemplate.is_fiscal && type === 'invoice' && <div className="badge gray" style={{ marginBottom: 12 }}>Documento interno · no es comprobante fiscal</div>}
+
+      {draftAvailable && !id && (
+        <div style={{
+          background: 'var(--amber-bg)',
+          border: '1px solid var(--amber)',
+          borderRadius: 14,
+          padding: '14px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 18,
+          flexWrap: 'wrap',
+          gap: 12,
+          boxShadow: '0 2px 6px var(--surface-2)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--amber)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--amber)' }}>
+              <Sparkles size={18} />
+            </div>
+            <div>
+              <strong style={{ color: 'var(--amber)', fontSize: 14, display: 'block' }}>
+                Borrador sin guardar recuperado
+              </strong>
+              <span style={{ fontSize: 13, color: 'var(--amber)' }}>
+                Guardado el {new Date(draftAvailable.timestamp).toLocaleDateString()} a las {new Date(draftAvailable.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {draftAvailable.contactName ? ` · Contacto: ${draftAvailable.contactName}` : ''}
+                {draftAvailable.total > 0 ? ` · Total: RD$ ${draftAvailable.total.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              onClick={restoreDraft}
+              className="btn primary"
+              style={{ background: 'var(--amber)', borderColor: 'var(--amber)', padding: '6px 14px', fontSize: 13, fontWeight: 700 }}
+            >
+              Restaurar Borrador
+            </button>
+            <button
+              type="button"
+              onClick={discardDraft}
+              className="btn secondary"
+              style={{ padding: '6px 12px', fontSize: 13 }}
+            >
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && <div ref={errorRef} className="alert error" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
 
       <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -950,15 +1075,26 @@ export default function DocForm({ type }: { type: string }) {
         </div>
       )}
 
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button type="button" className="btn" onClick={() => nav(-1)}>Cancelar</button>
-        {type === 'invoice' && (!id || f.draft) && (
-          <button type="button" className="btn" disabled={busy} onClick={(e) => submit(e as any, true)}>Guardar borrador</button>
-        )}
-        <button className="btn primary" data-tour="doc-save" disabled={busy}>
-          {busy ? 'Guardando…' : id && !f.draft ? 'Guardar cambios' : `Guardar ${label.one.toLowerCase()}`}
-          <kbd className="shortcut-badge" title="Atajo de teclado">⌘↵</kbd>
-        </button>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          {lastAutoSaved && !id && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted)', background: 'var(--surface-2)', padding: '4px 10px', borderRadius: 8, border: '1px solid var(--line)' }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--green)', display: 'inline-block' }} />
+              Borrador guardado automáticamente ({lastAutoSaved})
+            </div>
+          )}
+        </div>
+
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn" onClick={() => nav(-1)}>Cancelar</button>
+          {type === 'invoice' && (!id || f.draft) && (
+            <button type="button" className="btn" disabled={busy} onClick={(e) => submit(e as any, true)}>Guardar borrador</button>
+          )}
+          <button className="btn primary" data-tour="doc-save" disabled={busy}>
+            {busy ? 'Guardando…' : id && !f.draft ? 'Guardar cambios' : `Guardar ${label.one.toLowerCase()}`}
+            <kbd className="shortcut-badge" title="Atajo de teclado">⌘↵</kbd>
+          </button>
+        </div>
       </div>
 
       {contactDrawer !== null && (
