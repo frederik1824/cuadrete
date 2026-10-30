@@ -106,12 +106,12 @@ export default function NotificationsBell() {
     }
   };
 
-  const dismiss = async (ids: string[]) => {
+  const dismiss = async (ids: string[], clearAll = false) => {
     const before = notifications;
     const removed = before.filter((item) => ids.includes(item.id));
     setNotifications(before.filter((item) => !ids.includes(item.id)));
     setUnreadCount((count) => Math.max(0, count - removed.filter((item) => !item.read).length));
-    try { await api.post('/notifications/dismiss', { all: true, ids }); }
+    try { await api.post('/notifications/dismiss', { all: true, ids, ...(clearAll ? { clear_all: true } : {}) }); }
     catch {
       setNotifications(before);
       setUnreadCount(before.filter((item) => !item.read).length);
@@ -219,7 +219,7 @@ export default function NotificationsBell() {
               <button
                 type="button"
                 className="btn ghost sm notif-mark-all notif-clear-all"
-                onClick={() => dismiss(notifications.map((item) => item.id))}
+                onClick={() => dismiss(notifications.map((item) => item.id), true)}
                 disabled={loading}
                 aria-label="Limpiar todas las notificaciones"
                 title="Limpiar todas las notificaciones"

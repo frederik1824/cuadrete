@@ -56,6 +56,8 @@ test('descarte, huella, limpieza, aislamiento y huecos de stock se comportan por
   assert.equal(stockNotices.length,10);
   await request('POST','/notifications/dismiss',a.token,{all:true,ids:stockNotices.map(n=>n.id)});
   const next=await bell(a.token); assert.equal(next.notifications.filter(n=>many.includes(Number(n.id.slice(6)))).length,2);
+  await request('POST','/notifications/dismiss',a.token,{all:true,clear_all:true,ids:[]});
+  const cleared=await bell(a.token); assert.equal(cleared.notifications.filter(n=>many.includes(Number(n.id.slice(6)))).length,0,'limpiar todas descarta también las ocultas por el tope');
 });
 
 

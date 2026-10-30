@@ -258,10 +258,11 @@ notifications.post('/dismiss', (req, res) => {
   const uid = req.user.id;
   const body = req.body || {};
   const ids = body.all === true ? (Array.isArray(body.ids) ? body.ids : []) : (body.id ? [body.id] : []);
-  const requested = [...new Set(ids.slice(0, 200).map(String))];
+  const generated = new Map(buildNotifications(req).map((item) => [item.id, item.fingerprint]));
+  // «Limpiar todas» descarta también las que el tope por categoría deja fuera de la lista visible.
+  const requested = body.clear_all === true ? [...generated.keys()] : [...new Set(ids.slice(0, 200).map(String))];
   if (!requested.length) return res.json({ ok: true });
   const current = [];
-  const generated = new Map(buildNotifications(req).map((item) => [item.id, item.fingerprint]));
   for (const id of requested) {
     const fingerprint = generated.get(id);
     if (fingerprint) current.push([uid, id, fingerprint]);
