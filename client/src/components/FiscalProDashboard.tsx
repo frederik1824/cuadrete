@@ -28,7 +28,6 @@ import {
   Plus,
   Receipt,
   ShieldCheck,
-  Sparkles,
   TrendingDown,
   TrendingUp,
   Users,
@@ -161,12 +160,6 @@ export default function FiscalProDashboard({
       {/* 1. HERO EJECUTIVO RUBÍ CON ACCIONES Y ESTADO FISCAL DGII */}
       <header className="fpro-hero-banner">
         <div className="fpro-hero-identity">
-          <div className="fpro-rubi-badge">
-            <span className="fpro-rubi-gem">
-              <Sparkles size={16} />
-            </span>
-            <span className="fpro-rubi-tag">Fiscal Pro</span>
-          </div>
           <div className="fpro-hero-text">
             <h1 className="fpro-hero-title">
               Panel Ejecutivo · <span className="fpro-company-highlight">{companyName}</span>
