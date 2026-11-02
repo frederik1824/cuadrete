@@ -11408,7 +11408,7 @@ html.skin-switching::after {
 }
 
 /* ==========================================================================
-   DASHBOARD fiscalpro / FISCAL PRO — PROPUESTA 2: GENERAL METRICS
+   DASHBOARD fiscalpro / RUBÍ — REDISEÑO EJECUTIVO & DGII e-CF CONFORME
    ========================================================================== */
 
 :root[data-skin="fiscalpro"] .fpro-dash-wrapper {
@@ -11417,39 +11417,143 @@ html.skin-switching::after {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
   min-width: 0;
   overflow: hidden;
 }
 
-:root[data-skin="fiscalpro"] .fpro-dash-header {
+/* 1. Hero Ejecutivo con Identidad Rubí */
+:root[data-skin="fiscalpro"] .fpro-hero-banner {
+  background: linear-gradient(135deg, rgba(254, 242, 242, 0.7) 0%, #FFFFFF 52%, rgba(240, 253, 244, 0.5) 100%);
+  border: 1px solid rgba(225, 29, 72, 0.16);
+  border-radius: 18px;
+  padding: 22px 26px;
+  box-shadow: 0 4px 20px -3px rgba(225, 29, 72, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 2px;
+  gap: 24px;
+  position: relative;
+  overflow: hidden;
 }
 
-:root[data-skin="fiscalpro"] .fpro-dash-title {
-  font-size: 28px;
+:root[data-skin="fiscalpro"] .fpro-hero-banner::after {
+  content: "";
+  position: absolute;
+  right: -50px;
+  top: -50px;
+  width: 220px;
+  height: 220px;
+  background: radial-gradient(circle, rgba(225, 29, 72, 0.06) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+:root[data-skin="fiscalpro"] .fpro-hero-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-rubi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 10px 3px 6px;
+  border-radius: 9999px;
+  background: rgba(225, 29, 72, 0.09);
+  border: 1px solid rgba(225, 29, 72, 0.2);
+}
+
+:root[data-skin="fiscalpro"] .fpro-rubi-gem {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #E11D48 0%, #BE123C 100%);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.35);
+}
+
+:root[data-skin="fiscalpro"] .fpro-rubi-tag {
+  font-size: 11.5px;
   font-weight: 700;
+  color: #BE123C;
+  letter-spacing: -0.01em;
+}
+
+:root[data-skin="fiscalpro"] .fpro-hero-title {
+  font-size: 24px;
+  font-weight: 750;
   color: #18181B;
-  letter-spacing: -0.025em;
-  margin: 0 0 4px;
+  letter-spacing: -0.03em;
+  margin: 0;
   line-height: 1.2;
 }
 
-:root[data-skin="fiscalpro"] .fpro-dash-subtitle {
-  font-size: 13.5px;
-  color: #71717A;
-  margin: 0;
-  font-weight: 400;
+:root[data-skin="fiscalpro"] .fpro-company-highlight {
+  background: linear-gradient(90deg, #E11D48 0%, #9F1239 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
 }
 
-:root[data-skin="fiscalpro"] .fpro-dash-header-actions {
+:root[data-skin="fiscalpro"] .fpro-hero-desc {
+  font-size: 13px;
+  color: #71717A;
+  margin: 0;
+  line-height: 1.4;
+}
+
+:root[data-skin="fiscalpro"] .fpro-fiscal-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  color: #3F3F46;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+:root[data-skin="fiscalpro"] .fpro-status-chip.is-live {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.25);
+  color: #047857;
+}
+
+@keyframes fproPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.5; }
+}
+
+:root[data-skin="fiscalpro"] .fpro-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+  animation: fproPulse 2s infinite ease-in-out;
+}
+
+:root[data-skin="fiscalpro"] .fpro-hero-controls {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 :root[data-skin="fiscalpro"] .fpro-period-pill-wrap {
@@ -11466,7 +11570,7 @@ html.skin-switching::after {
   border: 1px solid #E4E4E7;
   border-radius: 9999px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
   color: #18181B;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   cursor: pointer;
@@ -11474,8 +11578,14 @@ html.skin-switching::after {
 }
 
 :root[data-skin="fiscalpro"] .fpro-period-pill:hover {
-  border-color: #D4D4D8;
+  border-color: #CBD5E1;
   background: #FAFAF9;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-skin="fiscalpro"] .fpro-rotate-180 {
+  transform: rotate(180deg);
+  transition: transform 0.2s ease;
 }
 
 :root[data-skin="fiscalpro"] .fpro-dropdown-backdrop {
@@ -11490,15 +11600,26 @@ html.skin-switching::after {
   top: calc(100% + 6px);
   background: #FFFFFF;
   border: 1px solid #E4E4E7;
-  border-radius: 12px;
-  padding: 6px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.12);
   z-index: 100;
-  min-width: 170px;
+  min-width: 190px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dropdown-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717A;
+  padding: 4px 10px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 :root[data-skin="fiscalpro"] .fpro-dropdown-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
   text-align: left;
   padding: 8px 12px;
@@ -11518,70 +11639,128 @@ html.skin-switching::after {
   font-weight: 600;
 }
 
-:root[data-skin="fiscalpro"] .fpro-btn-action-pill {
+:root[data-skin="fiscalpro"] .fpro-item-active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #E11D48;
+}
+
+:root[data-skin="fiscalpro"] .fpro-actions-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-btn-action-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  background: linear-gradient(135deg, #E11D48 0%, #BE123C 100%);
+  color: #FFFFFF;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.28);
+  transition: all 0.15s ease;
+  border: none;
+}
+
+:root[data-skin="fiscalpro"] .fpro-btn-action-primary:hover {
+  background: linear-gradient(135deg, #BE123C 0%, #9F1239 100%);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(225, 29, 72, 0.35);
+}
+
+:root[data-skin="fiscalpro"] .fpro-btn-action-secondary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 38px;
-  padding: 0 18px;
-  background: #18181B;
-  color: #FFFFFF;
+  padding: 0 14px;
+  background: #FFFFFF;
+  color: #27272A;
+  border: 1px solid #E4E4E7;
   border-radius: 9999px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
   text-decoration: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition: all 0.15s ease;
 }
 
-:root[data-skin="fiscalpro"] .fpro-btn-action-pill:hover {
-  background: #27272A;
-  color: #FFFFFF;
+:root[data-skin="fiscalpro"] .fpro-btn-action-secondary:hover {
+  background: #FAFAF9;
+  border-color: #CBD5E1;
+  color: #09090B;
   transform: translateY(-1px);
 }
 
-/* Fila 1: 5 Tarjetas KPI */
+/* 2. Fila de KPIs Ejecutivos Elevados */
 :root[data-skin="fiscalpro"] .fpro-kpi-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-kpi-card {
   background: #FFFFFF;
   border: 1px solid #E4E4E7;
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 16px 18px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 6px 16px -4px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 122px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  min-height: 136px;
+  position: relative;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 :root[data-skin="fiscalpro"] .fpro-kpi-card:hover {
-  border-color: #D4D4D8;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  transform: translateY(-2px);
+  border-color: #CBD5E1;
+  box-shadow: 0 8px 22px -4px rgba(0, 0, 0, 0.06);
 }
+
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-emerald { border-top: 3px solid #10B981; }
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-ruby { border-top: 3px solid #E11D48; }
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-sky { border-top: 3px solid #2563EB; }
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-amber { border-top: 3px solid #F59E0B; }
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-purple { border-top: 3px solid #8B5CF6; }
+:root[data-skin="fiscalpro"] .fpro-kpi-glow-slate { border-top: 3px solid #64748B; }
 
 :root[data-skin="fiscalpro"] .fpro-kpi-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
-:root[data-skin="fiscalpro"] .fpro-kpi-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: #71717A;
-  letter-spacing: -0.01em;
-}
-
-:root[data-skin="fiscalpro"] .fpro-badge {
+:root[data-skin="fiscalpro"] .fpro-kpi-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+}
+
+:root[data-skin="fiscalpro"] .fpro-icon-emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
+:root[data-skin="fiscalpro"] .fpro-icon-ruby { background: rgba(225, 29, 72, 0.12); color: #E11D48; }
+:root[data-skin="fiscalpro"] .fpro-icon-sky { background: rgba(37, 99, 235, 0.12); color: #2563EB; }
+:root[data-skin="fiscalpro"] .fpro-icon-amber { background: rgba(245, 158, 11, 0.12); color: #D97706; }
+:root[data-skin="fiscalpro"] .fpro-icon-purple { background: rgba(139, 92, 246, 0.12); color: #7C3AED; }
+:root[data-skin="fiscalpro"] .fpro-icon-slate { background: rgba(100, 116, 139, 0.12); color: #475569; }
+
+:root[data-skin="fiscalpro"] .fpro-trend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 7px;
   border-radius: 6px;
   font-size: 11px;
@@ -11589,106 +11768,94 @@ html.skin-switching::after {
   line-height: 1.3;
 }
 
-:root[data-skin="fiscalpro"] .fpro-badge.green {
-  background: #DCFCE7;
-  color: #15803D;
+:root[data-skin="fiscalpro"] .fpro-trend-pill.is-up {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
 }
 
-:root[data-skin="fiscalpro"] .fpro-badge.red {
-  background: #FEE2E2;
-  color: #B91C1C;
+:root[data-skin="fiscalpro"] .fpro-trend-pill.is-down {
+  background: rgba(225, 29, 72, 0.1);
+  color: #E11D48;
+}
+
+:root[data-skin="fiscalpro"] .fpro-neutral-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717A;
+  background: #F4F4F5;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-middle {
+  margin: 4px 0 6px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #71717A;
+  letter-spacing: -0.01em;
+  display: block;
+  margin-bottom: 3px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-kpi-value-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-kpi-value {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 21px;
+  font-weight: 750;
   color: #09090B;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
 
-:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-}
-
-:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle.green {
-  background: #DCFCE7;
-  color: #16A34A;
-}
-
-:root[data-skin="fiscalpro"] .fpro-kpi-icon-circle.red {
-  background: #FEE2E2;
-  color: #DC2626;
-}
-
-:root[data-skin="fiscalpro"] .fpro-kpi-meta {
-  font-size: 12px;
-  color: #71717A;
-}
-
-/* Fila 2: Gráfico Spline + Embudo */
-:root[data-skin="fiscalpro"] .fpro-mid-row {
-  display: grid;
-  grid-template-columns: 1.65fr 1fr;
-  min-width: 0;
-  gap: 16px;
-  align-items: stretch;
-}
-
-:root[data-skin="fiscalpro"] .fpro-mid-row > *,
-:root[data-skin="fiscalpro"] .fpro-bottom-row > * {
-  min-width: 0;
-}
-
-:root[data-skin="fiscalpro"] .fpro-chart-empty {
-  min-height: 260px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-
-:root[data-skin="fiscalpro"] .fpro-chart-legend {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-receivable-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  margin: auto 0;
-}
-
-:root[data-skin="fiscalpro"] .fpro-chart-card,
-:root[data-skin="fiscalpro"] .fpro-area-chart-container {
-  min-width: 0;
-  max-width: 100%;
+:root[data-skin="fiscalpro"] .fpro-val-accent-ruby {
+  color: #E11D48;
 }
 
 :root[data-skin="fiscalpro"] .fpro-missing-value {
-  color: var(--muted);
+  color: #A1A1AA;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-footer {
+  padding-top: 6px;
+  border-top: 1px dashed #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-meta {
+  font-size: 11px;
+  color: #71717A;
+  line-height: 1.3;
+}
+
+:root[data-skin="fiscalpro"] .fpro-kpi-meta strong {
+  color: #27272A;
+}
+
+/* 3. Fila Intermedia: Gráfico + Termómetro Fiscal */
+:root[data-skin="fiscalpro"] .fpro-mid-row {
+  display: grid;
+  grid-template-columns: 1.7fr 1.3fr;
+  gap: 18px;
+  align-items: stretch;
+  min-width: 0;
 }
 
 :root[data-skin="fiscalpro"] .fpro-card {
   background: #FFFFFF;
   border: 1px solid #E4E4E7;
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 22px 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 4px 12px -2px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 :root[data-skin="fiscalpro"] .fpro-card-header {
@@ -11696,15 +11863,56 @@ html.skin-switching::after {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-title-with-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  flex-wrap: wrap;
 }
 
 :root[data-skin="fiscalpro"] .fpro-card-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: #09090B;
-  margin: 0 0 3px;
+  margin: 0;
   letter-spacing: -0.015em;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge-soft-ruby {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(225, 29, 72, 0.08);
+  color: #E11D48;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge-soft-emerald {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.1);
+  color: #047857;
+}
+
+:root[data-skin="fiscalpro"] .fpro-badge-soft-sky {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563EB;
 }
 
 :root[data-skin="fiscalpro"] .fpro-card-subtitle {
@@ -11714,63 +11922,99 @@ html.skin-switching::after {
   line-height: 1.4;
 }
 
-:root[data-skin="fiscalpro"] .fpro-chart-stats-wrap {
-  display: flex;
-  align-items: center;
-  gap: 20px;
+:root[data-skin="fiscalpro"] .fpro-chart-view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  background: #F4F4F5;
+  border-radius: 9999px;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
-:root[data-skin="fiscalpro"] .fpro-stat-callout {
+:root[data-skin="fiscalpro"] .fpro-view-tab {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #71717A;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-view-tab:hover {
+  color: #18181B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-view-tab.is-active {
+  background: #FFFFFF;
+  color: #09090B;
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-metrics-bar {
+  display: flex;
+  align-items: center;
+  background: #FAFAF9;
+  border: 1px solid #F4F4F5;
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-micro-stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-:root[data-skin="fiscalpro"] .fpro-callout-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+:root[data-skin="fiscalpro"] .fpro-stat-caption {
+  font-size: 11px;
   color: #71717A;
   font-weight: 500;
 }
 
-:root[data-skin="fiscalpro"] .fpro-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-:root[data-skin="fiscalpro"] .fpro-dot.green { background: #10B981; }
-:root[data-skin="fiscalpro"] .fpro-dot.red { background: #EF4444; }
-:root[data-skin="fiscalpro"] .fpro-dot.yellow { background: #F59E0B; }
-:root[data-skin="fiscalpro"] .fpro-dot.cyan { background: #06B6D4; }
-:root[data-skin="fiscalpro"] .fpro-dot.purple { background: #8B5CF6; }
-
-:root[data-skin="fiscalpro"] .fpro-callout-val-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-callout-num {
-  font-size: 19px;
+:root[data-skin="fiscalpro"] .fpro-stat-amount {
+  font-size: 14px;
   font-weight: 700;
   color: #09090B;
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-skin="fiscalpro"] .fpro-area-chart-container {
-  margin: 4px -10px 0;
+:root[data-skin="fiscalpro"] .fpro-stat-divider {
+  width: 1px;
+  height: 24px;
+  background: #E4E4E7;
 }
 
-:root[data-skin="fiscalpro"] .fpro-chart-tooltip {
-  background: #FFFFFF;
+:root[data-skin="fiscalpro"] .fpro-area-chart-container {
+  min-height: 270px;
+  margin: 0 -10px;
+  position: relative;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-empty {
+  min-height: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #A1A1AA;
+  font-size: 13px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-custom-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
   border: 1px solid #E4E4E7;
   border-radius: 10px;
-  padding: 10px 14px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+  padding: 8px 12px;
+  box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.12);
 }
 
 :root[data-skin="fiscalpro"] .fpro-tooltip-date {
@@ -11778,303 +12022,465 @@ html.skin-switching::after {
   font-weight: 600;
   color: #71717A;
   margin-bottom: 2px;
+  display: flex;
+  gap: 4px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tooltip-day {
+  color: #A1A1AA;
 }
 
 :root[data-skin="fiscalpro"] .fpro-tooltip-val {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 750;
   color: #09090B;
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-skin="fiscalpro"] .fpro-tooltip-sub {
+:root[data-skin="fiscalpro"] .fpro-tooltip-prev-row {
   font-size: 11px;
-  color: #10B981;
-  font-weight: 500;
+  color: #71717A;
+  margin-top: 3px;
+  border-top: 1px dashed #E4E4E7;
+  padding-top: 3px;
 }
 
-:root[data-skin="fiscalpro"] .fpro-chart-days-pills {
+:root[data-skin="fiscalpro"] .fpro-monthly-tooltip-row {
   display: flex;
-  justify-content: space-around;
   align-items: center;
-  margin-top: 12px;
-  padding-top: 12px;
+  gap: 6px;
+  font-size: 12px;
+  color: #27272A;
+  margin-top: 3px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-chart-footer-legend {
+  margin-top: 10px;
+  padding-top: 8px;
   border-top: 1px dashed #F4F4F5;
 }
 
-:root[data-skin="fiscalpro"] .fpro-day-pill {
-  padding: 3px 10px;
-  border-radius: 6px;
+:root[data-skin="fiscalpro"] .fpro-legend-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   font-size: 12px;
-  font-weight: 500;
-  color: #71717A;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  transition: all 0.15s ease;
 }
 
-:root[data-skin="fiscalpro"] .fpro-day-pill:hover {
-  background: #F4F4F5;
+:root[data-skin="fiscalpro"] .fpro-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+:root[data-skin="fiscalpro"] .fpro-legend-dot.green { background: #10B981; }
+:root[data-skin="fiscalpro"] .fpro-legend-dot.ruby { background: #E11D48; }
+:root[data-skin="fiscalpro"] .fpro-legend-dot.slate { background: #94A3B8; }
+:root[data-skin="fiscalpro"] .fpro-legend-dot.dashed { border-radius: 2px; }
+
+/* Termómetro Fiscal DGII */
+:root[data-skin="fiscalpro"] .fpro-fiscal-card {
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-skin="fiscalpro"] .fpro-icon-stamp-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-box {
+  background: #FAFAF9;
+  border: 1px solid #E4E4E7;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-label {
+  font-size: 11px;
+  font-weight: 550;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-val {
+  font-size: 17px;
+  font-weight: 750;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-sub {
+  font-size: 10.5px;
+  color: #A1A1AA;
+}
+
+:root[data-skin="fiscalpro"] .fpro-ecf-matrix {
+  border: 1px solid #F4F4F5;
+  border-radius: 12px;
+  background: #FFFFFF;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+:root[data-skin="fiscalpro"] .fpro-matrix-heading {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #FAFAF9;
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717A;
+  border-bottom: 1px solid #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"] .fpro-matrix-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid #F4F4F5;
+}
+
+:root[data-skin="fiscalpro"] .fpro-matrix-row:last-child {
+  border-bottom: none;
+}
+
+:root[data-skin="fiscalpro"] .fpro-matrix-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-ecf-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  background: rgba(225, 29, 72, 0.1);
+  color: #BE123C;
+  font-family: var(--font-mono, monospace);
+}
+
+:root[data-skin="fiscalpro"] .fpro-ecf-name {
+  font-size: 12.5px;
+  font-weight: 600;
   color: #18181B;
 }
 
-:root[data-skin="fiscalpro"] .fpro-day-pill.is-active {
-  background: #09090B;
-  color: #FFFFFF;
+:root[data-skin="fiscalpro"] .fpro-ecf-desc {
+  font-size: 11px;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-status-badge {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-status-badge.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+:root[data-skin="fiscalpro"] .fpro-ncf-ok-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  font-size: 12px;
+  color: #047857;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-ncf-alert-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  font-size: 12px;
+  color: #B45309;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-actions-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px dashed #E4E4E7;
+}
+
+:root[data-skin="fiscalpro"] .fpro-tax-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 600;
+  color: #E11D48;
+  text-decoration: none;
+  transition: color 0.15s ease;
 }
 
-/* Embudo de cobranza */
-:root[data-skin="fiscalpro"] .fpro-funnel-rate-badge {
-  text-align: right;
+:root[data-skin="fiscalpro"] .fpro-tax-link:hover {
+  color: #9F1239;
+  text-decoration: underline;
 }
 
-:root[data-skin="fiscalpro"] .fpro-funnel-rate-label {
+/* 4. Fila Inferior: Cobranza + Tesorería + Clientes */
+:root[data-skin="fiscalpro"] .fpro-bottom-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr;
+  gap: 18px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* Card 1: Aging de Cartera */
+:root[data-skin="fiscalpro"] .fpro-aging-headline {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-aging-caption {
   font-size: 11.5px;
   color: #71717A;
   display: block;
   margin-bottom: 2px;
 }
 
-:root[data-skin="fiscalpro"] .fpro-funnel-rate-val {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 20px;
-  font-weight: 700;
+:root[data-skin="fiscalpro"] .fpro-aging-amount {
+  font-size: 21px;
+  font-weight: 750;
   color: #09090B;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-container {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  height: 250px;
-  margin-top: 12px;
-  gap: 12px;
-  padding-bottom: 6px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-step {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-  justify-content: flex-end;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-bars-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  height: 180px;
-  justify-content: flex-end;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-pct {
-  font-size: 11px;
-  font-weight: 600;
-  color: #71717A;
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-skin="fiscalpro"] .fpro-funnel-bar-wrapper {
-  width: 100%;
-  max-width: 40px;
-  height: 150px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: #F4F4F5;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar {
-  width: 100%;
-  border-radius: 999px;
-  transition: height 0.3s ease;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.solid { background: #10B981; }
-:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.medium { background: #6EE7B7; }
-:root[data-skin="fiscalpro"] .fpro-funnel-pill-bar.soft { background: #A7F3D0; }
-
-:root[data-skin="fiscalpro"] .fpro-funnel-step-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 10px;
-  text-align: center;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-step-name {
-  font-size: 11.5px;
-  color: #71717A;
-  font-weight: 500;
-}
-
-:root[data-skin="fiscalpro"] .fpro-funnel-step-num {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #09090B;
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Fila 3: Medidor Semi-Dona + Fuentes + Tabla de Clientes */
-:root[data-skin="fiscalpro"] .fpro-bottom-row {
-  display: grid;
-  grid-template-columns: 1fr 1.35fr 1.25fr;
-  gap: 16px;
-  align-items: stretch;
-}
-
-/* Card Clientes Activos */
-:root[data-skin="fiscalpro"] .fpro-gauge-card {
-  display: flex;
-  flex-direction: column;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-  text-align: center;
-  gap: 8px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-center-text {
-  position: static;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-num {
-  font-size: 38px;
-  font-weight: 800;
-  color: #09090B;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-label {
+:root[data-skin="fiscalpro"] .fpro-aging-rate-badge {
   font-size: 13px;
-  font-weight: 500;
-  color: #71717A;
-  margin-top: 4px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  background: rgba(16, 185, 129, 0.1);
+  font-weight: 700;
   color: #059669;
-  font-size: 12px;
-  font-weight: 600;
+  background: rgba(16, 185, 129, 0.1);
+  padding: 3px 8px;
+  border-radius: 6px;
 }
 
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-gauge-badge {
-  background: rgba(16, 185, 129, 0.2);
-  color: #6EE7B7;
-}
-
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-gauge-label {
-  color: #A1A1AA;
-}
-
-:root[data-skin="fiscalpro"] .fpro-gauge-footer {
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px dashed #E4E4E7;
+:root[data-skin="fiscalpro"] .fpro-aging-bar-wrapper {
   display: flex;
-  justify-content: space-between;
-  font-size: 12px;
+  height: 10px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: #F4F4F5;
+  gap: 2px;
+  margin-bottom: 14px;
 }
 
-/* Fuentes de Ingreso */
-:root[data-skin="fiscalpro"] .fpro-sources-metrics-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+:root[data-skin="fiscalpro"] .fpro-aging-seg.is-current {
+  background: #10B981;
+  border-radius: 9999px 0 0 9999px;
+  transition: width 0.3s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-aging-seg.is-overdue {
+  background: #E11D48;
+  border-radius: 0 9999px 9999px 0;
+  transition: width 0.3s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-aging-legend-grid {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   margin-bottom: 14px;
 }
 
-:root[data-skin="fiscalpro"] .fpro-src-stat-label {
-  font-size: 11px;
-  color: #71717A;
-  display: block;
-  margin-bottom: 2px;
+:root[data-skin="fiscalpro"] .fpro-aging-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #F4F4F5;
 }
 
-:root[data-skin="fiscalpro"] .fpro-src-stat-val {
-  font-size: 13px;
+:root[data-skin="fiscalpro"] .fpro-aging-label-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+:root[data-skin="fiscalpro"] .fpro-dot.green { background: #10B981; }
+:root[data-skin="fiscalpro"] .fpro-dot.red { background: #E11D48; }
+
+:root[data-skin="fiscalpro"] .fpro-aging-stat-val {
   font-weight: 700;
   color: #09090B;
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-skin="fiscalpro"] .fpro-segmented-bar-track {
-  display: flex;
-  height: 9px;
-  border-radius: 999px;
-  overflow: hidden;
-  gap: 3px;
-  margin-bottom: 16px;
-  background: #F4F4F5;
+:root[data-skin="fiscalpro"] .fpro-aging-stat-val.is-danger {
+  color: #E11D48;
 }
 
-:root[data-skin="fiscalpro"] .fpro-seg-pill {
-  height: 100%;
-  border-radius: 999px;
+:root[data-skin="fiscalpro"] .fpro-card-actions-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px dashed #E4E4E7;
 }
 
-:root[data-skin="fiscalpro"] .fpro-seg-pill.yellow { background: #F59E0B; }
-:root[data-skin="fiscalpro"] .fpro-seg-pill.green { background: #10B981; }
-:root[data-skin="fiscalpro"] .fpro-seg-pill.cyan { background: #06B6D4; }
-:root[data-skin="fiscalpro"] .fpro-seg-pill.purple { background: #8B5CF6; }
-
-:root[data-skin="fiscalpro"] .fpro-sources-legend-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 14px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-legend-item {
-  display: flex;
+:root[data-skin="fiscalpro"] .fpro-foot-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 12px;
-}
-
-:root[data-skin="fiscalpro"] .fpro-legend-name {
-  color: #71717A;
-  flex: 1;
-}
-
-:root[data-skin="fiscalpro"] .fpro-legend-val {
   font-weight: 600;
+  color: #27272A;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-foot-btn:hover {
+  color: #E11D48;
+}
+
+/* Card 2: Tesorería & Cuentas */
+:root[data-skin="fiscalpro"] .fpro-liquidity-headline {
+  margin-bottom: 12px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-liquidity-amount {
+  font-size: 21px;
+  font-weight: 750;
   color: #09090B;
   font-variant-numeric: tabular-nums;
 }
 
-/* Tabla limpia de clientes */
+:root[data-skin="fiscalpro"] .fpro-accounts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: #FAFAF9;
+  border: 1px solid #F4F4F5;
+  border-radius: 10px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-account-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-icon-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-icon-chip.is-cash {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-icon-chip.is-bank {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563EB;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #18181B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-type {
+  font-size: 11px;
+  color: #71717A;
+}
+
+:root[data-skin="fiscalpro"] .fpro-acc-balance {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Card 3: Top Clientes VIP */
+:root[data-skin="fiscalpro"] .fpro-view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #71717A;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-view-all-link:hover {
+  color: #E11D48;
+}
+
 :root[data-skin="fiscalpro"] .fpro-clean-table-wrap {
   overflow-x: auto;
-  margin-top: 4px;
+  margin-top: 2px;
+  margin-bottom: 10px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-clean-table {
@@ -12085,15 +12491,15 @@ html.skin-switching::after {
 
 :root[data-skin="fiscalpro"] .fpro-clean-table th {
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   color: #71717A;
-  padding: 6px 4px 10px;
+  padding: 6px 4px 8px;
   border-bottom: 1px solid #F4F4F5;
   text-align: left;
 }
 
 :root[data-skin="fiscalpro"] .fpro-clean-table td {
-  padding: 10px 4px;
+  padding: 9px 4px;
   border-bottom: 1px solid #F4F4F5;
   color: #09090B;
 }
@@ -12101,74 +12507,270 @@ html.skin-switching::after {
 :root[data-skin="fiscalpro"] .fpro-table-client-cell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-table-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #EEF2FF;
-  color: #4F46E5;
-  font-size: 11px;
-  font-weight: 700;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 750;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-skin="fiscalpro"] .fpro-client-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 :root[data-skin="fiscalpro"] .fpro-table-client-name {
-  font-weight: 500;
-  color: #09090B;
+  font-weight: 600;
+  color: #18181B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-client-share-bar {
+  width: 100px;
+  height: 4px;
+  background: #F4F4F5;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+:root[data-skin="fiscalpro"] .fpro-client-share-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #E11D48 0%, #F43F5E 100%);
+  border-radius: 9999px;
 }
 
 :root[data-skin="fiscalpro"] .fpro-docs-count-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  background: #F4F4F5;
   color: #27272A;
 }
 
-/* Dark Mode para fiscalpro Dashboard */
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-dash-title,
+:root[data-skin="fiscalpro"] .fpro-client-total-num {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-client-share-pct {
+  display: block;
+  font-size: 10.5px;
+  color: #71717A;
+  font-weight: 500;
+}
+
+:root[data-skin="fiscalpro"] .fpro-table-empty {
+  padding: 24px 0;
+  text-align: center;
+  color: #A1A1AA;
+  font-size: 12.5px;
+}
+
+/* 5. Comprobantes Recientes en Tiempo Real */
+:root[data-skin="fiscalpro"] .fpro-recent-invoices-card {
+  padding: 20px 24px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-item-card {
+  background: #FAFAF9;
+  border: 1px solid #E4E4E7;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-item-card:hover {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.05);
+  transform: translateY(-1px);
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-ncf {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #09090B;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-badge.is-paid {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-badge.is-open {
+  background: rgba(225, 29, 72, 0.1);
+  color: #E11D48;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-client {
+  font-size: 12px;
+  color: #3F3F46;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed #E4E4E7;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-total {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: #09090B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="fiscalpro"] .fpro-recent-date {
+  font-size: 10.5px;
+  color: #71717A;
+}
+
+/* 6. Soporte Dark Mode para Rubí Dashboard */
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-hero-banner {
+  background: linear-gradient(135deg, rgba(39, 24, 29, 0.85) 0%, #18181B 52%, rgba(20, 32, 26, 0.7) 100%);
+  border-color: rgba(225, 29, 72, 0.25);
+  box-shadow: 0 4px 20px -3px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-hero-title,
 :root[data-skin="fiscalpro"][data-theme="dark"] .fpro-kpi-value,
 :root[data-skin="fiscalpro"][data-theme="dark"] .fpro-card-title,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-callout-num,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-funnel-rate-val,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-gauge-num,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-src-stat-val,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-legend-val,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-stat-amount,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-tax-val,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-aging-amount,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-liquidity-amount,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-acc-balance,
 :root[data-skin="fiscalpro"][data-theme="dark"] .fpro-table-client-name,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-clean-table td {
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-clean-table td,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-recent-ncf,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-recent-total,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-acc-name,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-ecf-name,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-kpi-meta strong,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-view-tab.is-active {
   color: #F4F4F5;
 }
 
 :root[data-skin="fiscalpro"][data-theme="dark"] .fpro-kpi-card,
 :root[data-skin="fiscalpro"][data-theme="dark"] .fpro-card,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-chart-tooltip,
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-dropdown {
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-dropdown,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-custom-tooltip {
   background: #18181B;
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill {
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-btn-action-secondary {
+  background: #27272A;
+  border-color: rgba(255, 255, 255, 0.14);
   color: #F4F4F5;
 }
 
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-day-pill.is-active {
-  background: #F4F4F5;
-  color: #09090B;
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-period-pill:hover,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-btn-action-secondary:hover {
+  background: #3F3F46;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
 }
 
-:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-funnel-bar-wrapper {
-  background: rgba(255, 255, 255, 0.08);
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-view-tab {
+  color: #A1A1AA;
 }
 
-/* Responsivo */
-@media (max-width: 1100px) {
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-view-tab.is-active {
+  background: #18181B;
+  color: #F4F4F5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-status-chip,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-chart-metrics-bar,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-tax-box,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-account-row,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-recent-item-card,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-ecf-matrix,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-matrix-heading {
+  background: #27272A;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #D4D4D8;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-status-chip.is-live {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #6EE7B7;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-chart-view-toggle,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-docs-count-chip,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-neutral-pill {
+  background: #27272A;
+  color: #D4D4D8;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-foot-btn,
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-view-all-link {
+  color: #D4D4D8;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-recent-client {
+  color: #A1A1AA;
+}
+
+:root[data-skin="fiscalpro"][data-theme="dark"] .fpro-aging-stat-val {
+  color: #F4F4F5;
+}
+
+/* 7. Responsivo Mobile y Tablet */
+@media (max-width: 1180px) {
   :root[data-skin="fiscalpro"] .fpro-kpi-row {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -12180,28 +12782,28 @@ html.skin-switching::after {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   :root[data-skin="fiscalpro"] .fpro-dash-wrapper {
     padding: 16px 14px 40px;
     gap: 16px;
   }
+  :root[data-skin="fiscalpro"] .fpro-hero-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px 16px;
+  }
+  :root[data-skin="fiscalpro"] .fpro-hero-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :root[data-skin="fiscalpro"] .fpro-actions-cluster {
+    flex-wrap: wrap;
+  }
   :root[data-skin="fiscalpro"] .fpro-kpi-row {
     grid-template-columns: 1fr;
   }
-  :root[data-skin="fiscalpro"] .fpro-dash-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  :root[data-skin="fiscalpro"] .fpro-dash-header-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  :root[data-skin="fiscalpro"] .fpro-chart-stats-wrap {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  :root[data-skin="fiscalpro"] .fpro-sources-metrics-row {
-    grid-template-columns: repeat(2, 1fr);
+  :root[data-skin="fiscalpro"] .fpro-tax-kpi-grid {
+    grid-template-columns: 1fr;
   }
 }
 
