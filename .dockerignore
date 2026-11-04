@@ -18,3 +18,5 @@ auditoria-ux
 !server/legal/*.md
 ERP_Video
 graphify-out
+# Arnés de carga: solo para entornos aislados, nunca dentro de la imagen de producción.
+scripts/load
