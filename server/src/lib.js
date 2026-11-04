@@ -93,6 +93,9 @@ export function computeLines(cid, lines) {
     const price = Number(l.price) || 0;
     const discount_pct = Math.min(100, Math.max(0, Number(l.discount_pct) || 0));
     if (quantity <= 0) throw new HttpError(400, 'La cantidad de cada ítem debe ser mayor que cero.');
+    // El servidor no confía en lo que envía la pantalla: nada de precios negativos, infinitos ni cantidades absurdas.
+    if (!Number.isFinite(quantity) || quantity > 1e6) throw new HttpError(400, 'La cantidad de un ítem es demasiado grande.');
+    if (!Number.isFinite(price) || price < 0 || price > 1e9) throw new HttpError(400, 'El precio de un ítem debe estar entre 0 y 1,000,000,000.');
     if (l.item_id) {
       const it = get('SELECT has_variants, name FROM items WHERE id=? AND company_id=?', l.item_id, cid);
       if (!it) throw new HttpError(400, 'Ítem inválido.');

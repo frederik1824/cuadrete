@@ -15,6 +15,7 @@ import { recordActivity } from '../analytics/events.js';
 export const auth = Router();
 
 const FAKE_PASSWORD_HASH = '00000000000000000000000000000000:' + '00'.repeat(64);
+import { securityEvent } from '../security-log.js';
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const loginFailures = new Map();
@@ -127,6 +128,7 @@ function assertLoginAllowed(req, res, email) {
     const seconds = Math.max(1, Math.ceil(waitMs / 1000));
     const minutes = Math.max(1, Math.ceil(seconds / 60));
     res.set('Retry-After', String(seconds));
+    securityEvent('login_bloqueado', { ip: req.ip, email, espera_s: seconds });
     throw new HttpError(429, `Demasiados intentos. Intenta de nuevo en ${minutes} minutos.`);
   }
   return keys;
@@ -244,6 +246,7 @@ auth.post('/login', h(async (req, res) => {
   const passwordValid = user?.active ? await verifyPassword(String(password || ''), user.password_hash) : await verifyPassword(String(password || ''), FAKE_PASSWORD_HASH);
   if (!user || !user.active || !passwordValid) {
     recordLoginFailure(keys);
+    securityEvent('login_fallido', { ip: req.ip, email: mail });
     throw new HttpError(401, 'Correo o contraseña incorrectos.');
   }
   if (verifiedRequired() && !user.email_verified_at) throw new HttpError(403, 'Verifica tu correo antes de iniciar sesión. Puedes solicitar un nuevo enlace de verificación.');

@@ -57,6 +57,7 @@ import { publicReviews, reviews, platformReviews } from './reviews.js';
 import { startGuide } from './routes/start-guide.js';
 import { assertProductionConfiguration, migrateSecrets } from './secrets.js';
 import { metricsMiddleware, positiveInteger } from './metrics.js';
+import { securityEvent } from './security-log.js';
 import { defaultsFingerprint, runDefaultBootstrap } from './startup-defaults.js';
 import { startWalMaintenance } from './wal-maintenance.js';
 import { dbPath } from './db.js';
@@ -111,7 +112,7 @@ app.use('/api', (req, res, next) => {
   const max = key.startsWith('auth:') ? AUTH_LIMIT_PER_MINUTE : API_LIMIT_PER_MINUTE;
   const entry = requests.get(key);
   if (!entry || now - entry.start >= 60_000) requests.set(key, { start: now, count: 1 });
-  else if (++entry.count > max) return res.status(429).json({ error: 'Demasiadas solicitudes. Intenta de nuevo más tarde.' });
+  else if (++entry.count > max) { if (entry.count === max + 1) securityEvent('limite_de_peticiones', { ip: req.ip, ruta: req.path.slice(0, 60), cupo: key.split(':')[0] }); return res.status(429).json({ error: 'Demasiadas solicitudes. Intenta de nuevo más tarde.' }); }
   next();
 });
 app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }));
@@ -220,7 +221,10 @@ app.use((err, _req, res, _next) => {
   // Los HttpError se construyen con un mensaje pensado para la persona usuaria (incluidos 502/503); los errores
   // inesperados (TypeError, fallos de base de datos, etc.) nunca exponen su mensaje.
   const exposable = err instanceof HttpError || status < 500;
-  res.status(status).json({ error: exposable ? err.message : 'Error interno del servidor.', ...(err.code ? { code: err.code } : {}), ...(exposable && err.details ? err.details : {}) });
+  // Errores del analizador de cuerpos (JSON roto, cuerpo demasiado grande): mensaje propio, sin detalles internos del analizador.
+  const parserMessage = err.type === 'entity.parse.failed' ? 'El cuerpo de la solicitud no es un JSON válido.'
+    : err.type === 'entity.too.large' ? 'La solicitud es demasiado grande.' : null;
+  res.status(status).json({ error: parserMessage || (exposable ? err.message : 'Error interno del servidor.'), ...(exposable && err.code ? { code: err.code } : {}), ...(exposable && err.details ? err.details : {}) });
 });
 
 export { app };
