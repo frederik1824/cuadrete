@@ -2,9 +2,10 @@ import { existsSync, realpathSync, openSync, closeSync, writeFileSync } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
-import { args, guardDatabase, positive } from './lib.mjs';
+import { args, guardDatabase, guardEnvironment, positive } from './lib.mjs';
 
 export async function seed(options) {
+  guardEnvironment();
   const filename = path.resolve(options.db || '');
   const physicalPath = path.join(realpathSync(path.dirname(filename)), path.basename(filename));
   guardDatabase(filename, { exists: existsSync(filename), physicalPath });
@@ -71,5 +72,5 @@ export async function seed(options) {
   } finally { db.close(); }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await seed(args()))); } catch(e) { console.error(e.message); process.exitCode = 2; }
+  try { guardEnvironment(); console.log(JSON.stringify(await seed(args()))); } catch(e) { console.error(e.message); process.exitCode = 2; }
 }

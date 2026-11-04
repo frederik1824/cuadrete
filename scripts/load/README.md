@@ -5,9 +5,9 @@ configuración de la aplicación. El directorio padre de la base debe existir.
 
 ```sh
 node scripts/load/seed-load-db.mjs --db /tmp/carga.db --companies 2 --clients 50 --items 100 --invoices 200 --out /tmp/carga-tokens.json
-DB_PATH=/tmp/carga.db API_LIMIT_PER_MINUTE=10000000 AUTH_LIMIT_PER_MINUTE=10000000 PORT=4999 node server/src/index.js
+DB_PATH=/tmp/carga.db API_LIMIT_PER_MINUTE=10000000 AUTH_LIMIT_PER_MINUTE=10000000 PORT=4999 node server/src/index.js > /tmp/carga-server.log 2>&1
 # En otra terminal:
-node scripts/load/run-load.mjs --base http://127.0.0.1:4999 --tokens /tmp/carga-tokens.json --scenario all --steps 1,5,10,25,50 --duration 30 --wal /tmp/carga.db-wal --out /tmp/carga-resultados
+node scripts/load/run-load.mjs --base http://127.0.0.1:4999 --tokens /tmp/carga-tokens.json --scenario all --steps 1,5,10,25,50 --duration 30 --wal /tmp/carga.db-wal --server-log /tmp/carga-server.log --out /tmp/carga-resultados
 # Detén el servidor antes de verificar para obtener una vista estable:
 node scripts/load/verify-after-load.mjs --db /tmp/carga.db --writes /tmp/carga-resultados/writes.json
 ```
@@ -76,3 +76,29 @@ npm --prefix server test
 
 El humo usa `app.handle` sin sockets. La ejecución HTTP debe verificarse fuera
 del sandbox; no se infiere rendimiento a partir del humo.
+
+Siembra y carga rechazan `NODE_ENV=production`, `DB_PATH` que empiece por `/data`
+y la existencia de `/data/cuadrate.db` o `/data/devs_erp.db`, antes de actuar
+(salida 2). El verificador de solo lectura no aplica esta guardia.
+
+La columna `locked`, basada en el cuerpo HTTP, **no es fiable**: el servidor
+responde con errores genéricos. La cifra válida es `step.serverLocked`: usa
+`--server-log <archivo>` para contar líneas nuevas con `SQLITE_BUSY` o
+`database is locked` (sin distinguir mayúsculas) al terminar cada escalón.
+El archivo debe existir al iniciar; se excluye su contenido previo y cada línea
+se cuenta una sola vez. Las líneas parciales se cuentan cuando llega su salto
+de línea. Mantén el mismo archivo sin rotarlo durante la carga. Sin esta opción,
+`serverLocked` es `null` (no medido), no cero.
+
+Cada carrera incluye `outcome`: `one` (un 201), `double` (dos 201),
+`none-already-paid` (ningún 201 y GET 200 con `paid >= total - 0.005`) o
+`none-unexpected` (resto). `step.raceOutcomes` cuenta los cuatro resultados;
+`RESUMEN.md` destaca `double` y `none-unexpected` y muestra `serverLocked`.
+
+Para aceptar hallazgos heredados, guarda una verificación antes de la carga y
+pásala después como `--baseline /tmp/verify-anterior.json`. Se comparan los
+`count` de todas las comprobaciones de conciliación y las longitudes de
+`duplicateNumbers`, `overpaid`, `unbalanced` y `negativeStock`. La salida añade
+`baselineDelta: [{id, before, after}]`; ninguna cifra puede aumentar. Una
+comprobación nueva se compara con cero. Integridad, FK y pertenencia de IDs
+siguen siendo obligatorias. Sin línea base se exige ausencia de hallazgos.

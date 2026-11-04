@@ -1,4 +1,27 @@
+import fs from 'node:fs';
 import path from 'node:path';
+
+export function guardEnvironment(env = process.env, { exists = fs.existsSync } = {}) {
+  if (env.NODE_ENV === 'production' || env.DB_PATH?.startsWith('/data') || exists('/data/cuadrate.db') || exists('/data/devs_erp.db')) throw new Error('No se permite ejecutar carga dentro de producción.');
+}
+export function classifyRace(pair, after) {
+  const successes = pair.filter(r => r.status === 201).length;
+  if (successes === 1) return 'one';
+  if (successes === 2) return 'double';
+  return after?.status === 200 && Number.isFinite(after.data?.paid) && Number.isFinite(after.data?.total) && after.data.paid >= after.data.total - 0.005 ? 'none-already-paid' : 'none-unexpected';
+}
+// Ignora el contenido previo; conserva líneas parciales entre escalones.
+export function serverLockCounter(filename) {
+  let offset = fs.statSync(filename).size, pending = '';
+  return () => {
+    const content = fs.readFileSync(filename);
+    if (content.length < offset) { offset = 0; pending = ''; }
+    const lines = (pending + content.subarray(offset).toString('utf8')).split(/\r?\n/);
+    offset = content.length;
+    pending = lines.pop();
+    return lines.filter(line => /SQLITE_BUSY|database is locked/i.test(line)).length;
+  };
+}
 
 export function percentile(values, p) {
   if (!values.length) return null;
@@ -45,5 +68,13 @@ export function summary(results) {
   for (const result of results) for (const step of result.steps) for (const [route, s] of Object.entries({ ...step.routes, HEALTH: step.health, INOCENTE: step.innocent })) {
     lines.push(`| ${result.scenario} | ${step.concurrency} | ${route} | ${s.requests} | ${s.rps.toFixed(2)} | ${s.p50 ?? '—'} | ${s.p95 ?? '—'} | ${s.p99 ?? '—'} | ${s.max ?? '—'} | ${JSON.stringify(s.codes)} | ${s.serverErrors} | ${s.locked} |`);
   }
+  lines.push('', '| Escenario | Usuarios | serverLocked | one | double | none-already-paid | none-unexpected |', '|---|---:|---:|---:|---:|---:|---:|');
+  const alerts = [];
+  for (const result of results) for (const step of result.steps) {
+    const counts = step.raceOutcomes;
+    lines.push(`| ${result.scenario} | ${step.concurrency} | ${step.serverLocked ?? '—'} | ${counts.one} | **${counts.double}** | ${counts['none-already-paid']} | **${counts['none-unexpected']}** |`);
+    if (counts.double || counts['none-unexpected']) alerts.push('', `**ALERTA: ${result.scenario}, ${step.concurrency} usuarios: double=${counts.double}; none-unexpected=${counts['none-unexpected']}.**`, '');
+  }
+  lines.push(...alerts);
   return lines.join('\n') + '\n';
 }

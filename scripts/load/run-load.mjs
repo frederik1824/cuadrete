@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { args, guardHost, positive, stats, summary } from './lib.mjs';
+import { args, guardHost, guardEnvironment, classifyRace, serverLockCounter, positive, stats, summary } from './lib.mjs';
+
+try { guardEnvironment(); } catch(e) { console.error(e.message); process.exit(2); }
 
 const scenarios = ['read-heavy','invoices','sales-inventory','payments','journal','reports','mixed','blocking'];
 const pick = values => values[Math.floor(Math.random() * values.length)];
@@ -20,6 +22,7 @@ try {
   const steps = (options.steps || '1,5,10,25,50').split(',').map(n => positive(n, 'steps'));
   const duration = positive(options.duration || 30, 'duration');
   if (!options.out) throw new Error('Falta --out');
+  const countServerLocked = options['server-log'] ? serverLockCounter(options['server-log']) : null;
   mkdirSync(options.out, { recursive: true });
   // Evita perder los IDs de una ejecución anterior.
   const writesFile = path.join(options.out, 'writes.json');
@@ -81,7 +84,7 @@ try {
           const body = { account_id: c.accountIds.bank, contact_id: doc.contact_id, allocations: [{ doc_id: doc.id, amount }] };
           const pair = await Promise.all([request(c, '/payments/in', 'POST', body), request(c, '/payments/in', 'POST', body)]);
           const after = await request(c, `/sales/invoice/${doc.id}`);
-          races.push({ companyId: c.companyId, invoiceId: doc.id, amount, statuses: pair.map(r => r.status), checkStatus: after.status, overpaid: after.data?.paid != null ? after.data.paid > after.data.total + 0.005 : null });
+          races.push({ companyId: c.companyId, invoiceId: doc.id, amount, statuses: pair.map(r => r.status), outcome: classifyRace(pair, after), checkStatus: after.status, overpaid: after.data?.paid != null ? after.data.paid > after.data.total + 0.005 : null });
         }
         async function operation(kind, c, role = 'load') {
           if (kind === 'mixed') { const n = Math.random(); return operation(n < .7 ? 'read-heavy' : n < .9 ? pick(['invoices','sales-inventory','payments','journal']) : 'reports', c); }
@@ -115,7 +118,9 @@ try {
         const elapsedSeconds = (performance.now() - started) / 1000;
         const load = raw.filter(r => r.role !== 'health');
         const routes = Object.fromEntries([...new Set(load.map(r => `${r.role}: ${r.route}`))].map(route => [route, stats(load.filter(r => `${r.role}: ${r.route}` === route), elapsedSeconds)]));
-        result.steps.push({ concurrency, extraInnocentUsers: scenario === 'blocking' ? 1 : 0, duration, elapsedSeconds, peakInFlight, routes, total: stats(load, elapsedSeconds), health: stats(raw.filter(r => r.role === 'health'), elapsedSeconds), innocent: stats(raw.filter(r => r.role === 'innocent'), elapsedSeconds), errors: { server: raw.filter(r => r.status >= 500), locked: raw.filter(r => r.locked), transport: raw.filter(r => !r.status) }, wal: { samples: wal, max: wal.length ? Math.max(...wal.map(w => w.bytes || 0)) : null, final: wal.at(-1)?.bytes ?? null }, races, raw });
+        const serverLocked = countServerLocked ? countServerLocked() : null;
+        const raceOutcomes = Object.fromEntries(['one', 'double', 'none-already-paid', 'none-unexpected'].map(outcome => [outcome, races.filter(r => r.outcome === outcome).length]));
+        result.steps.push({ concurrency, serverLocked, raceOutcomes, extraInnocentUsers: scenario === 'blocking' ? 1 : 0, duration, elapsedSeconds, peakInFlight, routes, total: stats(load, elapsedSeconds), health: stats(raw.filter(r => r.role === 'health'), elapsedSeconds), innocent: stats(raw.filter(r => r.role === 'innocent'), elapsedSeconds), errors: { server: raw.filter(r => r.status >= 500), locked: raw.filter(r => r.locked), transport: raw.filter(r => !r.status) }, wal: { samples: wal, max: wal.length ? Math.max(...wal.map(w => w.bytes || 0)) : null, final: wal.at(-1)?.bytes ?? null }, races, raw });
         writeFileSync(path.join(options.out, `${scenario}.json`), JSON.stringify(result, null, 2));
         writeFileSync(path.join(options.out, 'RESUMEN.md'), summary(results));
         console.log(JSON.stringify({ scenario, concurrency, requests: load.length, healthP95: result.steps.at(-1).health.p95 }));
