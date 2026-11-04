@@ -1226,9 +1226,13 @@ ANALYZE;
 PRAGMA optimize;
 `);
 
-// El esquema de módulos pertenece a la migración 9. Solo las bases recién creadas
+// El esquema de módulos pertenece a las migraciones 9, 10 y 11. Solo las bases recién creadas
 // reciben aquí el mismo esquema; las existentes esperan el respaldo de runMigrations.
-if (freshDatabase) MIGRATIONS.find((m) => m.id === 9).up(db);
+if (freshDatabase) {
+  MIGRATIONS.find((m) => m.id === 9).up(db);
+  MIGRATIONS.find((m) => m.id === 10).up(db);
+  MIGRATIONS.find((m) => m.id === 11).up(db);
+}
 
 // Índices de rendimiento (PM-D1). Adicionales al conjunto histórico; todos son no únicos e idempotentes.
 db.exec(`

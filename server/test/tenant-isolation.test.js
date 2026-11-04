@@ -85,7 +85,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
   // excluyen la empresa interna y escriben en la bitácora.
   // Incluye las cuatro rutas autenticadas de revisión de reportes de pago del cliente.
-  assert.equal(withId.length, 177, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  assert.equal(withId.length, 191, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');
@@ -102,8 +102,9 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   const reportA = insert('customer_payment_reports', { company_id: cidA, doc_id: aDoc, contact_id: aContact, amount: 5, bank_name: 'Banco A', reference: 'REF-A', date: '2025-01-01', notes: 'Reporte A', receipt_img: receipt, status: 'pending' });
   const reportA2 = insert('customer_payment_reports', { company_id: cidA, doc_id: aDoc, contact_id: aContact, amount: 2, bank_name: 'Banco A', reference: 'REF-A2', date: '2025-01-01', status: 'pending' });
   const aPurchase = insert('purchase_docs', { company_id: cidA, doc_type: 'bill', number: 'A-PRIVATE-BILL', contact_id: get('SELECT id FROM contacts WHERE company_id=? AND is_provider=1 LIMIT 1', cidA).id, date: '2025-01-01', status: 'open', subtotal: 10, tax: 0, total: 10, paid: 0 });
+  const aEmp = insert('employees', { company_id: cidA, first_name: 'Juan', last_name: 'Privado A', identification_type: 'Cédula', identification: '40299999991', job_title: 'Ingeniero', hire_date: '2025-01-01', salary_monthly: 50000 });
 
-  for (const url of [`/sales/invoice/${aDoc}`, `/purchases/bill/${aPurchase}`, `/items/${aItem}`]) {
+  for (const url of [`/sales/invoice/${aDoc}`, `/purchases/bill/${aPurchase}`, `/items/${aItem}`, `/payroll/employees/${aEmp}`]) {
     const response = await request('GET', url, b.token);
     assert.ok([403, 404].includes(response.status), `${url}: ${response.status}`);
     assert.doesNotMatch(JSON.stringify(response.data), /Privado A|A-PRIVATE/);

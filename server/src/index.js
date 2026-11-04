@@ -33,6 +33,7 @@ import { serviceOrders, publicServiceTracking } from './routes/service-orders.js
 import { promotions } from './routes/promotions.js';
 import { dgii } from './routes/dgii.js';
 import { fixedAssets } from './routes/fixed-assets.js';
+import { payroll } from './routes/payroll.js';
 import { profiles } from './routes/profiles.js';
 import { requirePermission } from './permissions.js';
 import { backups, platformBackups } from './routes/backups.js';
@@ -175,6 +176,7 @@ app.use('/api/service-orders', serviceOrders);
 app.use('/api/promotions', promotions);
 app.use('/api/dgii', dgii);
 app.use('/api/fixed-assets', fixedAssets);
+app.use('/api/payroll', payroll);
 app.use('/api', delivery);
 app.use('/api', catalog);
 app.use('/api', importCenter);

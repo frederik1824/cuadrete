@@ -278,7 +278,7 @@ export default function Dashboard() {
             <Link to="/ingresos/facturas/nueva" className="btn primary sm" title="Emitir nueva factura con NCF">
               <Plus size={15} /> Nueva factura
             </Link>
-            <Link to="/ingresos/pagos/nuevo" className="btn sm ghost" title="Registrar cobro de cliente">
+            <Link to="/ingresos/pagos?nuevo=1" className="btn sm ghost" title="Registrar cobro de cliente">
               <DollarSign size={14} /> Registrar cobro
             </Link>
             <div className="dash-actions-dropdown-wrap">

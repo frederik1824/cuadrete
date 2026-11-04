@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BarChart3, BookOpen, CircleDollarSign, FileText, Home, Landmark, Package, Settings, ShoppingCart, Store, Users, Wrench, Gift, Tag } from 'lucide-react';
+import { BarChart3, BookOpen, Briefcase, CircleDollarSign, FileText, Home, Landmark, Package, Settings, ShoppingCart, Store, Users, Wrench, Gift, Tag } from 'lucide-react';
 
 export type NavItem = { to: string; label: string; icon: ReactNode; children?: { to: string; label: string }[] };
 export type NavSection = { domain: string; items: NavItem[] };
@@ -21,6 +21,9 @@ export const ADVANCED_NAV: NavSection[] = [
     { to: '/contactos', label: 'Clientes', icon: <Users size={17} />, children: [
       { to: '/contactos', label: 'Lista de clientes' }, { to: '/fidelizacion', label: 'Club de Puntos & Fidelización' }
     ] },
+    { to: '/nomina', label: 'Nómina & Recursos Humanos', icon: <Briefcase size={17} />, children: [
+      { to: '/nomina', label: 'Directorio de Colaboradores' }, { to: '/nomina/periodos', label: 'Procesamiento de Nómina' }, { to: '/nomina/prestaciones', label: 'Prestaciones Ley 16-92' }
+    ] },
     { to: '/inventario', label: 'Control de Inventario', icon: <Package size={17} />, children: [
       { to: '/inventario/items', label: 'Productos y servicios' }, { to: '/inventario/promociones', label: 'Ofertas y Promociones' }, { to: '/reportes/valor-inventario', label: 'Valor de inventario' }, { to: '/inventario/traslados', label: 'Traslados de almacén' }, { to: '/inventario/ajustes', label: 'Ajustes de inventario' }, { to: '/inventario/listas-precios', label: 'Listas de precios' }, { to: '/inventario/almacenes', label: 'Almacenes' }, { to: '/inventario/categorias', label: 'Categorías' }, { to: '/inventario/atributos', label: 'Atributos' },
     ] },
@@ -40,6 +43,7 @@ export const SIMPLE_NAV: NavSection[] = [{ domain: 'Menú', items: [
   { to: '/servicios', label: 'Taller / Servicios', icon: <Wrench size={17} /> },
   { to: '/pos', label: 'Caja / Punto de venta', icon: <Store size={17} /> },
   { to: '/contactos', label: 'Clientes', icon: <Users size={17} /> },
+  { to: '/nomina', label: 'Nómina & RRHH', icon: <Briefcase size={17} /> },
   { to: '/fidelizacion', label: 'Club de Puntos', icon: <Gift size={17} /> },
   { to: '/inventario/items', label: 'Productos', icon: <Package size={17} /> },
   { to: '/inventario/promociones', label: 'Promociones', icon: <Tag size={17} /> },

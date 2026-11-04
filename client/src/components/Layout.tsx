@@ -164,6 +164,7 @@ export default function Layout() {
     return () => mq?.removeEventListener('change', on);
   }, []);
   const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+  const isDarkSidebar = isDark;
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
@@ -328,10 +329,10 @@ export default function Layout() {
       <aside className={`sidebar ${show ? 'show' : ''} ${mini ? 'mini' : ''}`}>
         <div className="brand">
           <Link to="/" className="brand-link" title="CUÁDRATE · Ir al tablero principal" aria-label="CUÁDRATE, ir al tablero principal">
-            <CuadrateLogo size="sm" tone={isDark ? 'dark' : 'light'} />
+            <CuadrateLogo size="sm" tone={isDarkSidebar ? 'dark' : 'light'} />
           </Link>
           <Link to="/" className="brand-mini-icon" title="CUÁDRATE · Ir al tablero principal" aria-label="CUÁDRATE, ir al tablero principal">
-            <CuadrateMark size={30} tone={isDark ? 'dark' : 'light'} />
+            <CuadrateMark size={30} tone={isDarkSidebar ? 'dark' : 'light'} />
           </Link>
           {!mini && (
             <button className="btn ghost icon sm hide-sm brand-collapse" onClick={toggleMini} aria-label="Contraer menú" title="Contraer menú lateral">

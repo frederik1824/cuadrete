@@ -11,16 +11,102 @@ import { recordActivity, touchActivity } from '../analytics/events.js';
 export const importCenter = Router();
 
 const aliases = {
-  name: ['nombre', 'name', 'razon_social', 'cliente', 'proveedor'], identification: ['identificacion', 'rnc', 'cedula', 'documento'], id_type: ['tipo_identificacion', 'tipo_documento', 'id_type'],
-  email: ['correo', 'email', 'e_mail'], phone: ['telefono', 'celular', 'phone'], address: ['direccion', 'address'],
-  reference: ['referencia', 'sku', 'codigo', 'codigo_producto', 'item'], price: ['precio', 'precio_de_venta', 'price'],
-  cost: ['costo', 'cost'], quantity: ['existencia', 'cantidad', 'stock'], warehouse: ['almacen', 'warehouse'], item_type: ['tipo_item', 'tipo_producto', 'item_type'],
-  date: ['fecha', 'date'], number: ['numero', 'numero_documento', 'factura'], balance: ['saldo', 'monto', 'balance'],
-  type: ['tipo', 'tipo_contacto'],
+  name: [
+    'nombre', 'name', 'razon_social', 'cliente', 'proveedor', 'nombre_comercial',
+    'nombre_del_cliente', 'nombre_del_proveedor', 'nombre_del_producto', 'nombre_de_la_cuenta',
+    'contacto', 'tercero', 'nombre_o_razon_social', 'nombre_razon_social', 'producto_servicio',
+    'cuenta', 'cuenta_bancaria', 'banco'
+  ],
+  identification: [
+    'identificacion', 'rnc', 'cedula', 'documento', 'numero_de_identificacion',
+    'nit', 'nit_cedula', 'identificacion_del_cliente', 'identificacion_del_proveedor',
+    'rnc_cedula', 'rnc_o_cedula', 'cedula_o_rnc', 'rnc_cliente', 'rnc_proveedor', 'cedula_rnc',
+    'no_documento', 'no_identificacion'
+  ],
+  id_type: [
+    'tipo_identificacion', 'tipo_documento', 'id_type', 'tipo_de_identificacion',
+    'tipo_de_documento', 'tipo_doc', 'tipo_id'
+  ],
+  email: [
+    'correo', 'email', 'e_mail', 'correo_electronico', 'email_contacto', 'e_mail_contacto',
+    'correo_del_cliente', 'correo_del_proveedor'
+  ],
+  phone: [
+    'telefono', 'celular', 'phone', 'telefono_1', 'telefono_2', 'telefono_principal',
+    'telefono_movil', 'movil', 'tel', 'whatsapp', 'fax'
+  ],
+  address: [
+    'direccion', 'address', 'direccion_principal', 'domicilio', 'ubicacion', 'direccion_de_entrega'
+  ],
+  city: [
+    'ciudad', 'city', 'municipio', 'provincia', 'sector', 'pais'
+  ],
+  reference: [
+    'referencia', 'sku', 'codigo', 'codigo_producto', 'item', 'codigo_de_barra',
+    'codigo_de_producto', 'referencia_sku', 'codigo_item'
+  ],
+  price: [
+    'precio', 'precio_de_venta', 'price', 'precio_1', 'precio_general', 'precio_unitario',
+    'valor_unitario', 'precio_base'
+  ],
+  cost: [
+    'costo', 'cost', 'costo_inicial', 'costo_promedio', 'costo_unitario', 'costo_de_compra'
+  ],
+  quantity: [
+    'existencia', 'cantidad', 'stock', 'inventario_inicial', 'inventario_disponible',
+    'cantidad_inicial', 'existencia_actual', 'unidades', 'stock_actual'
+  ],
+  warehouse: [
+    'almacen', 'warehouse', 'bodega', 'sucursal', 'deposito', 'almacen_principal'
+  ],
+  item_type: [
+    'tipo_item', 'tipo_producto', 'item_type', 'tipo_de_producto', 'tipo_de_item',
+    'categoria_de_producto', 'tipo', 'categoria'
+  ],
+  date: [
+    'fecha', 'date', 'fecha_de_emision', 'fecha_emision', 'fecha_de_factura',
+    'fecha_factura', 'fecha_inicial', 'fecha_de_creacion', 'fecha_apertura', 'fecha_y_hora'
+  ],
+  number: [
+    'numero', 'numero_documento', 'factura', 'numero_de_factura', 'consecutivo',
+    'folio', 'ncf', 'numero_factura', 'factura_proveedor', 'doc_numero'
+  ],
+  balance: [
+    'saldo', 'monto', 'balance', 'saldo_pendiente', 'por_cobrar', 'por_pagar',
+    'total_por_cobrar', 'total_por_pagar', 'balance_pendiente', 'saldo_inicial', 'monto_pendiente',
+    'valor', 'total'
+  ],
+  type: [
+    'tipo', 'tipo_contacto', 'tipo_de_contacto', 'es_cliente', 'es_proveedor', 'clasificacion'
+  ],
+  notes: [
+    'notas', 'nota', 'observaciones', 'observacion', 'descripcion', 'asociaciones', 'detalle'
+  ],
 };
 const normalize = (value) => String(value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s/-]+/g, '_');
 
-function parseCsv(input, mapping = {}) {
+function resolveAlias(header, kind) {
+  const norm = normalize(header);
+  if (kind === 'banks') {
+    if (['cuenta', 'nombre_de_la_cuenta', 'banco'].includes(norm)) return 'name';
+    if (['cliente', 'tercero'].includes(norm)) return 'contact';
+    if (['valor', 'monto', 'saldo', 'saldo_inicial'].includes(norm)) return 'balance';
+  }
+  if (kind === 'products') {
+    if (['producto_servicio', 'articulo', 'producto'].includes(norm)) return 'name';
+    if (['costo_promedio', 'costo_unitario', 'costo'].includes(norm)) return 'cost';
+    if (['categoria', 'tipo_producto'].includes(norm)) return 'item_type';
+    if (norm === 'total') return 'total';
+  }
+  if (kind === 'contacts') {
+    if (['nombre_razon_social', 'nombre_o_razon_social', 'cliente', 'proveedor'].includes(norm)) return 'name';
+    if (['rnc_cedula', 'rnc_o_cedula', 'cedula_o_rnc'].includes(norm)) return 'identification';
+    if (['tipo_de_identificacion', 'tipo_identificacion'].includes(norm)) return 'id_type';
+  }
+  return Object.keys(aliases).find((key) => aliases[key].includes(norm)) || norm;
+}
+
+function parseCsv(input, mapping = {}, kind = null) {
   let text = String(input || '').replace(/^\uFEFF/, '');
   if (!text.trim()) throw new HttpError(400, 'El archivo está vacío.');
   if (Buffer.byteLength(text, 'utf8') > 5 * 1024 * 1024) throw new HttpError(400, 'El archivo supera el límite de 5 MB.');
@@ -38,9 +124,18 @@ function parseCsv(input, mapping = {}) {
   row.push(value.trim()); if (row.some(Boolean)) records.push(row);
   if (records.length < 2) throw new HttpError(400, 'El archivo debe incluir encabezados y al menos una fila.');
   const headers = records[0].map(normalize);
-  const sourceColumns = headers.map((header) => Object.keys(aliases).find((key) => aliases[key].includes(header)) || header);
+  const sourceColumns = headers.map((header) => resolveAlias(header, kind));
   const columns = sourceColumns.map((key) => mapping[key] || key);
-  const rows = records.slice(1).map((cells, index) => ({ ...Object.fromEntries(columns.map((key, i) => [key, cells[i] || ''])), _row: index + 2 }));
+  const rows = records.slice(1).map((cells, index) => {
+    const entry = { _row: index + 2 };
+    for (let i = 0; i < headers.length; i++) entry[headers[i]] = cells[i] || '';
+    for (let i = 0; i < columns.length; i++) {
+      const col = columns[i];
+      const val = cells[i] || '';
+      if (!entry[col] || val) entry[col] = val;
+    }
+    return entry;
+  });
   if (rows.length > 5000) throw new HttpError(400, 'El archivo supera el límite de 5 000 filas.');
   return { rows, columns };
 }
@@ -52,16 +147,26 @@ function sourceRows(body) {
 }
 
 function rawSourceRows(body) {
-  if (typeof body.csv === 'string') return parseCsv(body.csv, body.mapping);
+  const kind = body.kind || null;
+  if (typeof body.csv === 'string') return parseCsv(body.csv, body.mapping, kind);
   if (typeof body.xlsx === 'string') {
     let rows;
     try { rows = readXlsx(Buffer.from(body.xlsx, 'base64')); } catch (error) { throw new HttpError(400, error.message); }
     if (rows.length < 2) throw new HttpError(400, 'El XLSX debe incluir encabezados y filas.');
-    const columns = rows[0].map((header) => {
-      const key = Object.keys(aliases).find((alias) => aliases[alias].includes(normalize(header))) || normalize(header);
-      return body.mapping?.[key] || key;
+    const headers = rows[0].map(normalize);
+    const sourceColumns = headers.map((header) => resolveAlias(header, kind));
+    const columns = sourceColumns.map((key) => body.mapping?.[key] || key);
+    const parsedRows = rows.slice(1).map((cells, index) => {
+      const entry = { _row: index + 2 };
+      for (let i = 0; i < headers.length; i++) entry[headers[i]] = cells[i] || '';
+      for (let i = 0; i < columns.length; i++) {
+        const col = columns[i];
+        const val = cells[i] || '';
+        if (!entry[col] || val) entry[col] = val;
+      }
+      return entry;
     });
-    return { columns, rows: rows.slice(1).map((cells, index) => ({ ...Object.fromEntries(columns.map((key, i) => [key, cells[i] || ''])), _row: index + 2 })) };
+    return { columns, rows: parsedRows };
   }
   if (Array.isArray(body.rows)) return { rows: body.rows.map((row, index) => ({ ...row, _row: index + 2 })), columns: Object.keys(body.rows[0] || {}) };
   throw new HttpError(400, 'Envía un archivo CSV o XLSX.');
@@ -80,9 +185,9 @@ function parseNumber(value) {
   return Number(text);
 }
 
-function numeric(value, label) {
+function numeric(value, label, allowNegative = false) {
   const number = parseNumber(value);
-  if (!Number.isFinite(number) || number < 0) throw new HttpError(400, `${label} debe ser un número válido.`);
+  if (!Number.isFinite(number) || (!allowNegative && number < 0)) throw new HttpError(400, `${label} debe ser un número válido.`);
   return number;
 }
 
@@ -106,21 +211,30 @@ function validateRows(cid, kind, rows) {
     const errors = [];
     const name = String(row.name || '').trim();
     if (['contacts', 'products'].includes(kind) && !name) errors.push({ column: 'name', message: 'El nombre es obligatorio.' });
-    const required = kind === 'products' ? ['price'] : kind === 'stock' ? ['reference', 'quantity'] : kind === 'banks' ? ['name', 'balance'] : ['opening_receivables', 'opening_payables'].includes(kind) ? ['identification', 'date', 'number', 'balance'] : [];
+    const required = kind === 'products' ? [] : kind === 'stock' ? ['reference', 'quantity'] : kind === 'banks' ? ['name', 'balance'] : ['opening_receivables', 'opening_payables'].includes(kind) ? ['identification', 'date', 'number', 'balance'] : [];
     for (const field of required) if (String(row[field] ?? '').trim() === '') errors.push({ column: field, message: 'Este campo es obligatorio.' });
     if (row.date && !/^\d{4}-\d{2}-\d{2}$/.test(String(row.date))) errors.push({ column: 'date', message: 'La fecha debe tener el formato AAAA-MM-DD.' });
-    if (kind === 'contacts' && row.identification && !['pasaporte', 'passport'].includes(normalize(row.id_type))) {
-      try { assertValidIdentification(row.identification, ['cedula', 'cédula'].includes(normalize(row.id_type)) || /^\d{11}$/.test(normalizeIdentification(row.identification)) ? 'Cédula' : 'RNC'); }
-      catch (error) { errors.push({ column: 'identification', message: error.message }); }
+    if (kind === 'contacts' && row.identification && !['pasaporte', 'passport', 'otro', 'final', 'consumidor_final', 'sin_identificacion', 'ninguno'].includes(normalize(row.id_type))) {
+      try {
+        const normId = normalizeIdentification(row.identification);
+        if (normId === '000000000') {
+          row.id_type = 'Otro';
+        } else {
+          assertValidIdentification(row.identification, ['cedula', 'cédula'].includes(normalize(row.id_type)) || /^\d{11}$/.test(normId) ? 'Cédula' : 'RNC');
+        }
+      } catch (error) {
+        // Una identificación inválida no se importa: alimenta los formatos 606/607. Solo el código genérico 000000000 pasa como «Otro».
+        errors.push({ column: 'identification', message: error.message });
+      }
     }
     if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) errors.push({ column: 'email', message: 'El correo no es válido.' });
     for (const field of ['price', 'cost', 'quantity', 'balance']) if (row[field] !== undefined && row[field] !== '') {
-      try { numeric(row[field], field); } catch (error) { errors.push({ column: field, message: error.message }); }
+      try { numeric(row[field], field, kind === 'banks' && field === 'balance'); } catch (error) { errors.push({ column: field, message: error.message }); }
     }
     const natural = kind === 'contacts' ? normalizeIdentification(row.identification) : String(row.reference || '').trim().toLowerCase();
-    if (natural && seen.has(natural)) errors.push({ column: kind === 'contacts' ? 'identification' : 'reference', message: 'Valor duplicado dentro del archivo.' });
-    if (natural) seen.add(natural);
-    if (kind === 'contacts' && natural && get('SELECT 1 FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification))) {
+    if (natural && natural !== '000000000' && seen.has(natural)) errors.push({ column: kind === 'contacts' ? 'identification' : 'reference', message: 'Valor duplicado dentro del archivo.' });
+    if (natural && natural !== '000000000') seen.add(natural);
+    if (kind === 'contacts' && natural && natural !== '000000000' && get('SELECT 1 FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification))) {
       row._existing = true;
     }
     if (kind === 'products' && natural && get('SELECT 1 FROM items WHERE company_id=? AND reference=?', cid, row.reference)) row._existing = true;
@@ -139,10 +253,62 @@ const templates = {
   opening_payables: ['identificacion,fecha,numero,saldo', '000000000,2026-01-01,CP-EJEMPLO,1200'],
 };
 
+const alegraTemplates = {
+  contacts: [
+    'Nombre,Tipo de identificación,Identificación,Correo electrónico,Teléfono 1,Dirección,Ciudad,Tipo',
+    'Comercial Caribe SRL,RNC,131234567,contacto@caribe.com,8095550101,"Av. 27 de Febrero #100",Santo Domingo,Cliente',
+    'Distribuidora Nacional,RNC,101000000,compras@distribuidora.com,8095550202,"Zona Industrial",Santiago,Proveedor',
+  ],
+  products: [
+    'Nombre,Referencia,Precio de venta,Costo inicial,Inventario disponible,Tipo de producto',
+    'Laptop Pro 15",LAP-001,45000,32000,10,Producto',
+    'Mouse Óptico,MOU-002,850,450,25,Producto',
+    'Servicio de Consultoría,SERV-001,2500,0,0,Servicio',
+  ],
+  opening_receivables: [
+    'Identificación del cliente,Número de factura,Fecha de emisión,Saldo pendiente',
+    '131234567,FAC-0001,2026-10-15,18500',
+  ],
+  opening_payables: [
+    'Identificación del proveedor,Número de factura,Fecha de emisión,Saldo pendiente',
+    '101000000,FAC-PROV-901,2026-10-10,12400',
+  ],
+  stock: [
+    'Referencia,Almacén,Existencia,Costo',
+    'LAP-001,Principal,10,32000',
+  ],
+  banks: [
+    'Nombre de la cuenta,Fecha,Saldo inicial',
+    'Banco Popular Dominicano,2026-10-01,150000',
+  ],
+};
+
 importCenter.get('/import-center/templates/:kind', h((req, res) => {
-  const lines = templates[req.params.kind];
+  const isAlegra = req.query.preset === 'alegra';
+  const lines = (isAlegra ? alegraTemplates[req.params.kind] : null) || templates[req.params.kind];
   if (!lines) throw new HttpError(404, 'No existe una plantilla para ese tipo de importación.');
-  res.json({ filename: `plantilla-${req.params.kind}.csv`, csv: `\uFEFF${lines.join('\n')}\n` });
+  const filename = isAlegra ? `plantilla-alegra-${req.params.kind}.csv` : `plantilla-${req.params.kind}.csv`;
+  res.json({ filename, csv: `\uFEFF${lines.join('\n')}\n` });
+}));
+
+importCenter.get('/import-center/migration-summary', h((req, res) => {
+  const contactsCount = get('SELECT COUNT(*) c FROM contacts WHERE company_id=?', req.cid)?.c || 0;
+  const clientsCount = get('SELECT COUNT(*) c FROM contacts WHERE company_id=? AND is_client=1', req.cid)?.c || 0;
+  const providersCount = get('SELECT COUNT(*) c FROM contacts WHERE company_id=? AND is_provider=1', req.cid)?.c || 0;
+  const itemsCount = get('SELECT COUNT(*) c FROM items WHERE company_id=? AND active=1', req.cid)?.c || 0;
+  const stockMovements = get('SELECT COUNT(*) c FROM inventory_movements WHERE company_id=?', req.cid)?.c || 0;
+  const receivables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM sales_docs WHERE company_id=? AND doc_type='invoice' AND notes='Documento de saldo inicial' AND status<>'void'", req.cid);
+  const payables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND notes='Documento de saldo inicial' AND status<>'void'", req.cid);
+  const banksCount = get('SELECT COUNT(*) c FROM bank_accounts WHERE company_id=? AND active=1', req.cid)?.c || 0;
+  const lastBatch = get('SELECT id,kind,filename,rows_ok,rows_skipped,created_at FROM import_batches WHERE company_id=? ORDER BY id DESC LIMIT 1', req.cid);
+  res.json({
+    contacts: { total: contactsCount, clients: clientsCount, providers: providersCount },
+    items: { total: itemsCount, stockEntries: stockMovements },
+    receivables: { count: receivables?.c || 0, total: receivables?.s || 0 },
+    payables: { count: payables?.c || 0, total: payables?.s || 0 },
+    banks: { count: banksCount },
+    lastBatch,
+  });
 }));
 
 importCenter.get('/import-center/onboarding', h((req, res) => {
@@ -178,20 +344,28 @@ function remember(batchId, cid, table, id, before = null) {
 function applyRow(cid, batchId, kind, row, userId) {
   if (kind === 'contacts') {
     const idno = normalizeIdentification(row.identification);
-    const existing = idno ? get('SELECT * FROM contacts WHERE company_id=? AND identification=?', cid, idno) : null;
-    const idType = row.id_type ? String(row.id_type).trim() : (/^\d{11}$/.test(idno) ? 'Cédula' : 'RNC');
+    const existing = idno && idno !== '000000000' ? get('SELECT * FROM contacts WHERE company_id=? AND identification=?', cid, idno) : null;
+    const idType = row.id_type ? String(row.id_type).trim() : (/^\d{11}$/.test(idno) ? 'Cédula' : (idno ? 'RNC' : 'Otro'));
     const identification = ['rnc', 'cedula'].includes(normalize(idType)) ? idno : String(row.identification || '').trim();
-    const values = { company_id: cid, name: String(row.name).trim(), id_type: idType, identification: identification || null, email: row.email || null, phone: row.phone || null, address: row.address || null, is_client: normalize(row.type) !== 'proveedor' ? 1 : 0, is_provider: normalize(row.type) === 'proveedor' ? 1 : 0 };
+    const normType = normalize(row.type);
+    const isClient = normType === 'proveedor' ? 0 : 1;
+    const isProvider = normType === 'proveedor' || normType.includes('proveedor') || normType === 'ambos' ? 1 : 0;
+    const phone = [row.phone, row.celular, row.telefono_1, row.telefono_2].filter(Boolean).map((s) => String(s).trim()).find(Boolean) || null;
+    const addressCombined = [row.address, row.city, row.municipio, row.provincia].filter(Boolean).map((s) => String(s).trim()).filter((v, i, a) => a.indexOf(v) === i).join(', ') || null;
+    const values = { company_id: cid, name: String(row.name).trim(), id_type: idType, identification: identification || null, email: row.email || null, phone, address: addressCombined, is_client: isClient, is_provider: isProvider };
     if (existing) { remember(batchId, cid, 'contacts', existing.id, existing); run('UPDATE contacts SET name=?,id_type=?,email=?,phone=?,address=?,is_client=?,is_provider=? WHERE id=? AND company_id=?', values.name, values.id_type, values.email, values.phone, values.address, values.is_client, values.is_provider, existing.id, cid); }
     else remember(batchId, cid, 'contacts', insert('contacts', values));
   } else if (kind === 'products') {
     const reference = String(row.reference || '').trim(); const existing = reference ? get('SELECT * FROM items WHERE company_id=? AND reference=?', cid, reference) : null;
     const itemType = normalize(row.item_type) === 'servicio' || normalize(row.item_type) === 'service' ? 'service' : 'product';
-    const values = { name: String(row.name).trim(), reference: reference || null, price: numeric(row.price || 0, 'Precio'), cost: numeric(row.cost || 0, 'Costo') };
-    let itemId;
-    if (existing) { itemId = existing.id; remember(batchId, cid, 'items', itemId, existing); run('UPDATE items SET name=?,price=?,cost=? WHERE id=? AND company_id=?', values.name, values.price, values.cost, itemId, cid); }
-    else { itemId = insert('items', { company_id: cid, type: itemType, track_inventory: itemType === 'product' ? 1 : 0, allow_negative: 0, ...values }); remember(batchId, cid, 'items', itemId); }
+    const cost = row.cost !== undefined && row.cost !== '' ? numeric(row.cost, 'Costo') : 0;
+    const price = row.price !== undefined && row.price !== '' ? numeric(row.price, 'Precio') : cost;
     const quantity = row.quantity ? numeric(row.quantity, 'Existencia') : 0;
+    const allowNegative = 0;
+    const values = { name: String(row.name).trim(), reference: reference || null, price, cost };
+    let itemId;
+    if (existing) { itemId = existing.id; remember(batchId, cid, 'items', itemId, existing); run('UPDATE items SET name=?,price=?,cost=?,allow_negative=MAX(allow_negative,?) WHERE id=? AND company_id=?', values.name, values.price, values.cost, allowNegative, itemId, cid); }
+    else { itemId = insert('items', { company_id: cid, type: itemType, track_inventory: itemType === 'product' ? 1 : 0, allow_negative: allowNegative, ...values }); remember(batchId, cid, 'items', itemId); }
     if (quantity > 0 && itemType === 'product' && !existing) {
       const warehouse = get('SELECT id FROM warehouses WHERE company_id=? AND is_default=1', cid);
       if (!warehouse) throw new HttpError(400, 'No existe un almacén predeterminado para registrar existencias.');
@@ -227,7 +401,9 @@ function applyRow(cid, batchId, kind, row, userId) {
   } else {
     const contact = get('SELECT id FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification));
     if (!contact) throw new HttpError(400, `No existe un cliente o proveedor con la identificación ${row.identification}.`);
-    const amount = numeric(row.balance, 'Saldo'); const date = row.date || today(); const number = String(row.number || '').trim();
+    const amount = numeric(row.balance, 'Saldo'); const date = row.date || today();
+    const ncfMatch = String(row.asociaciones || row.notes || '').match(/([BE]\d{10})/i);
+    const number = String(ncfMatch ? ncfMatch[1] : (row.number || '')).trim();
     const sales = kind === 'opening_receivables';
     const table = sales ? 'sales_docs' : 'purchase_docs';
     const existing = get(`SELECT * FROM ${table} WHERE company_id=? AND contact_id=? AND number=? AND doc_type=? AND notes='Documento de saldo inicial' AND status<>'void'`, cid, contact.id, number, sales ? 'invoice' : 'bill');

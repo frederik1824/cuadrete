@@ -24,11 +24,12 @@ export function moduleForPath(path: string): ModuleKey | 'dashboard' | null {
   if (path.startsWith('/configuracion')) return 'settings';
   if (path === '/pos' || path.startsWith('/pos/') || path.startsWith('/punto-de-venta')) return 'pos';
   if (path.startsWith('/habilitacion-facturacion-electronica')) return 'ecf';
+  if (path.startsWith('/nomina')) return 'payroll';
   return null;
 }
 export function firstAccessiblePath(user: ReturnType<typeof useAuth>['user']) {
   if (user?.role === 'admin') return '/';
-  const order: [ModuleKey, string][] = [['sales','/ingresos'],['purchases','/gastos'],['contacts','/contactos'],['inventory','/inventario'],['banks','/bancos'],['accounting','/contabilidad'],['reports','/reportes'],['settings','/configuracion'],['pos','/pos'],['fixed_assets','/contabilidad/activos-fijos'],['ecf','/habilitacion-facturacion-electronica']];
+  const order: [ModuleKey, string][] = [['sales','/ingresos'],['purchases','/gastos'],['payroll','/nomina'],['contacts','/contactos'],['inventory','/inventario'],['banks','/bancos'],['accounting','/contabilidad'],['reports','/reportes'],['settings','/configuracion'],['pos','/pos'],['fixed_assets','/contabilidad/activos-fijos'],['ecf','/habilitacion-facturacion-electronica']];
   return order.find(([key]) => canUser(user,key))?.[1] || '/pos';
 }
 export function isDashboardAccessible(user: ReturnType<typeof useAuth>['user']) {

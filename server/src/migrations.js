@@ -234,6 +234,199 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
         BEGIN SELECT RAISE(ABORT, 'CHECK modulos: ${table}'); END;`);
     }
   } },
+  { id: 10, name: 'payroll-and-hr', up(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS employees (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        first_name TEXT NOT NULL,
+        last_name TEXT NOT NULL,
+        identification_type TEXT NOT NULL DEFAULT 'Cédula' CHECK(identification_type IN ('Cédula', 'Pasaporte')),
+        identification TEXT NOT NULL,
+        nss TEXT,
+        email TEXT,
+        phone TEXT,
+        address TEXT,
+        department TEXT DEFAULT 'General',
+        job_title TEXT NOT NULL,
+        hire_date TEXT NOT NULL,
+        termination_date TEXT,
+        salary_monthly REAL NOT NULL DEFAULT 0 CHECK(salary_monthly >= 0 AND salary_monthly <= 100000000),
+        payment_frequency TEXT NOT NULL DEFAULT 'quincenal' CHECK(payment_frequency IN ('quincenal', 'mensual', 'semanal')),
+        payment_method TEXT NOT NULL DEFAULT 'transferencia' CHECK(payment_method IN ('transferencia', 'efectivo', 'cheque')),
+        bank_name TEXT,
+        bank_account_type TEXT CHECK(bank_account_type IN ('corriente', 'ahorros', NULL)),
+        bank_account_number TEXT,
+        status TEXT NOT NULL DEFAULT 'activo' CHECK(status IN ('activo', 'inactivo', 'licencia', 'liquidado')),
+        tss_exempt INTEGER NOT NULL DEFAULT 0 CHECK(tss_exempt IN (0, 1)),
+        isr_exempt INTEGER NOT NULL DEFAULT 0 CHECK(isr_exempt IN (0, 1)),
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(company_id, identification)
+      );
+      CREATE INDEX IF NOT EXISTS idx_employees_company_status ON employees(company_id, status);
+      CREATE INDEX IF NOT EXISTS idx_employees_company_dept ON employees(company_id, department);
+
+      CREATE TABLE IF NOT EXISTS payroll_periods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        name TEXT NOT NULL,
+        frequency TEXT NOT NULL DEFAULT 'quincenal' CHECK(frequency IN ('quincenal', 'mensual', 'semanal', 'extraordinaria')),
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        payment_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'approved', 'paid', 'void')),
+        total_gross REAL NOT NULL DEFAULT 0,
+        total_tss_employee REAL NOT NULL DEFAULT 0,
+        total_isr_employee REAL NOT NULL DEFAULT 0,
+        total_other_deductions REAL NOT NULL DEFAULT 0,
+        total_net REAL NOT NULL DEFAULT 0,
+        total_tss_employer REAL NOT NULL DEFAULT 0,
+        total_infotep_employer REAL NOT NULL DEFAULT 0,
+        journal_entry_id INTEGER REFERENCES journal_entries(id) ON DELETE SET NULL,
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        approved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_payroll_periods_company ON payroll_periods(company_id, start_date);
+
+      CREATE TABLE IF NOT EXISTS payroll_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        period_id INTEGER NOT NULL REFERENCES payroll_periods(id) ON DELETE CASCADE,
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        base_salary REAL NOT NULL DEFAULT 0,
+        days_worked REAL NOT NULL DEFAULT 15,
+        ordinary_salary REAL NOT NULL DEFAULT 0,
+        overtime_hours_35 REAL NOT NULL DEFAULT 0,
+        overtime_amount_35 REAL NOT NULL DEFAULT 0,
+        overtime_hours_100 REAL NOT NULL DEFAULT 0,
+        overtime_amount_100 REAL NOT NULL DEFAULT 0,
+        commissions REAL NOT NULL DEFAULT 0,
+        bonuses REAL NOT NULL DEFAULT 0,
+        other_earnings REAL NOT NULL DEFAULT 0,
+        gross_salary REAL NOT NULL DEFAULT 0,
+        sfs_employee REAL NOT NULL DEFAULT 0,
+        afp_employee REAL NOT NULL DEFAULT 0,
+        total_tss_employee REAL NOT NULL DEFAULT 0,
+        isr_employee REAL NOT NULL DEFAULT 0,
+        advance_deductions REAL NOT NULL DEFAULT 0,
+        loan_deductions REAL NOT NULL DEFAULT 0,
+        other_deductions REAL NOT NULL DEFAULT 0,
+        total_deductions REAL NOT NULL DEFAULT 0,
+        net_salary REAL NOT NULL DEFAULT 0,
+        sfs_employer REAL NOT NULL DEFAULT 0,
+        afp_employer REAL NOT NULL DEFAULT 0,
+        srl_employer REAL NOT NULL DEFAULT 0,
+        infotep_employer REAL NOT NULL DEFAULT 0,
+        total_employer_cost REAL NOT NULL DEFAULT 0,
+        notes TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_payroll_items_period ON payroll_items(period_id);
+      CREATE INDEX IF NOT EXISTS idx_payroll_items_employee ON payroll_items(employee_id);
+
+      CREATE TABLE IF NOT EXISTS payroll_novelties (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        period_id INTEGER REFERENCES payroll_periods(id),
+        type TEXT NOT NULL CHECK(type IN ('overtime_35', 'overtime_100', 'commission', 'bonus', 'other_earning', 'advance', 'deduction', 'absence')),
+        description TEXT NOT NULL,
+        hours REAL DEFAULT 0,
+        amount REAL NOT NULL DEFAULT 0,
+        applied INTEGER NOT NULL DEFAULT 0 CHECK(applied IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_payroll_novelties_emp ON payroll_novelties(company_id, employee_id, applied);
+
+      CREATE TABLE IF NOT EXISTS labor_settlements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        hire_date TEXT NOT NULL,
+        termination_date TEXT NOT NULL,
+        monthly_salary REAL NOT NULL,
+        daily_salary REAL NOT NULL,
+        reason TEXT NOT NULL CHECK(reason IN ('despido_injustificado', 'desahucio_empleador', 'desahucio_trabajador', 'dimision_justificada', 'mutuo_acuerdo')),
+        includes_preaviso INTEGER NOT NULL DEFAULT 1 CHECK(includes_preaviso IN (0, 1)),
+        days_preaviso REAL NOT NULL DEFAULT 0,
+        amount_preaviso REAL NOT NULL DEFAULT 0,
+        includes_cesantia INTEGER NOT NULL DEFAULT 1 CHECK(includes_cesantia IN (0, 1)),
+        days_cesantia REAL NOT NULL DEFAULT 0,
+        amount_cesantia REAL NOT NULL DEFAULT 0,
+        vacation_days_pending REAL NOT NULL DEFAULT 0,
+        amount_vacations REAL NOT NULL DEFAULT 0,
+        amount_christmas_salary REAL NOT NULL DEFAULT 0,
+        total_settlement REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'calculated' CHECK(status IN ('calculated', 'paid', 'void')),
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_labor_settlements_company ON labor_settlements(company_id, employee_id);
+    `);
+  } },
+  { id: 11, name: 'hr-advanced-and-tax-reports', up(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS employee_vacations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        year INTEGER NOT NULL,
+        days_entitled INTEGER NOT NULL DEFAULT 14,
+        days_taken INTEGER NOT NULL DEFAULT 0,
+        start_date TEXT,
+        end_date TEXT,
+        return_date TEXT,
+        status TEXT NOT NULL DEFAULT 'aprobada' CHECK(status IN ('solicitada', 'aprobada', 'tomada', 'cancelada')),
+        payment_status TEXT NOT NULL DEFAULT 'pendiente' CHECK(payment_status IN ('pendiente', 'pagada')),
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_employee_vacations_emp ON employee_vacations(company_id, employee_id, year);
+
+      CREATE TABLE IF NOT EXISTS employee_leaves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        type TEXT NOT NULL CHECK(type IN ('medica', 'maternidad', 'paternidad', 'duelo', 'matrimonio', 'estudio', 'sin_sueldo', 'otra')),
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        days INTEGER NOT NULL DEFAULT 1,
+        paid INTEGER NOT NULL DEFAULT 1 CHECK(paid IN (0, 1)),
+        subsidized_by_tss INTEGER NOT NULL DEFAULT 0 CHECK(subsidized_by_tss IN (0, 1)),
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_employee_leaves_emp ON employee_leaves(company_id, employee_id);
+
+      CREATE TABLE IF NOT EXISTS employee_documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        title TEXT NOT NULL,
+        document_type TEXT NOT NULL CHECK(document_type IN ('cedula', 'contrato', 'curriculum', 'titulo', 'amonestacion', 'evaluacion', 'acuerdo_confidencialidad', 'otro')),
+        file_url TEXT,
+        file_name TEXT,
+        file_size INTEGER,
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_employee_documents_emp ON employee_documents(company_id, employee_id);
+
+      CREATE TABLE IF NOT EXISTS employee_letters (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        letter_type TEXT NOT NULL CHECK(letter_type IN ('trabajo_general', 'consulado_visa', 'banco_credito', 'otra')),
+        addressed_to TEXT NOT NULL,
+        show_salary INTEGER NOT NULL DEFAULT 1 CHECK(show_salary IN (0, 1)),
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_employee_letters_emp ON employee_letters(company_id, employee_id);
+    `);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

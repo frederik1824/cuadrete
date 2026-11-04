@@ -127,6 +127,11 @@ const LATER = [
   ['3', '3105', 'Resultados acumulados', 'retained_earnings', 'equity'],
   ['6', '6101', 'Pérdida por ajuste de inventario', 'inventory_adjustment_loss', 'expense'],
   ['4', '4202', 'Ingresos por sobrantes de inventario', 'inventory_adjustment_income', 'income'],
+  ['6', '6102', 'Sueldos y salarios', 'payroll_salaries', 'expense'],
+  ['6', '6103', 'Aportes TSS patronal', 'payroll_tss_employer', 'expense'],
+  ['6', '6104', 'Aportes INFOTEP patronal', 'payroll_infotep_employer', 'expense'],
+  ['21', '2111', 'TSS e INFOTEP por pagar', 'payroll_tss_payable', 'liability'],
+  ['21', '2112', 'Sueldos y salarios por pagar', 'payroll_salaries_payable', 'liability'],
 ];
 function ensureLaterAccounts(cid) {
   for (const [parentCode, code, name, key, type] of LATER) {
@@ -399,9 +404,44 @@ function buildBankTx(cid, id) {
   return { date: t.date, description: t.description, lines: L.items };
 }
 
+function buildPayrollPeriod(cid, id) {
+  const period = get('SELECT * FROM payroll_periods WHERE id=? AND company_id=?', id, cid);
+  if (!period || period.status === 'draft' || period.status === 'void') return null;
+  ensureLaterAccounts(cid);
+  const L = new Lines();
+  const salExp = sys(cid, 'payroll_salaries') || sys(cid, 'other_expense');
+  L.dr(salExp.id, period.total_gross);
+  if (period.total_tss_employer > 0) {
+    const tssExp = sys(cid, 'payroll_tss_employer') || sys(cid, 'other_expense');
+    L.dr(tssExp.id, period.total_tss_employer);
+  }
+  if (period.total_infotep_employer > 0) {
+    const infotepExp = sys(cid, 'payroll_infotep_employer') || sys(cid, 'other_expense');
+    L.dr(infotepExp.id, period.total_infotep_employer);
+  }
+
+  const totalTssPayable = round2((period.total_tss_employee || 0) + (period.total_tss_employer || 0) + (period.total_infotep_employer || 0));
+  if (totalTssPayable > 0) {
+    const tssLiab = sys(cid, 'payroll_tss_payable') || sys(cid, 'other_tax_payable');
+    L.cr(tssLiab.id, totalTssPayable);
+  }
+  if (period.total_isr_employee > 0) {
+    const isrLiab = sys(cid, 'isr_withheld') || sys(cid, 'other_tax_payable');
+    L.cr(isrLiab.id, period.total_isr_employee);
+  }
+  if (period.total_other_deductions > 0) {
+    const otherLiab = sys(cid, 'other_tax_payable');
+    L.cr(otherLiab.id, period.total_other_deductions);
+  }
+  const netPayable = sys(cid, 'payroll_salaries_payable') || sys(cid, 'payable');
+  L.cr(netPayable.id, period.total_net);
+
+  return { date: period.payment_date || period.end_date, description: `Nómina ${period.name}`, lines: L.items };
+}
+
 const BUILDERS = {
   sales: buildSales, purchase: buildPurchase, payment: buildPayment, advance_application: buildAdvanceApplication, adjustment: buildAdjustment,
-  bank_opening: buildBankOpening, bank_tx: buildBankTx,
+  bank_opening: buildBankOpening, bank_tx: buildBankTx, payroll_period: buildPayrollPeriod,
 };
 
 /** (Re)genera el asiento de un documento. */
@@ -440,6 +480,9 @@ export function rebuildLedger(cid) {
   for (const a of all('SELECT id FROM advance_applications WHERE company_id=?', cid)) post(cid, 'advance_application', a.id);
   for (const a of all(`SELECT DISTINCT ref_id FROM inventory_movements WHERE company_id=? AND ref_type='adjustment'`, cid)) post(cid, 'adjustment', a.ref_id);
   for (const t of all(`SELECT id FROM bank_transactions WHERE company_id=? AND ref_type IN ('manual','transfer')`, cid)) post(cid, 'bank_tx', t.id);
+  for (const p of all(`SELECT id FROM payroll_periods WHERE company_id=? AND status IN ('approved','paid')`, cid)) {
+    run('UPDATE payroll_periods SET journal_entry_id=? WHERE id=? AND company_id=?', post(cid, 'payroll_period', p.id), p.id, cid);
+  }
 }
 
 /** Saldos por cuenta (incluye acumulado en grupos). */

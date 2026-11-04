@@ -50,6 +50,7 @@ const PlanPage = lazy(() => import('./pages/Plan'));
 const PublicDocPortal = lazy(() => import('./pages/PublicDocPortal').then((m) => ({ default: m.PublicDocPortal })));
 const PublicServiceTracking = lazy(() => import('./pages/PublicServiceTracking'));
 const Loyalty = lazy(() => import('./pages/Loyalty'));
+const Payroll = lazy(() => import('./pages/Payroll'));
 const ServiceOrders = lazy(() => import('./pages/ServiceOrders'));
 const Promotions = lazy(() => import('./pages/Promotions'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -154,14 +155,18 @@ export default function App() {
         <Route path="ingresos" element={<Navigate to="/ingresos/facturas" replace />} />
         <Route path="gastos" element={<Navigate to="/gastos/facturas" replace />} />
         <Route path="ingresos/pagos" element={<PaymentsList key="in" direction="in" />} />
+        <Route path="ingresos/pagos/nuevo" element={<Navigate to="/ingresos/pagos?nuevo=1" replace />} />
         <Route path="ingresos/pagos/:id" element={<PaymentView key="in" direction="in" />} />
         <Route path="gastos/pagos" element={<PaymentsList key="out" direction="out" />} />
+        <Route path="gastos/pagos/nuevo" element={<Navigate to="/gastos/pagos?nuevo=1" replace />} />
         <Route path="gastos/pagos/:id" element={<PaymentView key="out" direction="out" />} />
         <Route path="punto-de-venta" element={<PosShifts />} />
         <Route path="ingresos/anticipos" element={<AdvancesList key="ai" direction="in" />} />
         <Route path="gastos/anticipos" element={<AdvancesList key="ao" direction="out" />} />
         <Route path="contactos" element={<ContactsList />} />
         <Route path="contactos/:id" element={<ContactDetail />} />
+        <Route path="nomina/*" element={<Payroll />} />
+        <Route path="nomina" element={<Payroll />} />
         <Route path="fidelizacion" element={<Loyalty />} />
         <Route path="servicios" element={<ServiceOrders />} />
         <Route path="inventario" element={<Navigate to="/inventario/items" replace />} />

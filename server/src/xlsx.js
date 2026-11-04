@@ -46,8 +46,15 @@ function columnIndex(reference) {
   return [...letters.toUpperCase()].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 }
 
-export function readXlsx(buffer) {
+export function readXlsx(buffer, depth = 0) {
   const files = readZip(buffer);
+  if (!files.get('xl/worksheets/sheet1.xml') && depth === 0) {
+    for (const [name, content] of files) {
+      if (name.toLowerCase().endsWith('.xlsx') && !name.startsWith('__MACOSX/')) {
+        return readXlsx(content, 1);
+      }
+    }
+  }
   const sheet = files.get('xl/worksheets/sheet1.xml');
   if (!sheet) throw new Error('El XLSX no tiene una primera hoja legible.');
   const shared = files.get('xl/sharedStrings.xml');
@@ -56,14 +63,17 @@ export function readXlsx(buffer) {
   const rows = [];
   for (const match of sheet.toString().matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const row = [];
-    for (const cell of match[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
-      const ref = cell[1].match(/\br="([^"]+)"/)?.[1] || `A${rows.length + 1}`;
-      const type = cell[1].match(/\bt="([^"]+)"/)?.[1];
-      const value = cell[2].match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1] ??
-        [...cell[2].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => xmlText(t[1])).join('');
+    for (const cell of match[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = cell[1];
+      const body = cell[2] || '';
+      const ref = attrs.match(/\br="([^"]+)"/)?.[1] || `A${rows.length + 1}`;
+      const type = attrs.match(/\bt="([^"]+)"/)?.[1];
+      const value = body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1] ??
+        [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => xmlText(t[1])).join('');
       row[columnIndex(ref)] = type === 's' ? (strings[Number(value)] ?? '') : xmlText(value);
     }
-    rows.push(row.map((value) => value ?? ''));
+    const targetLength = Math.max(row.length, (rows[0] || []).length);
+    rows.push(Array.from({ length: targetLength }, (_, i) => row[i] ?? ''));
     if (rows.length > MAX_ROWS + 1) throw new Error('El XLSX supera el límite de 5 000 filas.');
   }
   if (!rows.length) throw new Error('La hoja está vacía.');

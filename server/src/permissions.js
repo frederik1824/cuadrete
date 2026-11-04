@@ -94,6 +94,7 @@ export const ROUTE_MODULES = [
   ['/api/pos', 'pos'], ['/api/inventory-adjustments', 'inventory'], ['/api/inventory-transfers', 'inventory'], ['/api/dgii', 'contacts'],
   ['/api/loyalty', 'contacts'], ['/api/service-orders', 'sales'], ['/api/promotions', 'inventory'],
   ['/api/fixed-assets', 'fixed_assets'], ['/api/ecf/wizard', 'ecf'], ['/api/ecf', 'ecf'],
+  ['/api/payroll', 'payroll'],
   ['/api/sales', 'sales'], ['/api/returns', 'sales'], ['/api/purchases', 'purchases'],
   ['/api/sellers', 'sales'], ['/api/commissions', 'reports'],
   ['/api/payment-reports', 'sales'],

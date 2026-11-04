@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
+import { LATEST_SCHEMA_VERSION } from '../src/migrations.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'devs-backup-'));
 process.env.DB_PATH = path.join(dir, 'source.db');
@@ -72,7 +73,7 @@ test('crea respaldos íntegros, aplica retención y protege la API', async (t) =
   const anchorPath = path.join(BACKUP_DIR, `${first.file}.audit-anchor.json`);
   const anchor = JSON.parse(await import('node:fs').then(({ readFileSync }) => readFileSync(anchorPath, 'utf8')));
   assert.equal(anchor.created_at, '2026-10-01T12:00:00.000Z');
-  assert.equal(anchor.schema_version, 9);
+  assert.equal(anchor.schema_version, LATEST_SCHEMA_VERSION);
   assert.equal(typeof anchor.chains[String(companyId)], 'string');
   assert.doesNotMatch(JSON.stringify(anchor), /987654|business|password/);
   const backedUp = new DatabaseSync(path.join(BACKUP_DIR, first.file), { readOnly: true });
