@@ -54,6 +54,7 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     if (!f.is_client && !f.is_provider) return setError('Marca si es cliente, proveedor o ambos.');
     if (f.identification && f.id_type === 'RNC' && !/^\d{9}$/.test(f.identification.replace(/\D/g, '')))
       return setError('El RNC debe tener 9 dígitos.');

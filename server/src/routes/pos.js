@@ -7,7 +7,7 @@ import { post } from '../ledger.js';
 import { emailSalesDocHandler, shareSalesDocHandler } from './delivery.js';
 import { requireAdmin } from './auth.js';
 import { applyCustomerAdvances, applyPromotions, enforceSaleControls, posSettings, requireSupervisor } from './pos-extra.js';
-import { assertValidIdentification } from '../dgii.js';
+import { assertValidIdentification, FISCAL_BUYER_PREFIXES } from '../dgii.js';
 import { idempotent } from '../idempotency.js';
 import { listHardCap, setTruncatedHeaders } from '../pagination.js';
 
@@ -312,8 +312,8 @@ pos.post('/sales', idempotent(), h((req, res) => {
     || get(`SELECT id FROM number_templates WHERE company_id=? AND doc_type='invoice' AND active=1 ORDER BY is_default DESC, id LIMIT 1`, req.cid)?.id;
   const template = get(`SELECT * FROM number_templates WHERE id=? AND company_id=? AND doc_type='invoice' AND active=1`, templateId, req.cid);
   if (!template) throw new HttpError(400, 'La numeración de factura no existe o está inactiva.');
-  // Crédito fiscal (B01/E31): exige un cliente con RNC o cédula, no el consumidor final.
-  if (template.is_fiscal && /^(B01|E31)/.test(template.prefix || '') && (isDefaultContact || !contact.identification))
+  // Comprobantes fiscales: exige un cliente con RNC o cédula, no el consumidor final.
+  if (FISCAL_BUYER_PREFIXES.has(String(template.prefix || '').slice(0, 3)) && (isDefaultContact || !contact.identification))
     throw new HttpError(400, 'El comprobante de crédito fiscal requiere un cliente con RNC o cédula.');
 
   const id = tx(() => {

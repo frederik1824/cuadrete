@@ -40,3 +40,14 @@ export function assertValidIdentification(value, idType = 'RNC') {
   if (!result.valid) throw new HttpError(400, 'El RNC/Cédula ingresado no es válido según el algoritmo de la DGII.');
   return result;
 }
+
+export const FISCAL_BUYER_PREFIXES = new Set(['B01', 'B14', 'B15', 'E31', 'E44', 'E45']);
+
+export function assertFiscalBuyer(template, contact) {
+  if (!FISCAL_BUYER_PREFIXES.has(String(template?.prefix || '').slice(0, 3))) return;
+  if (!String(contact?.identification ?? '').trim()
+    || !['RNC', 'Cédula', 'Cedula'].includes(contact?.id_type)
+    || !validateIdentification(contact.identification, contact.id_type).valid) {
+    throw new HttpError(400, 'Este comprobante requiere un cliente con RNC o cédula válidos. Completa los datos del cliente.', 'fiscal_buyer_required');
+  }
+}

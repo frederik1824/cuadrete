@@ -7,6 +7,8 @@ import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/doc
 import TaxPicker from '../components/TaxPicker';
 import { Combo, ErrorBox, Field, Loading, PageHeader, useConfirm, useFetch, useToast } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
+import { useCan } from '../lib/permissions';
+import { isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
 import { ContactFormModal } from './Contacts';
 import { ItemFormModal } from './Items';
 import MoreOptions from '../components/MoreOptions';
@@ -30,6 +32,11 @@ export default function DocForm({ type }: { type: string }) {
   const nav = useNavigate();
   const loc = useLocation();
   const toast = useToast();
+  const can = useCan();
+  const [editingContact, setEditingContact] = useState<any>(null);
+  const [loadingContact, setLoadingContact] = useState(false);
+  const [fiscalBuyerError, setFiscalBuyerError] = useState(false);
+  const [creditRefresh, setCreditRefresh] = useState(0);
   const { isSimple } = useUiMode();
   const kind = kindOf(type);
   const label = DOC_LABELS[type];
@@ -70,7 +77,7 @@ export default function DocForm({ type }: { type: string }) {
     } else {
       setCreditStatus(null);
     }
-  }, [isSales, f.contact_id]);
+  }, [isSales, f.contact_id, creditRefresh]);
 
   const [rets, setRets] = useState<{ key: number; retention_id: number | null; amount: string; edited: boolean }[]>([]);
   const [legacyWithholding, setLegacyWithholding] = useState(false);
@@ -288,6 +295,16 @@ export default function DocForm({ type }: { type: string }) {
 
   const docTemplates = useMemo(() => (templates || []).filter((t) => t.doc_type === type && t.active), [templates, type]);
   const contact = contacts?.find((c) => c.id === f.contact_id);
+  const fiscalTemplate = templates?.find((t) => t.id === f.template_id);
+  const needsFiscalBuyer = type === 'invoice' && ((requiresFiscalBuyer(fiscalTemplate) && !isValidFiscalBuyer(contact)) || fiscalBuyerError);
+  useEffect(() => { setFiscalBuyerError(false); }, [f.contact_id, f.template_id]);
+  const openContact = async () => {
+    if (!can('contacts', 'write') || !f.contact_id || loadingContact) return;
+    setLoadingContact(true);
+    try { setEditingContact(await api.get(`/contacts/${f.contact_id}`)); }
+    catch (err: any) { toast(err.message, 'error'); }
+    finally { setLoadingContact(false); }
+  };
   const addSelectedRemissions = () => {
     const selected = (pendingRemissions || []).filter((r) => checkedRemissions.includes(r.id));
     if (!selected.length) return;
@@ -484,6 +501,7 @@ export default function DocForm({ type }: { type: string }) {
   };
   const submit = async (e: FormEvent, draft = false) => {
     e.preventDefault();
+    if (!draft && needsFiscalBuyer) return;
     setError('');
     if (!f.contact_id && !isMinor) return fail(`Selecciona un ${isSales ? 'cliente' : 'proveedor'}.`);
     if (isMinor && !cashAccount) return fail('Selecciona la cuenta de donde sale el gasto.');
@@ -528,6 +546,7 @@ export default function DocForm({ type }: { type: string }) {
       toast(`${label.one} ${id ? 'actualizada' : 'guardada'}${saved.number ? ` · ${saved.number}` : ''}`);
       nav(`${label.path}/${saved.id}`);
     } catch (err: any) {
+      if (err.code === 'fiscal_buyer_required') setFiscalBuyerError(true);
       fail(err.message);
     } finally { setBusy(false); }
   };
@@ -603,6 +622,13 @@ export default function DocForm({ type }: { type: string }) {
                 placeholder={`Buscar ${isSales ? 'cliente' : 'proveedor'}…`}
                 onCreate={(t) => quickCreateContact(t)}
                 onCreateDetail={(t) => setContactDrawer(t)} />
+              {isSales && contact && can('contacts', 'write') &&
+                <button type="button" className="btn sm" disabled={loadingContact} onClick={openContact}>Ver / completar datos</button>}
+              {needsFiscalBuyer && <div className="alert warning" role="alert">
+                <span>Este comprobante requiere un cliente con RNC o cédula.</span>
+                {can('contacts', 'write') && <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={openContact}>Completar datos del cliente</button>}
+                {!can('contacts', 'write') && <span>Pide a un administrador que complete el RNC del cliente</span>}
+              </div>}
             </Field>
           )}
 
@@ -1090,13 +1116,22 @@ export default function DocForm({ type }: { type: string }) {
           {type === 'invoice' && (!id || f.draft) && (
             <button type="button" className="btn" disabled={busy} onClick={(e) => submit(e as any, true)}>Guardar borrador</button>
           )}
-          <button className="btn primary" data-tour="doc-save" disabled={busy}>
+          <button className="btn primary" data-tour="doc-save" disabled={busy || needsFiscalBuyer}>
             {busy ? 'Guardando…' : id && !f.draft ? 'Guardar cambios' : `Guardar ${label.one.toLowerCase()}`}
             <kbd className="shortcut-badge" title="Atajo de teclado">⌘↵</kbd>
           </button>
         </div>
       </div>
 
+      {editingContact && can('contacts', 'write') && <ContactFormModal
+        contact={editingContact} asDrawer={false} onClose={() => setEditingContact(null)}
+        onSaved={(c) => {
+          setContacts((old) => [...(old || []).filter((x) => x.id !== c.id), c]);
+          setCreditRefresh((n) => n + 1);
+          if (fiscalBuyerError) setError('');
+          setFiscalBuyerError(false);
+          setEditingContact(null);
+        }} />}
       {contactDrawer !== null && (
         <ContactFormModal
           asDrawer

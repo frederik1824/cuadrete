@@ -12,7 +12,7 @@ import {
 import { assertPeriodOpen, post } from '../ledger.js';
 import { defaultWarehouse } from '../db.js';
 import { timbreUrl } from './ecf.js';
-import { assertValidIdentification } from '../dgii.js';
+import { assertFiscalBuyer, assertValidIdentification } from '../dgii.js';
 import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
 import { idempotent } from '../idempotency.js';
 import { priceForQuantity, tierPriceForQuantity } from '../price-tiers.js';
@@ -267,6 +267,7 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
     }
     const template = resolveTemplate(cid, type, b.template_id || (type === 'invoice' ? contact.default_template_id : null));
     if (template.doc_type !== type) throw new HttpError(400, 'La numeración no corresponde al tipo de documento.');
+    if (type === 'invoice' && status !== 'draft') assertFiscalBuyer(template, contact);
     if (type === 'invoice' && template.is_fiscal && contact.identification)
       assertValidIdentification(contact.identification, contact.id_type || 'RNC');
     const number = status === 'draft' ? null : takeNumber(cid, template, date);
@@ -376,7 +377,11 @@ sales.put('/:type/:id', h((req, res) => {
           after: { contact_id: contact.id, amount: calc.total, reason: credit?.block_reason || 'Excepción explícita solicitada por administrador.' } });
       }
       status = 'open';
-      number = takeNumber(req.cid, resolveTemplate(req.cid, type, b.template_id || doc.template_id), date);
+      const template = resolveTemplate(req.cid, type, b.template_id || doc.template_id);
+      if (type === 'invoice') assertFiscalBuyer(template, contact);
+      number = takeNumber(req.cid, template, date);
+    } else if (type === 'invoice' && status !== 'draft') {
+      assertFiscalBuyer(resolveTemplate(req.cid, type, doc.template_id), contact);
     }
     if (MOVE_REF[type]) removeMovements(req.cid, MOVE_REF[type], doc.id);
     run('DELETE FROM sales_doc_lines WHERE doc_id=?', doc.id);

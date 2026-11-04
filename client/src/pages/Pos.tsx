@@ -1,3 +1,6 @@
+import { ContactFormModal } from './Contacts';
+import { useCan } from '../lib/permissions';
+import { isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -325,6 +328,16 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const [cat, setCat] = useState<number | null>(null);
   const [q, setQ] = useState('');
   const [contact, setContact] = useState<any>(null);
+  const can = useCan();
+  const [editingContact, setEditingContact] = useState<any>(null);
+  const [loadingContact, setLoadingContact] = useState(false);
+  const openContact = async () => {
+    if (!can('contacts', 'write') || !contact?.id || loadingContact) return;
+    setLoadingContact(true);
+    try { setEditingContact(await api.get(`/contacts/${contact.id}`)); }
+    catch (err: any) { toast(err.message, 'error'); }
+    finally { setLoadingContact(false); }
+  };
   const [templateId, setTemplateId] = useState<number | null>(null);
   const [modal, setModal] = useState<null | 'pay' | 'client' | 'sales' | 'cash' | 'close' | 'report' | 'sync'>(null);
   const [ticketId, setTicketId] = useState<number | null>(null);
@@ -518,7 +531,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
 
   startChargeRef.current = startCharge; holdRef.current = holdCurrent;
   const tplObj = catalog?.templates?.find((t: any) => t.id === templateId);
-  const needsRnc = !!tplObj && /^(B01|E31)/.test(tplObj.prefix || '') && (!contact || !contact.identification);
+  const needsRnc = requiresFiscalBuyer(tplObj) && (!isValidFiscalBuyer(contact) || contact?.id === register.default_contact_id);
   const contactLabel = contact ? contact.name : register.default_contact_name || 'Consumidor final';
   const done = (invoiceId: number) => {
     setCart([]); saleKey.current = newIdempotencyKey(); setContact(null); setModal(null); setTicketId(invoiceId); setGlobalDisc(null); setAuths({});
@@ -853,6 +866,9 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
               {needsRnc && (
                 <div className="pos-cart-alert warning">
                   <span>Crédito fiscal requiere cliente con RNC.</span>
+                  {can('contacts', 'write')
+                    ? <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={openContact}>Completar datos del cliente</button>
+                    : <span>Pide a un administrador que complete el RNC del cliente</span>}
                   <button type="button" className="btn sm primary" onClick={() => setModal('client')}>
                     Asignar
                   </button>
@@ -1049,6 +1065,9 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
           }}
         />
       )}
+      {editingContact && can('contacts', 'write') && <ContactFormModal
+        contact={editingContact} asDrawer={false} onClose={() => setEditingContact(null)}
+        onSaved={(c) => { setContact(c); setEditingContact(null); }} />}
       {modal === 'client' && (
         <ClientModal onClose={() => setModal(null)} onPick={(c) => {
           setContact(c); setModal(null);
