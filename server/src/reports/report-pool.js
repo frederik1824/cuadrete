@@ -18,7 +18,8 @@ export function createReportPool({
 } = {}) {
   const size = bounded(workers, 1, 1, 2);
   const maxQueue = bounded(queueMax, 32);
-  const maxCompany = bounded(companyMax, 4);
+  // El tablero simple pide receivables en cada carga y 4 producía 429 con varios usuarios de la misma empresa.
+  const maxCompany = bounded(companyMax, 8);
   const timeout = bounded(timeoutMs, 60000);
   // 256 MB deja margen para serializar reportes grandes sin retener todas las filas.
   const heap = bounded(heapMb, 256, 64, 1024);

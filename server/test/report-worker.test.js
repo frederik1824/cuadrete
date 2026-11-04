@@ -218,6 +218,23 @@ test('pool: cola llena da 503 y Retry-After', async (t) => {
   await assert.rejects(pool.run('ok', { cid: 3 }), fails(503, true));
   await Promise.all([first, second]);
 });
+test('pool: el tope por defecto acepta 8 trabajos por empresa y el noveno da 429', async (t) => {
+  const oldCompanyMax = process.env.REPORT_COMPANY_MAX;
+  delete process.env.REPORT_COMPANY_MAX;
+  t.after(() => {
+    if (oldCompanyMax === undefined) delete process.env.REPORT_COMPANY_MAX;
+    else process.env.REPORT_COMPANY_MAX = oldCompanyMax;
+  });
+  const pool = fixturePool(t, { queueMax: 32, timeoutMs: 60000 });
+  const pending = Array.from({ length: 8 }, () => pool.run('hang', { cid: 1 }).catch((error) => error));
+  await assert.rejects(pool.run('hang', { cid: 1 }), fails(429, true));
+  await pool.close();
+  for (const error of await Promise.all(pending)) {
+    assert.ok(error instanceof HttpError);
+    assert.equal(error.status, 503);
+    assert.equal(error.message, 'El servicio de reportes no está disponible.');
+  }
+});
 test('pool: tope por empresa da 429 y permite atender otra empresa', async (t) => {
   const pool = fixturePool(t, { companyMax: 2 });
   const first = pool.run('ok', { cid: 1, delay: 100 });
