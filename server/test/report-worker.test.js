@@ -211,6 +211,70 @@ test('pool: cuelgue vence con 503 y el siguiente trabajo funciona', async (t) =>
   await assert.rejects(pool.run('hang', { cid: 1 }), fails(503));
   assert.equal((await pool.run('ok', { cid: 1 })).json, '[{"cid":1}]');
 });
+function holdTermination(t, count, reject = false) {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const original = Worker.prototype.terminate;
+  const spy = t.mock.method(Worker.prototype, 'terminate', function () {
+    if (count-- <= 0) return original.call(this);
+    return gate.then(() => original.call(this)).then((code) => {
+      if (reject) throw new Error('termination rejected');
+      return code;
+    });
+  });
+  t.after(release);
+  return { release, spy };
+}
+for (const size of [1, 2]) {
+  test(`pool: terminación pendiente respeta capacidad ${size} y luego atiende la cola`, async (t) => {
+    const { release, spy } = holdTermination(t, size);
+    const pool = fixturePool(t, { workers: size, timeoutMs: 1000, queueMax: 1 });
+    const postMessage = Worker.prototype.postMessage;
+    t.mock.method(Worker.prototype, 'postMessage', function (...args) {
+      const { live, terminating } = pool.stats();
+      assert.ok(live + terminating <= size);
+      return postMessage.apply(this, args);
+    });
+    await Promise.all(Array.from({ length: size }, (_, cid) =>
+      assert.rejects(pool.run('hang', { cid }), fails(503))));
+    assert.equal(spy.mock.callCount(), size);
+    assert.deepEqual(pool.stats(), { live: 0, terminating: size, queued: 0 });
+    const next = pool.run('ok', { cid: 10 });
+    assert.deepEqual(pool.stats(), { live: 0, terminating: size, queued: 1 });
+    await assert.rejects(pool.run('ok', { cid: 11 }), fails(503, true));
+    // Modificar la instantánea no modifica los contadores del pool.
+    pool.stats().terminating = 0;
+    assert.equal(pool.stats().terminating, size);
+    release();
+    assert.equal((await next).json, '[{"cid":10}]');
+    await pool.close();
+    assert.deepEqual(pool.stats(), { live: 0, terminating: 0, queued: 0 });
+  });
+}
+test('pool: la cola vence durante la terminación y close espera a todos los workers', async (t) => {
+  const { release } = holdTermination(t, 1);
+  const pool = fixturePool(t, { timeoutMs: 100 });
+  await assert.rejects(pool.run('hang', { cid: 1 }), fails(503));
+  await assert.rejects(pool.run('ok', { cid: 2 }), fails(503));
+  assert.deepEqual(pool.stats(), { live: 0, terminating: 1, queued: 0 });
+  let closed = false;
+  const closing = pool.close().then(() => { closed = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closed, false);
+  release();
+  await closing;
+  assert.deepEqual(pool.stats(), { live: 0, terminating: 0, queued: 0 });
+});
+test('pool: terminate rechazado libera capacidad y atiende el siguiente trabajo', async (t) => {
+  const { release } = holdTermination(t, 1, true);
+  const pool = fixturePool(t, { timeoutMs: 1000 });
+  await assert.rejects(pool.run('hang', { cid: 1 }), fails(503));
+  const next = pool.run('ok', { cid: 2 });
+  assert.deepEqual(pool.stats(), { live: 0, terminating: 1, queued: 1 });
+  release();
+  assert.equal((await next).json, '[{"cid":2}]');
+  assert.equal(pool.stats().terminating, 0);
+});
 test('pool: cola llena da 503 y Retry-After', async (t) => {
   const pool = fixturePool(t, { queueMax: 1 });
   const first = pool.run('ok', { cid: 1, delay: 100 });

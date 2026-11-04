@@ -24,10 +24,21 @@ export function createReportPool({
   // 256 MB deja margen para serializar reportes grandes sin retener todas las filas.
   const heap = bounded(heapMb, 256, 64, 1024);
   const slots = new Set();
+  const terminating = new Set();
   const queue = [];
   const counts = new Map();
   let sequence = 0;
   let closed = false;
+  function terminate(slot) {
+    const pending = slot.worker.terminate();
+    terminating.add(pending);
+    const finished = () => {
+      terminating.delete(pending);
+      dispatch();
+    };
+    pending.then(finished, finished);
+    return pending;
+  }
   function settle(job, error, result) {
     clearTimeout(job.timer);
     const count = counts.get(job.params?.cid) - 1;
@@ -48,7 +59,7 @@ export function createReportPool({
     }
     if (slot.job) settle(slot.job, error);
     slot.job = null;
-    void slot.worker.terminate();
+    terminate(slot);
     dispatch();
   }
   function spawn() {
@@ -72,7 +83,7 @@ export function createReportPool({
     if (closed) return;
     while (queue.length) {
       let slot = [...slots].find((item) => !item.job);
-      if (!slot && slots.size >= size) return;
+      if (!slot && slots.size + terminating.size >= size) return;
       if (!slot) {
         try { slot = spawn(); }
         catch { settle(queue.shift(), new HttpError(500, 'No se pudo generar el reporte.')); continue; }
@@ -84,11 +95,14 @@ export function createReportPool({
     }
   }
   return {
+    stats() {
+      return { live: slots.size, terminating: terminating.size, queued: queue.length };
+    },
     run(name, params) {
       if (closed) return Promise.reject(new HttpError(503, 'El servicio de reportes no está disponible.'));
       let error;
       if ((counts.get(params?.cid) || 0) >= maxCompany) error = new HttpError(429, 'Hay demasiados reportes pendientes para esta empresa.');
-      else if (queue.length >= maxQueue && slots.size >= size && [...slots].every((slot) => slot.job)) error = new HttpError(503, 'La cola de reportes está llena. Inténtalo nuevamente.');
+      else if (queue.length >= maxQueue && slots.size + terminating.size >= size && [...slots].every((slot) => slot.job)) error = new HttpError(503, 'La cola de reportes está llena. Inténtalo nuevamente.');
       if (error) { error.retryAfter = 5; return Promise.reject(error); }
       return new Promise((resolve, reject) => {
         const job = { jobId: ++sequence, name, params, resolve, reject };
@@ -110,12 +124,15 @@ export function createReportPool({
     async close() {
       closed = true;
       for (const job of queue.splice(0)) settle(job, new HttpError(503, 'El servicio de reportes no está disponible.'));
-      const pending = [...slots].map((slot) => {
+      for (const slot of [...slots]) {
         slots.delete(slot);
         if (slot.job) settle(slot.job, new HttpError(503, 'El servicio de reportes no está disponible.'));
-        return slot.worker.terminate();
-      });
-      await Promise.all(pending);
+        slot.job = null;
+        terminate(slot);
+      }
+      const results = await Promise.allSettled([...terminating]);
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
     },
   };
 }
