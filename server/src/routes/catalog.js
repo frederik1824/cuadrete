@@ -1,3 +1,4 @@
+import { boundedAuditPayload, derivedSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
 import { all, get, insert, update, run, tx, TAX_TYPES } from '../db.js';
 import { auditLog } from '../audit-log.js';
@@ -525,6 +526,9 @@ crud('bank-accounts', 'bank_accounts',
       post(req.cid, 'bank_opening', id);
     },
     afterDelete: (req, id) => {
+      const before = boundedAuditPayload({ ...get('SELECT * FROM bank_accounts WHERE company_id=? AND id=?', req.cid, id),
+        derived: derivedSnapshot(req.cid, [{ refType: 'bank_opening', refId: id }]) });
+      auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'deleted', entity: 'bank_account', entityId: id, before });
       run(`DELETE FROM journal_entries WHERE company_id=? AND ref_type='bank_opening' AND ref_id=?`, req.cid, id);
       const b = get('SELECT ledger_account_id FROM bank_accounts WHERE id=?', id);
       run('UPDATE bank_accounts SET ledger_account_id=NULL WHERE id=?', id);

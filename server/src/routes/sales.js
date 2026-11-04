@@ -1,3 +1,4 @@
+import { boundedAuditPayload, docSnapshot, derivedSnapshot } from '../audit-snapshot.js';
 import { syncInvoicePoints } from '../loyalty-ledger.js';
 import { reviewPaymentReport } from '../payment-report-review.js';
 import { Router } from 'express';
@@ -289,12 +290,16 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
       run(`UPDATE sales_docs SET status='closed', related_id=? WHERE id=?`, docId, remission.id);
     }
     saveRetentions('sales', docId, ret.rows);
+    const removedRemissionMovements = [];
     // Documento de origen: cotización, orden o conduce convertidos en factura
     if (b.source_id && type === 'invoice') {
       const src = get(`SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type IN ('quote','order','remission')`, b.source_id, cid);
       if (src) {
         // El conduce ya descontó inventario: se traslada el movimiento a la factura
-        if (src.doc_type === 'remission' && !selectedRemissionIds.includes(src.id)) removeMovements(cid, 'remission', src.id);
+        if (src.doc_type === 'remission' && !selectedRemissionIds.includes(src.id)) {
+          removedRemissionMovements.push({ id: src.id, derived: derivedSnapshot(cid, [{ refType: 'remission', refId: src.id }]) });
+          removeMovements(cid, 'remission', src.id);
+        }
         run(`UPDATE sales_docs SET status='closed', related_id=? WHERE id=?`, docId, src.id);
       }
     }
@@ -305,7 +310,8 @@ export function createSalesDoc(cid, userId, type, b, context = {}) {
     if (type === 'credit_note') run(`UPDATE sales_docs SET status='closed' WHERE id=?`, docId);
     post(cid, 'sales', docId);
     if (!/^E\d{2}/.test(number || '')) auditLog(cid, { userId, ip: context.ip || null, action: 'created', entity: 'sales_doc', entityId: docId,
-      after: get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', docId, cid) });
+      after: boundedAuditPayload({ ...get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', docId, cid),
+        ...(removedRemissionMovements.length ? { removed_remission_movements: removedRemissionMovements } : {}) }) });
     if (overrideCredit && context.user?.role === 'admin') auditLog(cid, { userId, ip: context.ip || null, action: 'credit_override', entity: 'sales_doc', entityId: docId,
       after: { contact_id: contact.id, amount: round2(calc.total - Number(context.creditPaid || 0)), reason: creditOverrideReason || 'Excepción explícita solicitada por administrador.' } });
     if (type === 'invoice' && status !== 'draft') {
@@ -332,6 +338,7 @@ sales.put('/:type/:id', h((req, res) => {
   tx(() => {
     const doc = get('SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
+    const auditBefore = boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
     if (doc.status === 'void') throw new HttpError(400, 'No se puede editar un documento anulado.');
     if (type === 'remission' && doc.status === 'closed') throw new HttpError(400, 'El conduce ya fue facturado.');
@@ -401,8 +408,8 @@ sales.put('/:type/:id', h((req, res) => {
     if (type === 'credit_note' && doc.related_id) syncInvoicePoints(req.cid, doc.related_id, req.user.id);
     post(req.cid, 'sales', doc.id);
     if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'sales_doc', entityId: doc.id,
-      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
-      after: get('SELECT id,doc_type,number,contact_id,date,status,total FROM sales_docs WHERE id=? AND company_id=?', doc.id, req.cid) });
+      before: auditBefore,
+      after: boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) }) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));
@@ -412,6 +419,7 @@ sales.post('/:type/:id/void', h((req, res) => {
   tx(() => {
     const doc = get('SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
+    const auditBefore = boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
     if (doc.status === 'void') throw new HttpError(400, 'El documento ya está anulado.');
     if (type === 'invoice') {
@@ -436,8 +444,8 @@ sales.post('/:type/:id/void', h((req, res) => {
     if (type === 'credit_note' && doc.related_id) syncInvoicePoints(req.cid, doc.related_id, req.user.id);
     post(req.cid, 'sales', doc.id);
     if (!/^E\d{2}/.test(doc.number || '')) auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: 'sales_doc', entityId: doc.id,
-      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
-      after: { id: doc.id, doc_type: doc.doc_type, number: doc.number, contact_id: doc.contact_id, date: doc.date, status: 'void', total: doc.total } });
+      before: auditBefore,
+      after: boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) }) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));

@@ -1,3 +1,5 @@
+import { auditLog } from '../audit-log.js';
+import { boundedAuditPayload, derivedSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
 import { h, HttpError, addMovement, today } from '../lib.js';
@@ -469,6 +471,12 @@ importCenter.post('/import-center/batches/:id/undo', h((req, res) => {
   for (const row of rows) if (row.table_name === 'items' && row.action === 'created' && get('SELECT 1 FROM sales_doc_lines WHERE item_id=? UNION SELECT 1 FROM purchase_doc_lines WHERE item_id=?', row.record_id, row.record_id))
     throw new HttpError(409, 'No se puede deshacer: un artículo del lote ya se usa en documentos.');
   tx(() => {
+    const before = boundedAuditPayload({ ...batch,
+      inventory_movements: rows.filter((r) => r.table_name === 'inventory_movements' && !(r.action === 'updated' && r.before_json))
+        .map((r) => get('SELECT * FROM inventory_movements WHERE company_id=? AND id=?', req.cid, r.record_id)).filter(Boolean),
+      documents: rows.filter((r) => ['sales_docs', 'purchase_docs', 'bank_accounts'].includes(r.table_name)).map((r) => ({
+        table: r.table_name, id: r.record_id, derived: derivedSnapshot(req.cid, [{
+          refType: r.table_name === 'sales_docs' ? 'sales' : r.table_name === 'purchase_docs' ? 'purchase' : 'bank_opening', refId: r.record_id }]) })) });
     for (const row of rows) {
       if (row.action === 'updated' && row.before_json) {
         const previous = JSON.parse(row.before_json); const fields = Object.keys(previous).filter((key) => key !== 'id' && key !== 'company_id');
@@ -485,6 +493,8 @@ importCenter.post('/import-center/batches/:id/undo', h((req, res) => {
       if (row.table_name === 'bank_accounts') post(req.cid, 'bank_opening', row.record_id);
     }
     run("UPDATE import_batches SET status='undone',undone_at=datetime('now') WHERE id=? AND company_id=?", batch.id, req.cid);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'undone', entity: 'import', entityId: batch.id,
+      before, after: boundedAuditPayload({ id: batch.id, status: 'undone' }) });
   });
   res.json({ ok: true });
 }));

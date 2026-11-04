@@ -1,3 +1,4 @@
+import { boundedAuditPayload, derivedSnapshot } from '../audit-snapshot.js';
 import { atomic, boundedNumber, tenantParent, isoDate } from '../module-validation.js';
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
@@ -275,6 +276,7 @@ inventoryTransfers.post('/:id/void', h(atomic((req, res) => {
       }
     }
     // Revert all movements (both origin deduction and destination addition if received)
+    const auditBefore = boundedAuditPayload({ ...transfer, derived: derivedSnapshot(req.cid, [{ refType: 'transfer', refId: transfer.id }]) });
     removeMovements(req.cid, 'transfer', transfer.id);
 
     run("UPDATE warehouse_transfers SET status='void' WHERE id=? AND company_id=?", transfer.id, req.cid);
@@ -284,7 +286,8 @@ inventoryTransfers.post('/:id/void', h(atomic((req, res) => {
       action: 'voided',
       entity: 'warehouse_transfer',
       entityId: transfer.id,
-      after: { status: 'void', number: transfer.number },
+      before: auditBefore,
+      after: boundedAuditPayload({ status: 'void', number: transfer.number }),
     });
   });
 

@@ -9,13 +9,13 @@ export const SENSITIVE_AUDIT_KEYS = Object.freeze([
 const sensitive = new Set(SENSITIVE_AUDIT_KEYS.map((key) => key.toLowerCase()));
 const MAX_JSON_BYTES = 32 * 1024;
 
-function canonical(value) {
+export function canonical(value) {
   if (value === undefined) return 'null';
   if (Array.isArray(value)) return `[${value.map((item) => canonical(item)).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
-function redact(value, parent = '') {
+export function redact(value, parent = '') {
   if (Array.isArray(value)) return value.map((item) => redact(item, parent));
   if (!value || typeof value !== 'object') return value;
   const out = {};

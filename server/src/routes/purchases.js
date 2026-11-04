@@ -1,3 +1,4 @@
+import { boundedAuditPayload, docSnapshot, derivedSnapshot, paymentSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
 import { auditLog } from '../audit-log.js';
@@ -208,6 +209,7 @@ purchases.put('/:type/:id', h((req, res) => {
   tx(() => {
     const doc = get('SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
+    const auditBefore = boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
     if (doc.status === 'void') throw new HttpError(400, 'No se puede editar un documento anulado.');
     const busy = get(
@@ -233,8 +235,8 @@ purchases.put('/:type/:id', h((req, res) => {
     if (type === 'debit_note' && doc.related_id) recalcPurchaseDoc(doc.related_id);
     post(req.cid, 'purchase', doc.id);
     auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'updated', entity: 'purchase_doc', entityId: doc.id,
-      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
-      after: get('SELECT id,doc_type,number,ncf,contact_id,date,status,total FROM purchase_docs WHERE id=? AND company_id=?', doc.id, req.cid) });
+      before: auditBefore,
+      after: boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) }) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));
@@ -244,6 +246,7 @@ purchases.post('/:type/:id/void', h((req, res) => {
   tx(() => {
     const doc = get('SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
+    const auditBefore = boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
     if (doc.status === 'void') throw new HttpError(400, 'El documento ya está anulado.');
     if (type === 'bill') {
@@ -256,12 +259,13 @@ purchases.post('/:type/:id/void', h((req, res) => {
       // El pago del gasto menor se anula junto con el documento
       for (const p of all(`SELECT DISTINCT p.id, p.direction FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'`, doc.id)) {
         const payment = get('SELECT * FROM payments WHERE id=? AND company_id=?', p.id, req.cid);
+        const paymentBefore = boundedAuditPayload(paymentSnapshot(req.cid, p.id));
         run(`UPDATE payments SET status='void' WHERE id=?`, p.id);
         run(`DELETE FROM bank_transactions WHERE ref_type='payment_out' AND ref_id=?`, p.id);
         post(req.cid, 'payment', p.id);
         auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: payment.kind === 'advance' ? 'advance' : 'payment', entityId: p.id,
-          before: { id: payment.id, direction: payment.direction, number: payment.number, contact_id: payment.contact_id, date: payment.date, amount: payment.amount, status: payment.status },
-          after: { id: payment.id, direction: payment.direction, number: payment.number, contact_id: payment.contact_id, date: payment.date, amount: payment.amount, status: 'void' } });
+          before: paymentBefore,
+          after: boundedAuditPayload(paymentSnapshot(req.cid, p.id)) });
       }
     }
     removeMovements(req.cid, type === 'debit_note' ? 'debit_note' : 'purchase', doc.id);
@@ -271,8 +275,8 @@ purchases.post('/:type/:id/void', h((req, res) => {
     if (type === 'minor_expense') recalcPurchaseDoc(doc.id);
     post(req.cid, 'purchase', doc.id);
     auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: 'purchase_doc', entityId: doc.id,
-      before: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: doc.status, total: doc.total },
-      after: { id: doc.id, doc_type: doc.doc_type, number: doc.number, ncf: doc.ncf, contact_id: doc.contact_id, date: doc.date, status: 'void', total: doc.total } });
+      before: auditBefore,
+      after: boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) }) });
   });
   res.json(loadDoc(req.cid, req.params.id));
 }));

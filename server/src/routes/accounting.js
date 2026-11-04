@@ -1,3 +1,4 @@
+import { boundedAuditPayload, entrySnapshot, ledgerSnapshotSummary } from '../audit-snapshot.js';
 import { Router } from 'express';
 import { all, get, run, tx } from '../db.js';
 import { auditLog } from '../audit-log.js';
@@ -214,15 +215,21 @@ accounting.delete('/entries/:id', h((req, res) => {
   if (e.ref_type !== 'manual') throw new HttpError(400, 'Los asientos automáticos se modifican desde su documento de origen.');
   assertPeriodOpen(req.cid, e.date);
   tx(() => {
+    const auditBefore = boundedAuditPayload(entrySnapshot(req.cid, e.id));
     run('DELETE FROM journal_entries WHERE id=?', e.id);
     auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'deleted', entity: 'journal_entry', entityId: e.id,
-      before: { id: e.id, number: e.number, date: e.date, description: e.description, ref_type: e.ref_type } });
+      before: auditBefore });
   });
   res.json({ ok: true });
 }));
 
 accounting.post('/rebuild', requireAdmin, h((req, res) => {
-  tx(() => rebuildLedger(req.cid));
+  tx(() => {
+    const before = boundedAuditPayload(ledgerSnapshotSummary(req.cid));
+    rebuildLedger(req.cid);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'ledger_rebuilt', entity: 'ledger',
+      before, after: boundedAuditPayload(ledgerSnapshotSummary(req.cid)) });
+  });
   res.json({ ok: true });
 }));
 

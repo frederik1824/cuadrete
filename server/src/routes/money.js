@@ -1,3 +1,4 @@
+import { boundedAuditPayload, derivedSnapshot, paymentSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
@@ -168,12 +169,13 @@ money.delete('/advances/applications/:id', h((req, res) => {
   tx(() => {
     const a = get('SELECT * FROM advance_applications WHERE id=? AND company_id=?', req.params.id, req.cid);
     if (!a) throw new HttpError(404, 'Aplicación de anticipo no encontrada.');
+    const auditBefore = boundedAuditPayload({ ...a, derived: derivedSnapshot(req.cid, [{ refType: 'advance_application', refId: a.id }]) });
     run('DELETE FROM advance_applications WHERE id=?', a.id);
     run("DELETE FROM journal_entries WHERE company_id=? AND ref_type='advance_application' AND ref_id=?", req.cid, a.id);
     if (a.sales_doc_id) recalcSalesDoc(a.sales_doc_id);
     if (a.purchase_doc_id) recalcPurchaseDoc(a.purchase_doc_id);
     auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'unapplied', entity: 'advance_application', entityId: a.id,
-      before: { payment_id: a.payment_id, sales_doc_id: a.sales_doc_id, purchase_doc_id: a.purchase_doc_id, amount: a.amount } });
+      before: auditBefore });
   });
   res.json({ ok: true });
 }));
@@ -307,6 +309,7 @@ money.post('/payments/:direction/:id/void', h((req, res) => {
     assertPeriodOpen(req.cid, p.date);
     if (p.kind === 'advance' && get('SELECT 1 FROM advance_applications WHERE payment_id=?', p.id))
       throw new HttpError(400, 'Deshaz las aplicaciones del anticipo antes de anularlo.');
+    const auditBefore = boundedAuditPayload(paymentSnapshot(req.cid, p.id));
     run(`UPDATE payments SET status='void' WHERE id=?`, p.id);
     run(`DELETE FROM bank_transactions WHERE ref_type=? AND ref_id=?`, p.direction === 'in' ? 'payment_in' : 'payment_out', p.id);
     for (const a of all('SELECT * FROM payment_allocations WHERE payment_id=?', p.id)) {
@@ -315,8 +318,8 @@ money.post('/payments/:direction/:id/void', h((req, res) => {
     }
     post(req.cid, 'payment', p.id);
     auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'voided', entity: p.kind === 'advance' ? 'advance' : 'payment', entityId: p.id,
-      before: { id: p.id, direction: p.direction, number: p.number, contact_id: p.contact_id, date: p.date, amount: p.amount, status: p.status },
-      after: { id: p.id, direction: p.direction, number: p.number, contact_id: p.contact_id, date: p.date, amount: p.amount, status: 'void' } });
+      before: auditBefore,
+      after: boundedAuditPayload(paymentSnapshot(req.cid, p.id)) });
   });
   res.json(loadPayment(req.cid, req.params.id));
 }));
@@ -468,9 +471,13 @@ money.delete('/bank-transactions/:id', h((req, res) => {
   if (t.ref_type !== 'manual' && t.ref_type !== 'transfer')
     throw new HttpError(400, 'Este movimiento proviene de un pago; anula el pago para revertirlo.');
   tx(() => {
+    const auditBefore = boundedAuditPayload({ ...t, bank_transactions: t.ref_type === 'transfer'
+      ? all("SELECT * FROM bank_transactions WHERE company_id=? AND ref_type='transfer' AND ref_id=? ORDER BY id", req.cid, t.ref_id) : [t],
+      derived: derivedSnapshot(req.cid, [{ refType: 'bank_tx', refId: t.ref_type === 'transfer' ? t.ref_id : t.id }]) });
     if (t.ref_type === 'transfer') run(`DELETE FROM bank_transactions WHERE company_id=? AND ref_type='transfer' AND ref_id=?`, req.cid, t.ref_id);
     else run('DELETE FROM bank_transactions WHERE id=?', t.id);
     post(req.cid, 'bank_tx', t.ref_type === 'transfer' ? t.ref_id : t.id);
+    auditLog(req.cid, { userId: req.user.id, ip: req.ip, action: 'deleted', entity: 'bank_transaction', entityId: t.id, before: auditBefore });
   });
   res.json({ ok: true });
 }));
