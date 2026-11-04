@@ -1,8 +1,23 @@
+import { heavyQueries, idTypeCode, isrTypeCode } from '../reports/heavy-queries.js';
+import { createReportPool } from '../reports/report-pool.js';
 import { Router } from 'express';
-import { all, get } from '../db.js';
+import { all, get, dbPath } from '../db.js';
 import { h, today, round2, lineTaxes } from '../lib.js';
 import { setPageHeaders } from '../pagination.js';
 import { recordActivity, touchActivity } from '../analytics/events.js';
+
+const reportPool = createReportPool({ dbPath });
+async function runHeavyReport(name, params, res) {
+  if (process.env.REPORT_WORKER === 'off') {
+    const { rows, total } = heavyQueries[name]({ all, get }, params);
+    return { json: JSON.stringify(rows), total };
+  }
+  try { return await reportPool.run(name, params); }
+  catch (error) {
+    if (error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
+    throw error;
+  }
+}
 
 export const reports = Router();
 
@@ -178,47 +193,23 @@ reports.get('/sales-by-item', h((req, res) => {
      GROUP BY COALESCE(l.item_id, l.description) ORDER BY subtotal DESC`, req.cid, from, to));
 }));
 
-function aging(table, docType, cid) {
+reports.get('/receivables', h(async (req, res) => {
   const t = today();
-  return all(
-    `SELECT d.id, d.number, ${table === 'purchase_docs' ? 'd.ncf,' : ''} d.date, d.due_date, d.total, d.paid,
-       ROUND(d.total-d.paid,2) balance, c.name contact_name, c.id contact_id,
-       CAST(julianday(?) - julianday(d.due_date) AS INTEGER) days_overdue
-     FROM ${table} d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type=? AND d.status='open' ORDER BY c.name, d.due_date`, t, cid, docType);
-}
-
-reports.get('/receivables', h((req, res) => {
-  const total = get("SELECT COUNT(*) count FROM sales_docs WHERE company_id=? AND doc_type IN ('invoice','sales_debit_note') AND status='open'", req.cid).count;
   const paged = req.query.limit !== undefined;
   const limit = paged ? Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 1)) : null;
   const offset = paged ? Math.max(0, Number.parseInt(req.query.offset, 10) || 0) : 0;
-  // Reporte completo por defecto: no aplicar un tope silencioso.
-  const rows = all(
-    `SELECT d.id, d.number, d.date, d.due_date, d.total, d.paid,
-       ROUND(d.total-d.paid,2) balance, c.name contact_name, c.id contact_id,
-       CAST(julianday(?) - julianday(d.due_date) AS INTEGER) days_overdue
-     FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','sales_debit_note') AND d.status='open'
-     ORDER BY c.name, d.due_date${paged ? ' LIMIT ? OFFSET ?' : ''}`, today(), req.cid, ...(paged ? [limit, offset] : []));
-  if (paged) setPageHeaders(res, total);
-  res.json(rows);
+  const result = await runHeavyReport('receivables', { cid: req.cid, t, paged, limit, offset }, res);
+  if (paged) setPageHeaders(res, result.total);
+  res.type('json').send(result.json);
 }));
-reports.get('/payables', h((req, res) => {
-  const total = get("SELECT COUNT(*) count FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND status='open'", req.cid).count;
+reports.get('/payables', h(async (req, res) => {
+  const t = today();
   const paged = req.query.limit !== undefined;
   const limit = paged ? Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 1)) : null;
   const offset = paged ? Math.max(0, Number.parseInt(req.query.offset, 10) || 0) : 0;
-  // Reporte completo por defecto: no aplicar un tope silencioso.
-  const rows = paged ? all(
-    `SELECT d.id, d.number, d.ncf, d.date, d.due_date, d.total, d.paid,
-       ROUND(d.total-d.paid,2) balance, c.name contact_name, c.id contact_id,
-       CAST(julianday(?) - julianday(d.due_date) AS INTEGER) days_overdue
-     FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type='bill' AND d.status='open' ORDER BY c.name, d.due_date LIMIT ? OFFSET ?`, today(), req.cid, limit, offset)
-    : aging('purchase_docs', 'bill', req.cid);
-  if (paged) setPageHeaders(res, total);
-  res.json(rows);
+  const result = await runHeavyReport('payables', { cid: req.cid, t, paged, limit, offset }, res);
+  if (paged) setPageHeaders(res, result.total);
+  res.type('json').send(result.json);
 }));
 
 reports.get('/income-statement', h((req, res) => {
@@ -259,8 +250,6 @@ reports.get('/inventory-value', h((req, res) => {
      WHERE i.company_id=? AND i.type='product' AND i.track_inventory=1 AND i.has_variants=0 ORDER BY i.name`, ...(wh ? [wh, req.cid] : [req.cid]))
     .map((r) => ({ ...r, value: round2(r.quantity * r.cost) })));
 }));
-
-const idTypeCode = (t) => (t === 'RNC' ? '1' : t === 'Cédula' ? '2' : '3');
 
 const FISCAL_606_HEADERS = [
   'RNC o Cedula', 'Tipo Id', 'Tipo Bienes y Servicios', 'NCF', 'NCF Modificado', 'Fecha Comprobante', 'Fecha Pago',
@@ -341,81 +330,27 @@ reports.get('/fiscal/607/export', h((req, res) => {
 }));
 
 /** Formato 607 - Ventas de bienes y servicios (DGII). */
-reports.get('/dgii-607', h((req, res) => {
-  const { from, to } = range(req.query);
-  const rows = all(
-    `SELECT d.*, c.identification, c.id_type, r.number related_number,
-       (SELECT MAX(p.date) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=d.id AND p.status<>'void') last_payment
-     FROM sales_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN sales_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('draft','void')
-       AND d.number IS NOT NULL AND (d.number LIKE 'B%' OR d.number LIKE 'E%') AND d.date BETWEEN ? AND ?
-     ORDER BY d.date, d.id`, req.cid, from, to);
-  res.json(rows.map((d) => ({
-    rnc: (d.identification || '').replace(/\D/g, ''),
-    id_type: d.identification ? idTypeCode(d.id_type) : '',
-    ncf: d.number,
-    ncf_modified: ['credit_note', 'sales_debit_note'].includes(d.doc_type) ? d.related_number : '',
-    income_type: d.income_type || '01',
-    date: d.date.replace(/-/g, ''),
-    withholding_date: '',
-    amount: round2(d.subtotal - d.discount),
-    itbis: d.itbis ?? d.tax,
-    itbis_withheld: d.itbis_withheld || 0,
-    isr_withheld: d.isr_withheld || 0,
-    isc: d.isc || 0,
-    other_tax: d.other_tax || 0,
-    tip: d.tip || 0,
-    cash: d.payment_method === 'cash' ? d.total : 0,
-    credit: d.payment_method === 'credit' ? d.total : 0,
-  })));
+reports.get('/dgii-607', h(async (req, res) => {
+  const t = today();
+  const { from, to } = range({ ...req.query, to: req.query.to || t });
+  const result = await runHeavyReport('dgii-607', { cid: req.cid, t, from, to }, res);
+  res.type('json').send(result.json);
 }));
 
 /** Formato 608 - Comprobantes anulados (DGII). */
-reports.get('/dgii-608', h((req, res) => {
-  const { from, to } = range(req.query);
-  res.json(all(
-    `SELECT number ncf, replace(date,'-','') date, void_reason FROM sales_docs
-     WHERE company_id=? AND status='void' AND number IS NOT NULL AND (number LIKE 'B%' OR number LIKE 'E%') AND date BETWEEN ? AND ?
-     ORDER BY date, id`, req.cid, from, to).map((r) => ({ ...r, void_type: '04' })));
+reports.get('/dgii-608', h(async (req, res) => {
+  const t = today();
+  const { from, to } = range({ ...req.query, to: req.query.to || t });
+  const result = await runHeavyReport('dgii-608', { cid: req.cid, t, from, to }, res);
+  res.type('json').send(result.json);
 }));
 
 /** Formato 606 - Compras de bienes y servicios (DGII). */
-reports.get('/dgii-606', h((req, res) => {
-  const { from, to } = range(req.query);
-  const rows = all(
-    `SELECT d.*, c.identification, c.id_type, r.ncf related_ncf,
-       (SELECT COALESCE(SUM(CASE WHEN i.type='service' OR l.category_id IS NOT NULL THEN l.subtotal ELSE 0 END),0)
-          FROM purchase_doc_lines l LEFT JOIN items i ON i.id=l.item_id WHERE l.doc_id=d.id) services,
-       (SELECT MAX(p.date) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=d.id AND p.status<>'void') last_payment,
-       (SELECT name FROM doc_retentions WHERE doc_kind='purchase' AND doc_id=d.id AND type='ISR' LIMIT 1) isr_retention
-     FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN purchase_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type IN ('bill','debit_note','minor_expense') AND d.status<>'void' AND d.ncf IS NOT NULL AND d.date BETWEEN ? AND ?
-     ORDER BY d.date, d.id`, req.cid, from, to);
-  res.json(rows.map((d) => {
-    d.isr_type = isrTypeCode(d.isr_retention);
-    const base = round2(d.subtotal - d.discount);
-    const services = round2(Math.min(d.services, base));
-    return {
-      rnc: (d.identification || '').replace(/\D/g, ''),
-      id_type: idTypeCode(d.id_type),
-      expense_type: d.expense_type || '02',
-      ncf: d.ncf,
-      ncf_modified: d.doc_type === 'debit_note' ? d.related_ncf || '' : '',
-      date: d.date.replace(/-/g, ''),
-      payment_date: d.last_payment ? d.last_payment.replace(/-/g, '') : '',
-      services,
-      goods: round2(base - services),
-      total: base,
-      itbis: d.itbis ?? d.tax,
-      itbis_to_cost: d.itbis_to_cost || 0,
-      itbis_withheld: d.itbis_withheld,
-      isr_withheld: d.isr_withheld,
-      isc: d.isc || 0,
-      other_tax: d.other_tax || 0,
-      tip: d.tip || 0,
-      isr_type: d.isr_type || '',
-    };
-  }));
+reports.get('/dgii-606', h(async (req, res) => {
+  const t = today();
+  const { from, to } = range({ ...req.query, to: req.query.to || t });
+  const result = await runHeavyReport('dgii-606', { cid: req.cid, t, from, to }, res);
+  res.type('json').send(result.json);
 }));
 
 /** Resumen de ITBIS (base para el IT-1). */
@@ -441,21 +376,6 @@ reports.get('/itbis', h((req, res) => {
 
 
 // ======================= Reportes fiscales (v0.4) =======================
-
-/** Código de tipo de retención ISR del formato 606 según el concepto. */
-function isrTypeCode(name) {
-  if (!name) return '';
-  const n = name.toLowerCase();
-  if (n.includes('alquiler')) return '01';
-  if (n.includes('honorario')) return '02';
-  if (n.includes('presunta')) return '04';
-  if (n.includes('otras rentas')) return '03';
-  if (n.includes('jurídicas')) return '05';
-  if (n.includes('físicas')) return '06';
-  if (n.includes('estado')) return '07';
-  if (n.includes('juegos')) return '08';
-  return '';
-}
 
 const SIGN_S = `CASE WHEN d.doc_type='credit_note' THEN -1 ELSE 1 END`;
 const SIGN_P = `CASE WHEN d.doc_type='debit_note' THEN -1 ELSE 1 END`;

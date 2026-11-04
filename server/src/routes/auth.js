@@ -23,10 +23,19 @@ const attempts = new Map();
 const verifiedRequired = () => process.env.REQUIRE_EMAIL_VERIFICATION === '1';
 const platformEmails = () => new Set(String(process.env.PLATFORM_ADMIN_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 export function isPlatformAdmin(user) { return Boolean(user?.email && platformEmails().has(user.email.toLowerCase())); }
+let cachedMfaValue, cachedMfaKey, warnedMfaDevelopment = false;
 function mfaKey() {
   if (!process.env.MFA_ENCRYPTION_KEY && process.env.NODE_ENV === 'production') throw new HttpError(500, 'Falta configurar MFA_ENCRYPTION_KEY.');
-  if (!process.env.MFA_ENCRYPTION_KEY) console.warn('[MFA] MFA_ENCRYPTION_KEY no configurada; usando clave de desarrollo.');
-  return crypto.scryptSync(process.env.MFA_ENCRYPTION_KEY || 'devs-erp-mfa-development-key', 'devs-erp-mfa', 32);
+  const value = process.env.MFA_ENCRYPTION_KEY;
+  if (!value && !warnedMfaDevelopment) {
+    console.warn('[MFA] MFA_ENCRYPTION_KEY no configurada; usando clave de desarrollo.');
+    warnedMfaDevelopment = true;
+  }
+  if (!cachedMfaKey || cachedMfaValue !== value) {
+    cachedMfaKey = crypto.scryptSync(value || 'devs-erp-mfa-development-key', 'devs-erp-mfa', 32);
+    cachedMfaValue = value;
+  }
+  return cachedMfaKey;
 }
 function encryptSecret(secret) {
   const iv = crypto.randomBytes(12); const cipher = crypto.createCipheriv('aes-256-gcm', mfaKey(), iv);
