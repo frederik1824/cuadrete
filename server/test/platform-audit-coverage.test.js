@@ -26,6 +26,7 @@ const { setPlatformMailTransportForTests } = await import('../src/mailer.js');
 // Cada mutación de plataforma requiere una acción de auditoría explícita. Al añadir una ruta,
 // identifica su audit(req, 'acción') en el handler y agrega aquí método + ruta + acción.
 const WRITE_AUDIT = new Map([
+  ['POST /api/platform/rnc-registry/import', 'rnc_registry.import_started'],
   ['POST /api/platform/support/tickets/:id/messages', 'platform.support.replied'],
   ['PUT /api/platform/support/tickets/:id/status', 'platform.support.status_changed'],
   ['PUT /api/platform/support/tickets/:id/priority', 'platform.support.priority_changed'],

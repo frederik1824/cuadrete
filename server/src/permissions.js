@@ -4,6 +4,8 @@ import { MODULES, LEVELS, SYSTEM_PROFILES } from './profile-defaults.js';
 export { MODULES, LEVELS, SYSTEM_PROFILES };
 // Inventario documental: requirePermission sigue eximiendo estos prefijos en ejecución.
 export const EXEMPT_ROUTE_REGISTRY = [
+  { method: 'GET', path: '/api/platform/rnc-registry', guard: 'requirePlatformAdmin (router); MFA verificado' },
+  { method: 'POST', path: '/api/platform/rnc-registry/import', guard: 'requirePlatformAdmin (router); MFA verificado; auditoría' },
   { method: 'GET', path: '/api/tours/', guard: 'requiere sesión; progreso propio por req.user.id' },
   { method: 'PUT', path: '/api/tours/:id', guard: 'requiere sesión; progreso propio por req.user.id' },
   { method: 'GET', path: '/api/notifications/', guard: 'requiere sesión; filtra por req.cid y req.user.id' },

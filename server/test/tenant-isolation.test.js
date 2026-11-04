@@ -50,7 +50,7 @@ const ROUTE_EXEMPTIONS = new Set([
   'POST /api/public/ecf/:rnc/fe/autenticacion/api/validacioncertificado',
   'POST /api/public/ecf/:rnc/fe/autenticacion/api/validarsemilla',
   'POST /api/public/ecf/:rnc/fe/recepcion/api/ecf', 'POST /api/public/ecf/:rnc/fe/aprobacioncomercial/api/ecf',
-  'GET /api/public/docs/:token', 'GET /api/public/portal/docs/:token',
+  'GET /api/public/rnc/:rnc', 'GET /api/public/docs/:token', 'GET /api/public/portal/docs/:token',
   'POST /api/public/portal/docs/:token/payment-report', 'GET /api/public/portal/docs/:token/statement',
 ]);
 function discoveredRoutes() {
@@ -85,7 +85,7 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // Las rutas /platform/retention/... exigen requirePlatformAdmin, actúan sobre empresas de clientes a propósito,
   // excluyen la empresa interna y escriben en la bitácora.
   // Incluye las cuatro rutas autenticadas de revisión de reportes de pago del cliente.
-  assert.equal(withId.length, 191, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  assert.equal(withId.length, 192, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');

@@ -69,6 +69,60 @@ function PlatformNav() {
   );
 }
 
+type RegistryStatus = {
+  available: boolean; rows: number; source_name: string | null; imported_at: string | null;
+  skipped: Record<string, number>;
+  job: { state: 'running' | 'ok' | 'error'; rows_done: number; message: string } | null;
+};
+function RncRegistryCard() {
+  const [status, setStatus] = useState<RegistryStatus | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true; let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try { const data = await api.get<RegistryStatus>('/platform/rnc-registry'); if (active) { setStatus(data); setError(''); } }
+      catch (err: any) { if (active) setError(err.message); }
+      if (active) timer = setTimeout(load, 2000);
+    };
+    void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, []);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault(); if (!file) return;
+    setUploading(true); setError('');
+    try {
+      const response = await fetch('/api/platform/rnc-registry/import', { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${getToken()}`, 'X-File-Name': encodeURIComponent(file.name) } });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No se pudo importar el padrón.');
+      setStatus((current) => current ? { ...current, job: result } : current);
+    } catch (err: any) { setError(err.message); }
+    finally { setUploading(false); }
+  };
+  const running = uploading || status?.job?.state === 'running';
+  return <section className="card card-pad stack">
+    <h2>Padrón de RNC (DGII)</h2>
+    <p className="muted">Descarga el padrón en la web de la DGII (Consulta RNC → descargar archivo), descomprímelo y súbelo aquí. Recomendado una vez al mes.</p>
+    <div>{status ? status.available ? 'Disponible' : 'No disponible' : 'Consultando padrón…'}</div>
+    {status?.available && <dl>
+      <dt>Registros</dt><dd>{status.rows.toLocaleString('es-DO')}</dd>
+      <dt>Archivo</dt><dd style={{ overflowWrap: 'anywhere' }}>{status.source_name}</dd>
+      <dt>Fecha de importación</dt><dd>{date(status.imported_at)}</dd>
+    </dl>}
+    <form className="stack" onSubmit={submit}>
+      <label htmlFor="rnc-registry-file">Archivo CSV del padrón</label>
+      <input id="rnc-registry-file" className="input" type="file" accept=".csv" disabled={running} onChange={(event) => setFile(event.target.files?.[0] || null)} />
+      <button className="btn primary" disabled={!file || running || !status}>{uploading ? 'Subiendo…' : running ? 'Importando…' : 'Importar'}</button>
+    </form>
+    <ErrorMessage value={error} />
+    {status?.job && <div role="status" className={status.job.state === 'error' ? 'alert error' : 'muted'}>
+      {status.job.message} {status.job.state !== 'error' && `${status.job.rows_done.toLocaleString('es-DO')} filas.`}
+      {status.job.state === 'ok' && <p>Omitidas: {Object.entries(status.skipped).filter(([key]) => !['duplicates', 'invalid_date'].includes(key)).reduce((sum, [, count]) => sum + count, 0).toLocaleString('es-DO')}. Duplicadas: {status.skipped.duplicates || 0}. Fechas inválidas: {status.skipped.invalid_date || 0}.</p>}
+    </div>}
+  </section>;
+}
+
 export function PlatformOverview() {
   const [data, setData] = useState<any>(null);
   const [pendingDeletion, setPendingDeletion] = useState<any[]>([]);
@@ -95,6 +149,7 @@ export function PlatformOverview() {
 
   return (
     <section className="platform-page">
+      <RncRegistryCard />
       <div className="row between">
         <div><h1>Resumen de plataforma</h1><p className="muted">Actividad y estado de las cuentas.</p></div>
         <PlatformNav />

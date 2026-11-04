@@ -45,7 +45,7 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
     try {
       const result = await api.get<any>(`/dgii/rnc/${encodeURIComponent(identification)}`);
       const label = f.id_type === 'Cédula' ? 'Cédula válida' : 'RNC válido';
-      setLookupResult({ valid: true, text: result.name ? `${label} · ${result.status}` : `${label} · sin coincidencia local` });
+      setLookupResult({ valid: result.source !== 'dgii' || result.status === 'ACTIVO', text: result.source === 'dgii' ? (result.status === 'ACTIVO' ? `${label} · DGII: ACTIVO` : `La DGII reporta esta identificación como ${result.status}`) : result.name ? `${label} · ${result.status}` : `${label} · sin coincidencia local` });
       const name = result.commercial_name || result.name;
       if (name && (force || !String(f.name || '').trim())) set('name', name);
     } catch (e: any) {

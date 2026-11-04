@@ -1,3 +1,4 @@
+import { publicRnc } from './routes/public-rnc.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
@@ -137,6 +138,7 @@ app.get('/api/health', (_req, res) => {
 });
 app.use('/api/auth', auth);
 app.use('/api/public/ecf/:rnc', ecfReceiver);
+app.use('/api/public', publicRnc);
 app.use('/api/public', publicDocs);
 app.use('/api/public', publicLegal);
 app.use('/api/public', publicReviews);

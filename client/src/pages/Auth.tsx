@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LegalFooter } from './Legal';
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
@@ -99,6 +99,25 @@ export function Register() {
   const { register } = useAuth();
   const nav = useNavigate();
   const [f, setF] = useState({ name: '', email: '', password: '', company_name: '', rnc: '', demo: false, accept_terms: false });
+  const [registryMatch, setRegistryMatch] = useState<{ rnc: string; status: string } | null>(null);
+  useEffect(() => {
+    const rnc = f.rnc.replace(/\D/g, '');
+    setRegistryMatch(null);
+    if (!/^\d{9}$/.test(rnc)) return;
+    const remainder = 11 - [7, 9, 8, 6, 5, 4, 3, 2].reduce((sum, w, i) => sum + Number(rnc[i]) * w, 0) % 11;
+    if (Number(rnc[8]) !== (remainder === 11 ? 2 : remainder === 10 ? 1 : remainder)) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/public/rnc/${rnc}`, { signal: controller.signal }).then(async (res) => {
+        if (!res.ok) return;
+        const result = await res.json();
+        if (controller.signal.aborted || !result.found) return;
+        setRegistryMatch(result);
+        setF((current) => current.rnc.replace(/\D/g, '') === rnc && !current.company_name.trim() ? { ...current, company_name: result.name } : current);
+      }).catch(() => {});
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [f.rnc]);
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
@@ -131,6 +150,7 @@ export function Register() {
           <Field label="Tu nombre"><input className="input" required value={f.name} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Nombre de la empresa"><input className="input" required value={f.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
           <Field label="RNC" hint="Opcional, puedes agregarlo luego"><input className="input" value={f.rnc} onChange={(e) => set('rnc', e.target.value)} /></Field>
+          {registryMatch?.rnc === f.rnc.replace(/\D/g, '') && <p className={registryMatch.status === 'ACTIVO' ? 'muted small' : 'alert warning'} role="status">{registryMatch.status === 'ACTIVO' ? 'DGII: ACTIVO' : `La DGII reporta este RNC como ${registryMatch.status}`}</p>}
           <Field label="Correo electrónico"><input className="input" type="email" autoComplete="email" required value={f.email} onChange={(e) => set('email', e.target.value)} /></Field>
           <Field label="Contraseña" hint="Mínimo 8 caracteres"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={f.password} onChange={(e) => set('password', e.target.value)} /></Field>
           <Field label="Confirmar contraseña"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>

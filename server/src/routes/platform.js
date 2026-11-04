@@ -1,3 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { registryPath, registryStatus, registryJob, reserveImport, failImport, importRegistry } from '../rnc-registry.js';
 import { Router } from 'express';
 import { all, get, insert, run } from '../db.js';
 import { h, HttpError } from '../lib.js';
@@ -7,6 +13,45 @@ import { audit, requirePlatformAdmin } from './auth.js';
 export const platform = Router();
 export const support = Router();
 platform.use(requirePlatformAdmin);
+
+platform.get('/rnc-registry', h((_req, res) => res.json({ ...registryStatus(), job: registryJob() })));
+platform.post('/rnc-registry/import', h(async (req, res) => {
+  if (!req.is('application/octet-stream')) throw new HttpError(415, 'Sube el CSV como application/octet-stream.');
+  reserveImport();
+  let input;
+  try {
+    const configured = Number(process.env.RNC_REGISTRY_MAX_MB ?? 300);
+    const maximum = (Number.isFinite(configured) && configured > 0 ? configured : 300) * 1024 * 1024;
+    if (Number(req.headers['content-length']) > maximum) throw new HttpError(413, 'El archivo supera el tamaño máximo permitido.');
+    const destination = registryPath();
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    input = `${destination}.${crypto.randomUUID()}.upload`;
+    let size = 0;
+    const counter = new Transform({ transform(chunk, _encoding, callback) {
+      size += chunk.length;
+      callback(size > maximum ? new HttpError(413, 'El archivo supera el tamaño máximo permitido.') : null, chunk);
+    } });
+    // Keep the request socket alive so a streamed oversize upload receives its 413.
+    req.pipe(counter);
+    const abort = () => counter.destroy(new HttpError(400, 'La carga fue interrumpida.'));
+    req.once('aborted', abort); req.once('error', abort);
+    try { await pipeline(counter, fs.createWriteStream(input, { flags: 'wx', mode: 0o600 })); }
+    finally { req.unpipe(counter); req.removeListener('aborted', abort); req.removeListener('error', abort); req.resume(); }
+    let filename = String(req.headers['x-file-name'] || 'padron.csv');
+    try { filename = decodeURIComponent(filename); } catch { /* plain header */ }
+    const sourceName = path.basename(filename.replaceAll('\\', '/')).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 180) || 'padron.csv';
+    audit(req, 'rnc_registry.import_started', null, { rows: 0, skipped: {} });
+    const state = importRegistry({ input, sourceName, importedBy: req.user.id,
+      onFinished: (result) => audit(req, 'rnc_registry.import_finished', null, result) });
+    res.status(202).json(state);
+  } catch (error) {
+    if (input) fs.rmSync(input, { force: true });
+    const message = error instanceof HttpError ? error.message : 'No se pudo recibir el archivo.';
+    failImport(message);
+    throw new HttpError(error instanceof HttpError ? error.status : 500, message);
+  }
+}));
+
 
 function sendMail(message) {
   sendPlatformMail(message).catch((error) => console.error('[correo de plataforma] no se pudo enviar:', error.message));

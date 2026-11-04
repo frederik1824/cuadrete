@@ -494,6 +494,30 @@ function CompanyTab() {
   const [logoBusy, setLogoBusy] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const [registryMatch, setRegistryMatch] = useState<any>(null);
+  useEffect(() => {
+    const rnc = String(f?.rnc || '').replace(/\D/g, '');
+    setRegistryMatch(null);
+    let valid = false;
+    if (/^\d{9}$/.test(rnc)) {
+      const check = 11 - [7, 9, 8, 6, 5, 4, 3, 2].reduce((sum, w, i) => sum + Number(rnc[i]) * w, 0) % 11;
+      valid = Number(rnc[8]) === (check === 11 ? 2 : check === 10 ? 1 : check);
+    } else if (/^\d{11}$/.test(rnc)) {
+      let sum = 0;
+      for (let i = 0; i < 10; i++) { const n = Number(rnc[i]) * (i % 2 ? 2 : 1); sum += n > 9 ? n - 9 : n; }
+      valid = (10 - sum % 10) % 10 === Number(rnc[10]);
+    }
+    if (!valid) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      api.get(`/dgii/rnc/${rnc}`).then((result) => {
+        if (!active || result.source !== 'dgii') return;
+        setRegistryMatch(result);
+        setF((current: any) => String(current?.rnc || '').replace(/\D/g, '') === rnc && !String(current?.name || '').trim() ? { ...current, name: result.name } : current);
+      }).catch(() => {});
+    }, 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [f?.rnc]);
   useEffect(() => { if (data) setF(data); }, [data]);
   if (!f) return <Loading />;
 
@@ -557,6 +581,12 @@ function CompanyTab() {
               placeholder="130123456"
             />
           </Field>
+          {registryMatch?.rnc === String(f.rnc || '').replace(/\D/g, '') && <div className="span2 stack" role="status">
+            <strong>DGII: {registryMatch.name}</strong>
+            <span className={registryMatch.status === 'ACTIVO' ? 'muted small' : 'alert warning'}>{registryMatch.status === 'ACTIVO' ? 'Estado: ACTIVO' : `La DGII reporta este RNC como ${registryMatch.status}`}</span>
+            <span className="small">Régimen: {registryMatch.regime || '—'} · Actividad: {registryMatch.activity || '—'}</span>
+            {String(f.name || '').trim() !== registryMatch.name && <button type="button" className="btn" onClick={() => set('name', registryMatch.name)}>Usar la razón social de la DGII</button>}
+          </div>}
           <Field label="Régimen de tributación">
             <select className="input" value={f.regime || 'Ordinario'} onChange={(e) => set('regime', e.target.value)}>
               <option>Ordinario</option>
