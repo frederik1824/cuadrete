@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 /**
  * Facturación electrónica (e-CF) — República Dominicana.
  *
@@ -109,7 +110,7 @@ export function buildXml(cid, docId, signDate) {
     `SELECT d.*, c.name c_name, c.identification c_id, c.id_type c_type, c.address c_address, c.email c_email,
        t.valid_until, r.number r_number, r.date r_date
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN number_templates t ON t.id=d.template_id
-     LEFT JOIN sales_docs r ON r.id=d.related_id WHERE d.id=? AND d.company_id=?`, docId, cid);
+     LEFT JOIN sales_docs r ON r.id=d.related_id WHERE d.${NOT_OPENING} AND d.id=? AND d.company_id=?`, docId, cid);
   if (!d) throw new HttpError(404, 'Documento no encontrado.');
   if (!d.number || !/^E\d{12}$/.test(d.number)) throw new HttpError(400, 'El documento no tiene una numeración e-CF (E31, E32, E34…).');
   const company = get('SELECT * FROM companies WHERE id=?', cid);
@@ -357,7 +358,7 @@ ecf.post('/inbox/approve', h((req, res) => {
 
 // ---------- Operaciones sobre un comprobante ----------
 function docOf(cid, id) {
-  const d = get('SELECT * FROM sales_docs WHERE id=? AND company_id=?', id, cid);
+  const d = get(`SELECT * FROM sales_docs WHERE ${NOT_OPENING} AND id=? AND company_id=?`, id, cid);
   if (!d || !d.ecf_status) throw new HttpError(404, 'El documento no es un comprobante electrónico.');
   if (d.status === 'draft' || d.status === 'void') throw new HttpError(400, 'El documento está en borrador o anulado.');
   return d;

@@ -85,23 +85,25 @@ test('import center: XLSX, validación sin escritura, confirmación, deshacer y 
   const opening = { kind: 'opening_receivables', rows: [{ identification: contact.identification, date: '2026-01-01', number: 'SALDO-1', balance: 200 }] };
   const openingResult = await request('/import-center/confirm', 'POST', opening);
   assert.equal(openingResult.status, 201, openingResult.data);
-  const doc = get("SELECT * FROM sales_docs WHERE company_id=? AND number='SALDO-1'", companyId);
-  assert.equal(doc.total, 200);
-  assert.ok(get("SELECT id FROM journal_entries WHERE company_id=? AND ref_type='sales' AND ref_id=?", companyId, doc.id));
-  assert.equal(get('SELECT COUNT(*) n FROM inventory_movements WHERE company_id=? AND ref_type=?', companyId, 'sales').n, 0);
+  const openingId = JSON.parse(openingResult.data).opening_batch_id;
+  const batch = get('SELECT * FROM opening_balance_batches WHERE company_id=? AND id=?', companyId, openingId);
+  assert.equal(batch.status, 'draft');
+  assert.equal(JSON.parse(batch.draft_lines_json)[0].balance, 200);
+  assert.equal(get('SELECT COUNT(*) n FROM sales_docs WHERE opening_batch_id=?', openingId).n, 0);
   const repeatedOpening = await request('/import-center/confirm', 'POST', { ...opening, rows: [{ ...opening.rows[0], balance: 220 }] });
   assert.equal(repeatedOpening.status, 201);
-  assert.equal(get("SELECT COUNT(*) n FROM sales_docs WHERE company_id=? AND number='SALDO-1'", companyId).n, 1);
-  assert.equal(get("SELECT total FROM sales_docs WHERE company_id=? AND number='SALDO-1'", companyId).total, 220);
+  const repeatedId = JSON.parse(repeatedOpening.data).opening_batch_id;
   assert.equal((await request(`/import-center/batches/${JSON.parse(repeatedOpening.data).id}/undo`, 'POST', {})).status, 200);
-  assert.equal(get("SELECT total FROM sales_docs WHERE company_id=? AND number='SALDO-1'", companyId).total, 200);
+  assert.equal(get('SELECT id FROM opening_balance_batches WHERE id=?', repeatedId), undefined);
+  assert.equal((await request(`/opening-balances/batches/${openingId}/confirm`, 'POST', {})).status, 200);
+  assert.equal((await request(`/import-center/batches/${JSON.parse(openingResult.data).id}/undo`, 'POST', {})).status, 409);
 
   const providerId = (await import('../src/db.js')).insert('contacts', { company_id: companyId, name: 'Proveedor apertura', id_type: 'RNC', identification: '101010632', is_client: 0, is_provider: 1 });
   const payable = await request('/import-center/confirm', 'POST', { kind: 'opening_payables', rows: [{ identification: '101010632', date: '2026-01-01', number: 'SALDO-CP-1', balance: 75 }] });
   assert.equal(payable.status, 201, payable.data);
-  const bill = get("SELECT * FROM purchase_docs WHERE company_id=? AND number='SALDO-CP-1'", companyId);
-  assert.equal(bill.contact_id, providerId);
-  assert.ok(get("SELECT id FROM journal_entries WHERE company_id=? AND ref_type='purchase' AND ref_id=?", companyId, bill.id));
+  const payableId = JSON.parse(payable.data).opening_batch_id;
+  assert.equal(get('SELECT COUNT(*) n FROM purchase_docs WHERE opening_batch_id=?', payableId).n, 0);
+  assert.equal(JSON.parse(get('SELECT draft_lines_json FROM opening_balance_batches WHERE id=?', payableId).draft_lines_json)[0].contact_id, providerId);
 
   const stock = await request('/import-center/confirm', 'POST', { kind: 'stock', rows: [{ reference: 'CAF-1', warehouse: 'Principal', quantity: 4, cost: 3 }] });
   assert.equal(stock.status, 201, stock.data);

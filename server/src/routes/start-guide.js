@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { Router } from 'express';
 import { get } from '../db.js';
 import { h } from '../lib.js';
@@ -34,7 +35,7 @@ function stepStatus(companyId) {
   return {
     configure: Boolean(String(company?.rnc || '').trim()),
     product: Boolean(get('SELECT 1 FROM items WHERE company_id=? LIMIT 1', companyId)),
-    sale: Boolean(get(`SELECT 1 FROM sales_docs WHERE company_id=? AND doc_type='invoice'
+    sale: Boolean(get(`SELECT 1 FROM sales_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type='invoice'
       AND status NOT IN ('draft','void') LIMIT 1`, companyId)),
   };
 }

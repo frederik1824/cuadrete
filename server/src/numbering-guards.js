@@ -1,7 +1,8 @@
+import { NOT_OPENING } from './lib/opening.js';
 const INDEXES = [
   {
     index: 'idx_uq_sales_docs_number', table: 'sales_docs', columns: 'company_id, doc_type, number',
-    where: "number IS NOT NULL AND number <> '' AND status <> 'void' AND COALESCE(notes,'') <> 'Documento de saldo inicial'",
+    where: `number IS NOT NULL AND number <> '' AND status <> 'void' AND ${NOT_OPENING}`,
     group: 'company_id, doc_type, number',
   },
   {
@@ -19,7 +20,11 @@ const INDEXES = [
 export async function ensureUniqueNumberingIndexes(database, { log = console } = {}) {
   const result = { created: [], skipped: [], existing: [] };
   for (const spec of INDEXES) {
-    const present = database.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?").get(spec.index);
+    let present = database.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name=?").get(spec.index);
+    if (present && spec.table === 'sales_docs' && !present.sql.includes('opening_batch_id')) {
+      database.exec(`DROP INDEX ${spec.index}`);
+      present = null;
+    }
     if (present) {
       result.existing.push(spec.index);
       continue;

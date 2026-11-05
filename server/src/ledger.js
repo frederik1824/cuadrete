@@ -251,9 +251,22 @@ class Lines {
 const SALES_LABEL = { invoice: 'Factura de venta', credit_note: 'Nota de crédito', sales_debit_note: 'Nota de débito de venta' };
 const PURCH_LABEL = { bill: 'Factura de proveedor', debit_note: 'Nota débito de proveedor', minor_expense: 'Gasto menor' };
 
+function buildOpening(cid, d, kind, normalType) {
+  const batch = get('SELECT * FROM opening_balance_batches WHERE id=? AND company_id=? AND kind=?', d.opening_batch_id, cid, kind);
+  const counter = batch && get('SELECT * FROM accounts WHERE id=? AND company_id=?', batch.counter_account_id, cid);
+  if (!batch || counter?.type !== 'equity' || batch.control_account_id !== sys(cid, kind).id)
+    throw new HttpError(400, 'Cuentas de apertura inválidas.');
+  const L = new Lines();
+  const debitControl = (kind === 'receivable') === (d.doc_type === normalType);
+  L[debitControl ? 'dr' : 'cr'](batch.control_account_id, d.total, { contact_id: d.contact_id });
+  L[debitControl ? 'cr' : 'dr'](batch.counter_account_id, d.total);
+  return { date: d.date, description: `Saldo inicial ${d.number} - ${d.contact_name}`, lines: L.items };
+}
+
 function buildSales(cid, id) {
   const d = get('SELECT d.*, c.name contact_name FROM sales_docs d JOIN contacts c ON c.id=d.contact_id WHERE d.id=? AND d.company_id=?', id, cid);
   if (!d || !['invoice', 'credit_note', 'sales_debit_note'].includes(d.doc_type) || ['void', 'draft'].includes(d.status)) return null;
+  if (d.opening_batch_id) return buildOpening(cid, d, 'receivable', 'invoice');
   const L = new Lines();
   const net = round2(d.subtotal - d.discount);
   const cost = round2(Math.abs(get(
@@ -284,6 +297,7 @@ function buildSales(cid, id) {
 function buildPurchase(cid, id) {
   const d = get('SELECT d.*, c.name contact_name FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id WHERE d.id=? AND d.company_id=?', id, cid);
   if (!d || !['bill', 'debit_note', 'minor_expense'].includes(d.doc_type) || d.status === 'void') return null;
+  if (d.opening_batch_id) return buildOpening(cid, d, 'payable', 'bill');
   const L = new Lines();
   const sign = d.doc_type === 'debit_note' ? -1 : 1;
   const ctx = { contact_id: d.contact_id };

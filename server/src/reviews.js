@@ -1,3 +1,4 @@
+import { NOT_OPENING } from './lib/opening.js';
 import { Router } from 'express';
 import { all, get, insert, run, tx } from './db.js';
 import { h, HttpError } from './lib.js';
@@ -44,9 +45,9 @@ function hostsPlatformAdmin(companyId) {
 
 function hasRealActivity(companyId) {
   return Boolean(get(`SELECT 1 FROM sales_docs
-    WHERE company_id=? AND doc_type IN ('invoice', 'sales_debit_note') AND status NOT IN ('draft', 'void')
+    WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('invoice', 'sales_debit_note') AND status NOT IN ('draft', 'void')
     UNION SELECT 1 FROM purchase_docs
-    WHERE company_id=? AND doc_type IN ('bill', 'minor_expense') AND status NOT IN ('draft', 'void')
+    WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('bill', 'minor_expense') AND status NOT IN ('draft', 'void')
     LIMIT 1`, companyId, companyId));
 }
 

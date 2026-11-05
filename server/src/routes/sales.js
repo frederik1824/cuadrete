@@ -197,6 +197,8 @@ function checkRef(cid, table, id, label) {
 }
 
 function validateBody(cid, type, b) {
+  if (['credit_note', 'sales_debit_note'].includes(type) && b.related_id && get('SELECT opening_batch_id FROM sales_docs WHERE company_id=? AND id=?', cid, b.related_id)?.opening_batch_id)
+    throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
   const contact = get('SELECT * FROM contacts WHERE id=? AND company_id=?', b.contact_id, cid);
   if (!contact) throw new HttpError(400, 'Selecciona un cliente.');
   const date = b.date || today();
@@ -338,6 +340,7 @@ sales.put('/:type/:id', h((req, res) => {
   const b = req.body || {};
   tx(() => {
     const doc = get('SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+    if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
     const auditBefore = boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
@@ -423,6 +426,7 @@ sales.post('/:type/:id/void', h((req, res) => {
   const type = checkType(req.params.type);
   tx(() => {
     const doc = get('SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+    if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
     const auditBefore = boundedAuditPayload({ ...docSnapshot('sales_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [MOVE_REF[type], 'sales'].filter(Boolean).map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
@@ -458,6 +462,7 @@ sales.post('/:type/:id/void', h((req, res) => {
 sales.delete('/:type/:id', h((req, res) => {
   const type = checkType(req.params.type);
   const doc = get('SELECT * FROM sales_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+  if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
   if (!doc) throw new HttpError(404, 'Documento no encontrado.');
   if (doc.status !== 'draft' && type !== 'quote' && type !== 'order' && !(type === 'remission' && doc.status === 'void'))
     throw new HttpError(400, 'Solo se pueden eliminar borradores, cotizaciones u órdenes. Anula el documento en su lugar.');

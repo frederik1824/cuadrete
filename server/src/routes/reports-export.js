@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, today, round2 } from '../lib.js';
@@ -26,7 +27,7 @@ exportReports.get('/export/invoices', h((req, res) => {
   const to = String(req.query.to || today());
   const status = String(req.query.status || '');
   const contactId = req.query.contact_id ? Number(req.query.contact_id) : null;
-  const filters = ["d.company_id=?", "d.doc_type='invoice'", 'd.date BETWEEN ? AND ?'];
+  const filters = [`d.${NOT_OPENING}`, "d.company_id=?", "d.doc_type='invoice'", 'd.date BETWEEN ? AND ?'];
   const params = [req.cid, from, to];
   if (status === 'void' || status === 'draft') {
     filters.push('d.status=?');
@@ -72,7 +73,7 @@ exportReports.get('/accountant-summary', h((req, res) => {
   const sales = get(
     `SELECT COALESCE(SUM(CASE WHEN doc_type='credit_note' THEN -1 ELSE 1 END * (subtotal-discount)),0) sales_net,
        COALESCE(SUM(CASE WHEN doc_type='credit_note' THEN -1 ELSE 1 END * COALESCE(itbis,tax,0)),0) itbis_charged
-     FROM sales_docs WHERE company_id=? AND doc_type IN ('invoice','credit_note','sales_debit_note')
+     FROM sales_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('invoice','credit_note','sales_debit_note')
        AND status NOT IN ('void','draft') AND date BETWEEN ? AND ?`, cid, from, to,
   );
   const salesRetentions = get(
@@ -84,7 +85,7 @@ exportReports.get('/accountant-summary', h((req, res) => {
     `SELECT COALESCE(SUM(CASE WHEN doc_type='debit_note' THEN -1 ELSE 1 END * (subtotal-discount)),0) purchases,
        COALESCE(SUM(CASE WHEN doc_type='debit_note' THEN -1 ELSE 1 END * COALESCE(itbis,tax,0)),0) itbis_paid,
        COALESCE(SUM(COALESCE(itbis_withheld,0)+COALESCE(isr_withheld,0)),0) retentions_made
-     FROM purchase_docs WHERE company_id=? AND doc_type IN ('bill','minor_expense','debit_note')
+     FROM purchase_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('bill','minor_expense','debit_note')
        AND status<>'void' AND date BETWEEN ? AND ?`, cid, from, to,
   );
   const balances = get(

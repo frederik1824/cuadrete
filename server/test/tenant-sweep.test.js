@@ -76,6 +76,9 @@ test('barrido entre empresas: ids ajenos en rutas, sin fugas, sin escrituras cru
   const aContact = get('SELECT id FROM contacts WHERE company_id=? AND is_client=1 LIMIT 1', cidA).id;
   const aProvider = get('SELECT id FROM contacts WHERE company_id=? AND is_provider=1 LIMIT 1', cidA).id;
   const aBank = get('SELECT id FROM bank_accounts WHERE company_id=? LIMIT 1', cidA).id;
+  insert('opening_balance_batches', { company_id: cidA, kind: 'receivable', cut_off_date: '2026-01-01',
+    control_account_id: get("SELECT id FROM accounts WHERE company_id=? AND system_key='receivable'", cidA).id,
+    counter_account_id: get("SELECT id FROM accounts WHERE company_id=? AND system_key='opening'", cidA).id, notes: 'MARCA-APERTURA-A' });
   insert('sales_docs', { company_id: cidA, doc_type: 'invoice', number: 'MARCA-FACT-A', contact_id: aContact, date: '2025-01-01', status: 'open', subtotal: 10, tax: 0, total: 10, paid: 0 });
   insert('purchase_docs', { company_id: cidA, doc_type: 'bill', number: 'MARCA-COMPRA-A', contact_id: aProvider, date: '2025-01-01', status: 'open', subtotal: 10, tax: 0, total: 10, paid: 0 });
   insert('bank_transactions', { company_id: cidA, account_id: aBank, date: '2025-01-01', description: 'MARCA-MOV-A', amount: 9, ref_type: 'manual', reconciled: 0 });

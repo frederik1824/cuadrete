@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { heavyQueries, idTypeCode, isrTypeCode } from '../reports/heavy-queries.js';
 import { createReportPool } from '../reports/report-pool.js';
 import { Router } from 'express';
@@ -46,10 +47,10 @@ reports.get('/dashboard', h((req, res) => {
   const from = monthStart();
   const salesMonth = get(
     `SELECT COALESCE(SUM(${NET_SALES} * (d.subtotal - d.discount)),0) v FROM sales_docs d
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
     cid, from, t).v;
   const expensesMonth = get(
-    `SELECT COALESCE(SUM(subtotal - discount),0) v FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND status<>'void' AND date BETWEEN ? AND ?`,
+    `SELECT COALESCE(SUM(subtotal - discount),0) v FROM purchase_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type='bill' AND status<>'void' AND date BETWEEN ? AND ?`,
     cid, from, t).v + get(
     `SELECT COALESCE(SUM(a.amount),0) v FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
      WHERE p.company_id=? AND p.status<>'void' AND a.category_id IS NOT NULL AND p.date BETWEEN ? AND ?`,
@@ -73,11 +74,11 @@ reports.get('/dashboard', h((req, res) => {
   }
   const salesByMonth = Object.fromEntries(all(
     `SELECT substr(d.date,1,7) m, SUM(${NET_SALES} * (d.subtotal - d.discount)) v FROM sales_docs d
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date >= ? GROUP BY m`,
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date >= ? GROUP BY m`,
     cid, months[0] + '-01').map((r) => [r.m, r.v]));
   const expByMonth = Object.fromEntries(all(
     `SELECT m, SUM(v) v FROM (
-       SELECT substr(date,1,7) m, subtotal - discount v FROM purchase_docs WHERE company_id=?1 AND doc_type='bill' AND status<>'void' AND date >= ?2
+       SELECT substr(date,1,7) m, subtotal - discount v FROM purchase_docs WHERE ${NOT_OPENING} AND company_id=?1 AND doc_type='bill' AND status<>'void' AND date >= ?2
        UNION ALL
        SELECT substr(p.date,1,7) m, a.amount v FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
        WHERE p.company_id=?1 AND p.status<>'void' AND a.category_id IS NOT NULL AND p.date >= ?2
@@ -87,11 +88,11 @@ reports.get('/dashboard', h((req, res) => {
   const topItems = all(
     `SELECT COALESCE(i.name, l.description) name, SUM(l.quantity) qty, SUM(l.subtotal) total FROM sales_doc_lines l
      JOIN sales_docs d ON d.id=l.doc_id LEFT JOIN items i ON i.id=l.item_id
-     WHERE d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
      GROUP BY COALESCE(l.item_id, l.description) ORDER BY total DESC LIMIT 5`, cid, months[0] + '-01');
   const topClients = all(
     `SELECT c.name, SUM(d.total) total, COUNT(d.id) count FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('void','draft') AND d.date >= ?
      GROUP BY c.id ORDER BY total DESC LIMIT 5`, cid, months[0] + '-01');
   const lowStock = all(
     `SELECT id, name, reference, quantity, min_quantity FROM items WHERE company_id=? AND type='product' AND track_inventory=1
@@ -99,7 +100,7 @@ reports.get('/dashboard', h((req, res) => {
   const recentInvoices = all(
     `SELECT d.id, d.number, d.date, d.total, d.paid, d.status, d.due_date, c.name contact_name,
        (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total FROM sales_docs d
-     JOIN contacts c ON c.id=d.contact_id WHERE d.company_id=? AND d.doc_type='invoice' ORDER BY d.id DESC LIMIT 6`, cid);
+     JOIN contacts c ON c.id=d.contact_id WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type='invoice' ORDER BY d.id DESC LIMIT 6`, cid);
   const ncfAlerts = all(
     `SELECT id, name, prefix, next_number, end_number, valid_until FROM number_templates
      WHERE company_id=? AND is_fiscal=1 AND active=1 AND (
@@ -125,11 +126,11 @@ reports.get('/summary', h((req, res) => {
        COALESCE(SUM(CASE WHEN due_date < ?1 THEN total-paid END),0) overdue, COUNT(CASE WHEN due_date < ?1 THEN 1 END) overdue_n
      FROM ${table} WHERE company_id=?2 AND doc_type IN (${placeholders}) AND status='open'`, t, cid, ...docTypes);
   };
-  const inv = `FROM sales_docs d WHERE d.company_id=? AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`;
+  const inv = `FROM sales_docs d WHERE d.${NOT_OPENING} AND d.company_id=? AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`;
   const taxes = get(`SELECT COALESCE(SUM(${NET_SALES} * d.tax),0) v ${inv} AND d.doc_type IN ('invoice','credit_note','sales_debit_note')`, cid, from, to).v;
   const qty = get(
     `SELECT COALESCE(SUM(${NET_SALES} * l.quantity),0) v FROM sales_doc_lines l JOIN sales_docs d ON d.id=l.doc_id
-     WHERE d.company_id=? AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.date BETWEEN ? AND ?`, cid, from, to).v;
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.date BETWEEN ? AND ?`, cid, from, to).v;
   const returns = get(`SELECT COALESCE(SUM(d.total),0) v ${inv} AND d.doc_type='credit_note'`, cid, from, to).v;
   const clients = get(`SELECT COUNT(DISTINCT d.contact_id) v ${inv} AND d.doc_type='invoice'`, cid, from, to).v;
   const salesTotal = get(`SELECT COALESCE(SUM(${NET_SALES} * d.total),0) v ${inv} AND d.doc_type IN ('invoice','credit_note','sales_debit_note')`, cid, from, to).v;
@@ -178,7 +179,7 @@ reports.get('/sales-by-client', h((req, res) => {
     `SELECT c.id, c.name, c.identification, COUNT(CASE WHEN d.doc_type='invoice' THEN 1 END) docs,
        SUM(${NET_SALES} * (d.subtotal - d.discount)) subtotal, SUM(${NET_SALES} * d.tax) tax, SUM(${NET_SALES} * d.total) total
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
      GROUP BY c.id ORDER BY total DESC`, req.cid, from, to));
 }));
 
@@ -189,7 +190,7 @@ reports.get('/sales-by-item', h((req, res) => {
        SUM(${NET_SALES} * l.subtotal) subtotal, SUM(${NET_SALES} * l.tax_amount) tax, SUM(${NET_SALES} * l.total) total,
        SUM(${NET_SALES} * l.quantity * COALESCE(i.cost,0)) cost
      FROM sales_doc_lines l JOIN sales_docs d ON d.id=l.doc_id LEFT JOIN items i ON i.id=l.item_id
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
      GROUP BY COALESCE(l.item_id, l.description) ORDER BY subtotal DESC`, req.cid, from, to));
 }));
 
@@ -217,7 +218,7 @@ reports.get('/income-statement', h((req, res) => {
   const cid = req.cid;
   const income = get(
     `SELECT COALESCE(SUM(${NET_SALES} * (d.subtotal - d.discount)),0) v FROM sales_docs d
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
     cid, from, to).v;
   const cogs = -get(
     `SELECT COALESCE(SUM(quantity * unit_cost),0) v FROM inventory_movements
@@ -226,11 +227,11 @@ reports.get('/income-statement', h((req, res) => {
     `SELECT name, SUM(v) total FROM (
        SELECT e.name, l.subtotal v FROM purchase_doc_lines l JOIN purchase_docs d ON d.id=l.doc_id
        JOIN expense_categories e ON e.id=l.category_id
-       WHERE d.company_id=?1 AND d.doc_type='bill' AND d.status<>'void' AND d.date BETWEEN ?2 AND ?3
+       WHERE d.${NOT_OPENING} AND d.company_id=?1 AND d.doc_type='bill' AND d.status<>'void' AND d.date BETWEEN ?2 AND ?3
        UNION ALL
        SELECT e.name, -l.subtotal v FROM purchase_doc_lines l JOIN purchase_docs d ON d.id=l.doc_id
        JOIN expense_categories e ON e.id=l.category_id
-       WHERE d.company_id=?1 AND d.doc_type='debit_note' AND d.status<>'void' AND d.date BETWEEN ?2 AND ?3
+       WHERE d.${NOT_OPENING} AND d.company_id=?1 AND d.doc_type='debit_note' AND d.status<>'void' AND d.date BETWEEN ?2 AND ?3
        UNION ALL
        SELECT e.name, a.amount v FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
        JOIN expense_categories e ON e.id=a.category_id
@@ -291,7 +292,7 @@ reports.get('/fiscal/606/export', h((req, res) => {
        (SELECT MAX(p.date) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=d.id AND p.status<>'void') last_payment,
        (SELECT name FROM doc_retentions WHERE doc_kind='purchase' AND doc_id=d.id AND type='ISR' LIMIT 1) isr_retention
      FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN purchase_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type IN ('bill','minor_expense') AND d.status<>'void' AND d.ncf IS NOT NULL AND d.date BETWEEN ? AND ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('bill','minor_expense') AND d.status<>'void' AND d.ncf IS NOT NULL AND d.date BETWEEN ? AND ?
      ORDER BY d.date, d.id`, req.cid, from, to);
   const rows = docs.map((d) => {
     const total = round2(d.subtotal - d.discount);
@@ -313,7 +314,7 @@ reports.get('/fiscal/607/export', h((req, res) => {
   const docs = all(
     `SELECT d.*, c.identification, c.id_type, r.number related_number FROM sales_docs d
      JOIN contacts c ON c.id=d.contact_id LEFT JOIN sales_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('draft','void') AND d.number IS NOT NULL
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type='invoice' AND d.status NOT IN ('draft','void') AND d.number IS NOT NULL
        AND (d.number LIKE 'B%' OR d.number LIKE 'E%') AND d.date BETWEEN ? AND ? ORDER BY d.date, d.id`, req.cid, from, to);
   const rows = docs.map((d) => {
     const method = d.payment_method || 'credit';
@@ -358,13 +359,13 @@ reports.get('/itbis', h((req, res) => {
   const { from, to } = range(req.query);
   const sold = get(
     `SELECT COALESCE(SUM(${NET_SALES} * d.tax),0) v, COALESCE(SUM(${NET_SALES} * (d.subtotal - d.discount)),0) base FROM sales_docs d
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`,
     req.cid, from, to);
   const bought = get(
     `SELECT COALESCE(SUM(CASE WHEN doc_type='debit_note' THEN -tax ELSE tax END),0) v,
        COALESCE(SUM(CASE WHEN doc_type='debit_note' THEN -(subtotal-discount) ELSE subtotal-discount END),0) base,
        COALESCE(SUM(itbis_withheld),0) withheld
-     FROM purchase_docs WHERE company_id=? AND doc_type IN ('bill','debit_note','minor_expense') AND status<>'void' AND date BETWEEN ? AND ?`,
+     FROM purchase_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('bill','debit_note','minor_expense') AND status<>'void' AND date BETWEEN ? AND ?`,
     req.cid, from, to);
   res.json({
     from, to,
@@ -385,10 +386,10 @@ function taxLines(cid, side, from, to) {
   const sql = side === 'sales'
     ? `SELECT d.id doc_id, d.doc_type, d.number, d.date, c.name contact_name, ${SIGN_S} sign, l.subtotal, l.taxes, l.tax_id, l.tax_rate, l.tax_amount
        FROM sales_doc_lines l JOIN sales_docs d ON d.id=l.doc_id JOIN contacts c ON c.id=d.contact_id
-       WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`
+       WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?`
     : `SELECT d.id doc_id, d.doc_type, COALESCE(d.ncf, d.number) number, d.date, c.name contact_name, ${SIGN_P} sign, l.subtotal, l.taxes, l.tax_id, l.tax_rate, l.tax_amount
        FROM purchase_doc_lines l JOIN purchase_docs d ON d.id=l.doc_id JOIN contacts c ON c.id=d.contact_id
-       WHERE d.company_id=? AND d.doc_type IN ('bill','debit_note','minor_expense') AND d.status<>'void' AND d.date BETWEEN ? AND ?`;
+       WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('bill','debit_note','minor_expense') AND d.status<>'void' AND d.date BETWEEN ? AND ?`;
   const out = [];
   for (const l of all(sql + ' ORDER BY d.date, d.id', cid, from, to)) {
     const taxes = lineTaxes(l);
@@ -454,10 +455,10 @@ reports.get('/it1', h((req, res) => {
   const itbisCharged = round2(sales.itbis18 + sales.itbis16);
   const itbisPaid = sum(p, (r) => r.tax_type === 'ITBIS' && r.creditable);
   const withheldByClients = get(
-    `SELECT COALESCE(SUM(itbis_withheld),0) v FROM sales_docs WHERE company_id=? AND doc_type='invoice' AND status NOT IN ('void','draft') AND date BETWEEN ? AND ?`,
+    `SELECT COALESCE(SUM(itbis_withheld),0) v FROM sales_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type='invoice' AND status NOT IN ('void','draft') AND date BETWEEN ? AND ?`,
     req.cid, from, to).v;
   const withheldMade = get(
-    `SELECT COALESCE(SUM(itbis_withheld),0) v FROM purchase_docs WHERE company_id=? AND doc_type IN ('bill','minor_expense') AND status<>'void' AND date BETWEEN ? AND ?`,
+    `SELECT COALESCE(SUM(itbis_withheld),0) v FROM purchase_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN ('bill','minor_expense') AND status<>'void' AND date BETWEEN ? AND ?`,
     req.cid, from, to).v;
   const balance = round2(itbisCharged - itbisPaid - withheldByClients);
   res.json({
@@ -480,7 +481,7 @@ reports.get('/ir17', h((req, res) => {
   // Retenciones manuales (sin concepto)
   const manual = get(
     `SELECT COALESCE(SUM(d.isr_withheld),0) isr, COALESCE(SUM(d.itbis_withheld),0) itbis FROM purchase_docs d
-     WHERE d.company_id=? AND d.status<>'void' AND d.date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM doc_retentions r WHERE r.doc_kind='purchase' AND r.doc_id=d.id)`,
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.status<>'void' AND d.date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM doc_retentions r WHERE r.doc_kind='purchase' AND r.doc_id=d.id)`,
     req.cid, from, to);
   if (manual.isr) rows.push({ name: 'Otras retenciones de ISR (sin concepto)', type: 'ISR', percentage: null, base: null, amount: round2(manual.isr) });
   if (manual.itbis) rows.push({ name: 'Retenciones de ITBIS (sin concepto)', type: 'ITBIS', percentage: null, base: null, amount: round2(manual.itbis) });

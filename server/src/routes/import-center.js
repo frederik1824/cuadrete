@@ -1,3 +1,5 @@
+import { isoDate, boundedNumber } from '../module-validation.js';
+import { createOpeningDraft } from './opening-balances.js';
 import { auditLog } from '../audit-log.js';
 import { boundedAuditPayload, derivedSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
@@ -13,6 +15,7 @@ import { recordActivity, touchActivity } from '../analytics/events.js';
 export const importCenter = Router();
 
 const aliases = {
+  due_date: ['vencimiento'], original_amount: ['importe_original'], source_doc_type: ['tipo_origen'], source_currency: ['moneda'], source_exchange_rate: ['tasa'],
   name: [
     'nombre', 'name', 'razon_social', 'cliente', 'proveedor', 'nombre_comercial',
     'nombre_del_cliente', 'nombre_del_proveedor', 'nombre_del_producto', 'nombre_de_la_cuenta',
@@ -242,6 +245,23 @@ function validateRows(cid, kind, rows) {
     if (kind === 'products' && natural && get('SELECT 1 FROM items WHERE company_id=? AND reference=?', cid, row.reference)) row._existing = true;
     if (['opening_receivables', 'opening_payables'].includes(kind) && row.identification && row.number && !get('SELECT 1 FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification)))
       errors.push({ column: 'identification', message: 'No existe un cliente o proveedor con esa identificación en esta empresa.' });
+    if (['opening_receivables', 'opening_payables'].includes(kind)) {
+      const check = (column, fn) => { try { fn(); } catch (error) { errors.push({ column, message: error.message }); } };
+      check('date', () => isoDate(row.date));
+      check('balance', () => {
+        const balance = boundedNumber(parseNumber(row.balance), 'Saldo', { min: 0.01 });
+        const original = boundedNumber(parseNumber(row.original_amount || row.balance), 'Importe original', { min: 0.01 });
+        if (balance > original) throw new HttpError(400, 'El saldo supera el importe original.');
+      });
+      check('due_date', () => {
+        const due = isoDate(toIsoDate(row.due_date || row.date));
+        if (due < row.date) throw new HttpError(400, 'El vencimiento es anterior al origen.');
+      });
+      check('identification', () => {
+        const c = get('SELECT active,is_client,is_provider FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification));
+        if (!c?.active || !c[kind === 'opening_receivables' ? 'is_client' : 'is_provider']) throw new HttpError(400, 'El contacto debe estar activo y tener el rol correcto.');
+      });
+    }
     return { row, errors };
   });
 }
@@ -251,8 +271,8 @@ const templates = {
   products: ['nombre,referencia,precio,costo,existencia', 'Artículo de ejemplo,ART-001,100,60,5'],
   stock: ['referencia,almacen,existencia,costo', 'ART-001,Principal,5,60'],
   banks: ['nombre,fecha,saldo', 'Cuenta principal,2026-01-01,10000'],
-  opening_receivables: ['identificacion,fecha,numero,saldo', '000000000,2026-01-01,AP-EJEMPLO,2500'],
-  opening_payables: ['identificacion,fecha,numero,saldo', '000000000,2026-01-01,CP-EJEMPLO,1200'],
+  opening_receivables: ['identificacion,fecha,numero,saldo,vencimiento,importe_original,tipo_origen,moneda,tasa', '000000000,2026-01-01,AP-EJEMPLO,2500,2026-01-31,2500,factura,DOP,1'],
+  opening_payables: ['identificacion,fecha,numero,saldo,vencimiento,importe_original,tipo_origen,moneda,tasa', '000000000,2026-01-01,CP-EJEMPLO,1200,2026-01-31,1200,factura,DOP,1'],
 };
 
 const alegraTemplates = {
@@ -299,8 +319,8 @@ importCenter.get('/import-center/migration-summary', h((req, res) => {
   const providersCount = get('SELECT COUNT(*) c FROM contacts WHERE company_id=? AND is_provider=1', req.cid)?.c || 0;
   const itemsCount = get('SELECT COUNT(*) c FROM items WHERE company_id=? AND active=1', req.cid)?.c || 0;
   const stockMovements = get('SELECT COUNT(*) c FROM inventory_movements WHERE company_id=?', req.cid)?.c || 0;
-  const receivables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM sales_docs WHERE company_id=? AND doc_type='invoice' AND notes='Documento de saldo inicial' AND status<>'void'", req.cid);
-  const payables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND notes='Documento de saldo inicial' AND status<>'void'", req.cid);
+  const receivables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM sales_docs WHERE company_id=? AND doc_type='invoice' AND opening_batch_id IS NOT NULL AND status<>'void'", req.cid);
+  const payables = get("SELECT COUNT(*) c, COALESCE(SUM(total-paid),0) s FROM purchase_docs WHERE company_id=? AND doc_type='bill' AND opening_batch_id IS NOT NULL AND status<>'void'", req.cid);
   const banksCount = get('SELECT COUNT(*) c FROM bank_accounts WHERE company_id=? AND active=1', req.cid)?.c || 0;
   const lastBatch = get('SELECT id,kind,filename,rows_ok,rows_skipped,created_at FROM import_batches WHERE company_id=? ORDER BY id DESC LIMIT 1', req.cid);
   res.json({
@@ -400,34 +420,6 @@ function applyRow(cid, batchId, kind, row, userId) {
     else { accountId = insert('bank_accounts', { company_id: cid, name: String(row.name).trim(), initial_balance: amount, initial_date: row.date || today() }); remember(batchId, cid, 'bank_accounts', accountId); }
     post(cid, 'bank_opening', accountId);
     for (const entry of all("SELECT id FROM journal_entries WHERE company_id=? AND ref_type='bank_opening' AND ref_id=?", cid, accountId)) remember(batchId, cid, 'journal_entries', entry.id);
-  } else {
-    const contact = get('SELECT id FROM contacts WHERE company_id=? AND identification=?', cid, normalizeIdentification(row.identification));
-    if (!contact) throw new HttpError(400, `No existe un cliente o proveedor con la identificación ${row.identification}.`);
-    const amount = numeric(row.balance, 'Saldo'); const date = row.date || today();
-    const ncfMatch = String(row.asociaciones || row.notes || '').match(/([BE]\d{10})/i);
-    const number = String(ncfMatch ? ncfMatch[1] : (row.number || '')).trim();
-    const sales = kind === 'opening_receivables';
-    const table = sales ? 'sales_docs' : 'purchase_docs';
-    const existing = get(`SELECT * FROM ${table} WHERE company_id=? AND contact_id=? AND number=? AND doc_type=? AND notes='Documento de saldo inicial' AND status<>'void'`, cid, contact.id, number, sales ? 'invoice' : 'bill');
-    const docValues = { subtotal: amount, total: amount, date, notes: 'Documento de saldo inicial' };
-    let id;
-    if (existing) {
-      id = existing.id;
-      remember(batchId, cid, table, id, existing);
-      run(`UPDATE ${table} SET subtotal=?,total=?,date=?,notes=? WHERE id=? AND company_id=?`, amount, amount, date, docValues.notes, id, cid);
-    } else {
-      id = insert(table, { company_id: cid, doc_type: sales ? 'invoice' : 'bill', number, contact_id: contact.id, date, status: 'open', subtotal: amount, total: amount, paid: 0, notes: docValues.notes, created_by: userId });
-    }
-    const linesTable = sales ? 'sales_doc_lines' : 'purchase_doc_lines';
-    const line = get(`SELECT * FROM ${linesTable} WHERE doc_id=? AND description='Saldo inicial' ORDER BY id LIMIT 1`, id);
-    const lineValues = { description: 'Saldo inicial', quantity: 1, price: amount, subtotal: amount, total: amount, tax_rate: 0, tax_amount: 0 };
-    if (line) {
-      remember(batchId, cid, linesTable, line.id, line);
-      run(`UPDATE ${linesTable} SET description=?,quantity=1,price=?,subtotal=?,total=?,tax_rate=0,tax_amount=0 WHERE id=?`, lineValues.description, amount, amount, amount, line.id);
-    } else insert(linesTable, { doc_id: id, ...lineValues });
-    if (!existing) remember(batchId, cid, table, id);
-    post(cid, sales ? 'sales' : 'purchase', id);
-    for (const entry of all('SELECT id FROM journal_entries WHERE company_id=? AND ref_type=? AND ref_id=?', cid, sales ? 'sales' : 'purchase', id)) remember(batchId, cid, 'journal_entries', entry.id);
   }
 }
 
@@ -437,13 +429,26 @@ importCenter.post('/import-center/confirm', h((req, res) => {
   const { rows } = sourceRows(req.body || {});
   const validated = validateRows(req.cid, kind, rows);
   const accepted = validated.filter((entry) => !entry.errors.length);
+  let openingBatchId;
   const batchId = tx(() => {
     const errors = validated.flatMap(({ row, errors: rowErrors }) => rowErrors.map((error) => ({ row: row._row, ...error })));
     const id = insert('import_batches', { company_id: req.cid, user_id: req.user.id, kind, filename, rows_ok: accepted.length, rows_skipped: rows.length - accepted.length, status: 'applied', errors_json: JSON.stringify(errors) });
-    for (const { row } of accepted) applyRow(req.cid, id, kind, row, req.user.id);
+    assertBatchKindAllowed(req, kind);
+    if (['opening_receivables', 'opening_payables'].includes(kind)) {
+      openingBatchId = createOpeningDraft(req.cid, req.user.id, { kind: kind === 'opening_receivables' ? 'receivable' : 'payable', cut_off_date: req.body.cut_off_date || today() });
+      const lines = accepted.map(({ row }) => ({
+        contact_id: get('SELECT id FROM contacts WHERE company_id=? AND identification=?', req.cid, normalizeIdentification(row.identification)).id,
+        source_reference: String(row.number).trim(), source_date: row.date,
+        due_date: toIsoDate(row.due_date || row.date), source_doc_type: row.source_doc_type || 'factura',
+        balance: numeric(row.balance, 'Saldo'), original_amount: numeric(row.original_amount || row.balance, 'Importe original'),
+        source_currency: row.source_currency || null, source_exchange_rate: row.source_exchange_rate ? numeric(row.source_exchange_rate, 'Tasa') : null,
+      }));
+      run('UPDATE opening_balance_batches SET draft_lines_json=? WHERE company_id=? AND id=?', JSON.stringify(lines), req.cid, openingBatchId);
+      remember(id, req.cid, 'opening_balance_batches', openingBatchId);
+    } else for (const { row } of accepted) applyRow(req.cid, id, kind, row, req.user.id);
     return id;
   });
-  res.status(201).json({ id: batchId, rows_ok: accepted.length, rows_skipped: rows.length - accepted.length });
+  res.status(201).json({ opening_batch_id: openingBatchId, id: batchId, rows_ok: accepted.length, rows_skipped: rows.length - accepted.length });
 }));
 
 importCenter.get('/import-center/batches', h((req, res) => {
@@ -466,6 +471,10 @@ importCenter.post('/import-center/batches/:id/undo', h((req, res) => {
   if (!batch || batch.status !== 'applied') throw new HttpError(404, 'No se encontró un lote activo.');
   assertBatchKindAllowed(req, batch.kind);
   const rows = all('SELECT * FROM import_batch_rows WHERE batch_id=? AND company_id=? ORDER BY id DESC', batch.id, req.cid);
+  for (const row of rows) if (row.table_name === 'opening_balance_batches') {
+    const opening = get('SELECT status FROM opening_balance_batches WHERE company_id=? AND id=?', req.cid, row.record_id);
+    if (opening && opening.status !== 'draft') throw new HttpError(409, 'Usa el reverso desde Saldos iniciales.');
+  }
   for (const row of rows) if (row.table_name === 'contacts' && row.action === 'created' && get('SELECT 1 FROM sales_docs WHERE company_id=? AND contact_id=? UNION SELECT 1 FROM purchase_docs WHERE company_id=? AND contact_id=?', req.cid, row.record_id, req.cid, row.record_id))
     throw new HttpError(409, 'No se puede deshacer: un cliente o proveedor del lote ya tiene documentos.');
   for (const row of rows) if (row.table_name === 'items' && row.action === 'created' && get('SELECT 1 FROM sales_doc_lines WHERE item_id=? UNION SELECT 1 FROM purchase_doc_lines WHERE item_id=?', row.record_id, row.record_id))

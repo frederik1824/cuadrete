@@ -119,6 +119,8 @@ function applyInventory(cid, doc, lines) {
 }
 
 function validate(cid, type, b) {
+  if (['debit_note'].includes(type) && b.related_id && get('SELECT opening_batch_id FROM purchase_docs WHERE company_id=? AND id=?', cid, b.related_id)?.opening_batch_id)
+    throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
   const contact = type === 'minor_expense' && !b.contact_id
     ? get(`SELECT * FROM contacts WHERE company_id=? AND system_key='informal'`, cid)
     : get('SELECT * FROM contacts WHERE id=? AND company_id=?', b.contact_id, cid);
@@ -208,6 +210,7 @@ purchases.put('/:type/:id', h((req, res) => {
   const b = req.body || {};
   tx(() => {
     const doc = get('SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+    if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
     const auditBefore = boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
@@ -245,6 +248,7 @@ purchases.post('/:type/:id/void', h((req, res) => {
   const type = checkType(req.params.type);
   tx(() => {
     const doc = get('SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+    if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
     if (!doc) throw new HttpError(404, 'Documento no encontrado.');
     const auditBefore = boundedAuditPayload({ ...docSnapshot('purchase_docs', doc.id, req.cid), derived: derivedSnapshot(req.cid, [type === 'debit_note' ? 'debit_note' : 'purchase', 'purchase'].map((refType) => ({ refType, refId: doc.id }))) });
     assertPeriodOpen(req.cid, doc.date);
@@ -283,8 +287,9 @@ purchases.post('/:type/:id/void', h((req, res) => {
 
 purchases.delete('/:type/:id', h((req, res) => {
   const type = checkType(req.params.type);
-  if (type !== 'purchase_order') throw new HttpError(400, 'Solo se pueden eliminar órdenes de compra. Anula el documento en su lugar.');
   const doc = get('SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
+  if (doc?.opening_batch_id) throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
+  if (type !== 'purchase_order') throw new HttpError(400, 'Solo se pueden eliminar órdenes de compra. Anula el documento en su lugar.');
   if (doc) assertPeriodOpen(req.cid, doc.date);
   run('DELETE FROM purchase_docs WHERE id=? AND company_id=? AND doc_type=?', req.params.id, req.cid, type);
   res.json({ ok: true });

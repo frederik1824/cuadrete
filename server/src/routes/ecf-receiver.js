@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 /**
  * Servicios web del receptor electrónico (públicos, sin sesión de Devs_ERP).
  *
@@ -179,7 +180,7 @@ ecfReceiver.post('/fe/aprobacioncomercial/api/ecf', inboxBody, h((req, res) => {
     throw new HttpError(400, 'El XML de aprobación comercial no es válido.');
   if (digits(xmlField(xml, 'RNCEmisor')) !== digits(company.rnc)) throw new HttpError(400, 'El RNC emisor no corresponde a este receptor.');
   if (!verifyXmlSignature(xml)) throw new HttpError(400, 'La firma digital de la aprobación comercial no es válida.');
-  const doc = get('SELECT id FROM sales_docs WHERE company_id=? AND number=?', company.id, encf);
+  const doc = get(`SELECT id FROM sales_docs WHERE ${NOT_OPENING} AND company_id=? AND number=?`, company.id, encf);
   if (!doc) throw new HttpError(404, 'El e-NCF no corresponde a un comprobante emitido por este contribuyente.');
   const motivo = xmlField(xml, 'DetalleMotivoRechazo');
   insert('ecf_events', {

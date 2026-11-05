@@ -427,6 +427,33 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       CREATE INDEX IF NOT EXISTS idx_employee_letters_emp ON employee_letters(company_id, employee_id);
     `);
   } },
+  { id: 12, name: 'opening-balance-batches', up(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS opening_balance_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL REFERENCES companies(id),
+      kind TEXT NOT NULL CHECK(kind IN ('receivable','payable')),
+      cut_off_date TEXT NOT NULL,
+      control_account_id INTEGER NOT NULL REFERENCES accounts(id),
+      counter_account_id INTEGER NOT NULL REFERENCES accounts(id),
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','confirmed','reversed')),
+      draft_lines_json TEXT NOT NULL DEFAULT '[]',
+      total REAL NOT NULL DEFAULT 0, documents INTEGER NOT NULL DEFAULT 0, contacts INTEGER NOT NULL DEFAULT 0,
+      content_hash TEXT, notes TEXT,
+      created_by INTEGER REFERENCES users(id), confirmed_by INTEGER REFERENCES users(id), confirmed_at TEXT,
+      reversed_by INTEGER REFERENCES users(id), reversed_at TEXT, reverse_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_opening_batches_company ON opening_balance_batches(company_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_opening_confirmed_hash ON opening_balance_batches(company_id, content_hash) WHERE status='confirmed';`);
+    for (const table of ['sales_docs', 'purchase_docs']) {
+      if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) continue;
+      for (const column of ['opening_batch_id INTEGER REFERENCES opening_balance_batches(id)',
+        'source_doc_type TEXT', 'source_reference TEXT', 'source_date TEXT', 'original_amount REAL',
+        'source_currency TEXT', 'source_exchange_rate REAL', 'source_amount REAL'])
+        if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column.split(' ')[0])) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_opening ON ${table}(company_id, opening_batch_id)`);
+    }
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

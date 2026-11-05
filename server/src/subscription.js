@@ -1,3 +1,4 @@
+import { NOT_OPENING } from './lib/opening.js';
 import { Router } from 'express';
 import { all, get, insert, run, tx } from './db.js';
 import { sendPlatformMail } from './mailer.js';
@@ -71,7 +72,7 @@ function planForUsage(usage, plans) {
 
 export function getUsage(companyId, cycle) {
   const row = get(`SELECT COUNT(*) AS invoices, COALESCE(SUM(total), 0) AS amount
-    FROM sales_docs WHERE company_id=? AND doc_type='invoice' AND status<>'draft'
+    FROM sales_docs WHERE ${NOT_OPENING} AND company_id=? AND doc_type='invoice' AND status<>'draft'
       AND ((created_at>=?) OR (created_at IS NULL AND date>=?))`,
   companyId, cycle.start, cycle.start);
   return { invoices: Number(row?.invoices || 0), amount: Number(row?.amount || 0) };

@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, today, round2 } from '../lib.js';
@@ -28,11 +29,11 @@ function incomePurchaseRows(cid, from, to) {
   const rows = all(
     `SELECT period, SUM(sales) sales, SUM(purchases) purchases FROM (
        SELECT substr(d.date,1,7) period, ${NET_SALES} * (d.subtotal-d.discount) sales, 0 purchases
-       FROM sales_docs d WHERE d.company_id=? AND d.doc_type IN (${SALES_TYPES})
+       FROM sales_docs d WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN (${SALES_TYPES})
          AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
        UNION ALL
        SELECT substr(d.date,1,7), 0, CASE WHEN d.doc_type='debit_note' THEN -1 ELSE 1 END * (d.subtotal-d.discount)
-       FROM purchase_docs d WHERE d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES})
+       FROM purchase_docs d WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES})
          AND d.status<>'void' AND d.date BETWEEN ? AND ?
      ) GROUP BY period`, cid, from, to, cid, from, to);
   return Object.fromEntries(rows.map((r) => [r.period, r]));
@@ -57,13 +58,13 @@ adminReports.get('/transactions', h((req, res) => {
        SELECT d.date, d.doc_type type, CASE d.doc_type WHEN 'invoice' THEN 'Factura de venta' WHEN 'credit_note' THEN 'Nota de crédito' ELSE 'Nota de débito de venta' END label,
          d.number, c.name contact_name, CASE WHEN d.doc_type='credit_note' THEN -1 ELSE 1 END*(d.subtotal-d.discount) amount,
          d.status, d.id sort_id FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-       WHERE d.company_id=? AND d.doc_type IN (${SALES_TYPES}) AND d.date BETWEEN ? AND ?
+       WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN (${SALES_TYPES}) AND d.date BETWEEN ? AND ?
        UNION ALL
        SELECT d.date, CASE d.doc_type WHEN 'debit_note' THEN 'purchase_debit_note' ELSE d.doc_type END,
          CASE d.doc_type WHEN 'bill' THEN 'Factura de compra' WHEN 'minor_expense' THEN 'Gasto menor' ELSE 'Nota de crédito de proveedor' END,
          d.number, c.name, CASE WHEN d.doc_type='debit_note' THEN -1 ELSE 1 END*(d.subtotal-d.discount), d.status, d.id
        FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id
-       WHERE d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES}) AND d.date BETWEEN ? AND ?
+       WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES}) AND d.date BETWEEN ? AND ?
        UNION ALL
        SELECT p.date, CASE p.direction WHEN 'in' THEN 'payment_in' ELSE 'payment_out' END,
          CASE p.direction WHEN 'in' THEN 'Cobro recibido' ELSE 'Pago realizado' END, p.number,
@@ -88,7 +89,7 @@ adminReports.get('/purchases-general', h((req, res) => {
        CASE WHEN d.doc_type='debit_note' THEN -1 ELSE 1 END*d.paid paid,
        CASE WHEN d.doc_type='debit_note' THEN -1 ELSE 1 END*(d.total-d.paid) balance
      FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES}) AND d.status<>'void'
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN (${PURCHASE_TYPES}) AND d.status<>'void'
        AND d.date BETWEEN ? AND ? AND (? IS NULL OR d.contact_id=?) ORDER BY d.date, d.id`,
     req.cid, from, to, contactId, contactId);
   res.json(rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>
@@ -102,11 +103,11 @@ adminReports.get('/annual', h((req, res) => {
   const byMonth = incomePurchaseRows(req.cid, from, to);
   const salesTax = Object.fromEntries(all(
     `SELECT substr(date,1,7) period, SUM(${NET_SALES}*tax) amount FROM sales_docs d
-     WHERE company_id=? AND doc_type IN (${SALES_TYPES}) AND status NOT IN ('void','draft') AND date BETWEEN ? AND ? GROUP BY period`,
+     WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN (${SALES_TYPES}) AND status NOT IN ('void','draft') AND date BETWEEN ? AND ? GROUP BY period`,
     req.cid, from, to).map((r) => [r.period, r.amount]));
   const purchaseTax = Object.fromEntries(all(
     `SELECT substr(date,1,7) period, SUM(CASE WHEN doc_type='debit_note' THEN -tax ELSE tax END) amount FROM purchase_docs
-     WHERE company_id=? AND doc_type IN (${PURCHASE_TYPES}) AND status<>'void' AND date BETWEEN ? AND ? GROUP BY period`,
+     WHERE ${NOT_OPENING} AND company_id=? AND doc_type IN (${PURCHASE_TYPES}) AND status<>'void' AND date BETWEEN ? AND ? GROUP BY period`,
     req.cid, from, to).map((r) => [r.period, r.amount]));
   const paymentRows = all(
     `SELECT substr(date,1,7) period, direction, SUM(amount) amount FROM payments

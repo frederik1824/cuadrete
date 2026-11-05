@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, today, round2 } from '../lib.js';
@@ -28,7 +29,7 @@ salesReports.get('/sales-general', h((req, res) => {
        ROUND(${SALES_SIGN}*COALESCE(d.paid,0),2) paid,
        ROUND(${SALES_SIGN}*COALESCE(d.total-d.paid,0),2) balance
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id
-     WHERE d.company_id=? AND d.doc_type IN ${SALES_TYPES} AND d.status NOT IN ('void','draft')
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ${SALES_TYPES} AND d.status NOT IN ('void','draft')
        AND d.date BETWEEN ? AND ?${filter} ORDER BY d.date,d.id`,
     ...params,
   ).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>
@@ -52,7 +53,7 @@ salesReports.get('/sales-by-seller', h((req, res) => {
        ROUND(CASE WHEN COUNT(CASE WHEN d.doc_type='invoice' THEN 1 END)=0 THEN 0
          ELSE SUM(CASE WHEN d.doc_type='invoice' THEN COALESCE(d.total,0) ELSE 0 END)/
            COUNT(CASE WHEN d.doc_type='invoice' THEN 1 END) END,2) average_ticket
-     FROM sales_docs d WHERE d.company_id=? AND d.doc_type IN ${SALES_TYPES}
+     FROM sales_docs d WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ${SALES_TYPES}
        AND d.status NOT IN ('void','draft') AND d.date BETWEEN ? AND ?
      GROUP BY COALESCE(NULLIF(d.seller,''),'Sin vendedor') ORDER BY total DESC`,
     req.cid, from, to,
@@ -71,7 +72,7 @@ salesReports.get('/sales-by-warehouse', h((req, res) => {
        ROUND(COALESCE(SUM(${SALES_SIGN}*COALESCE(l.total,0)),0),2) total
      FROM sales_docs d LEFT JOIN warehouses w ON w.id=d.warehouse_id AND w.company_id=d.company_id
      LEFT JOIN sales_doc_lines l ON l.doc_id=d.id
-     WHERE d.company_id=? AND d.doc_type IN ${SALES_TYPES} AND d.status NOT IN ('void','draft')
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ${SALES_TYPES} AND d.status NOT IN ('void','draft')
        AND d.date BETWEEN ? AND ? GROUP BY d.warehouse_id ORDER BY total DESC`,
     req.cid, from, to,
   ).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) =>

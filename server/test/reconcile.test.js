@@ -6,7 +6,7 @@ import { reconcile, RECONCILE_CHECK_IDS } from '../src/reconcile.js';
 function fixture() {
   const d = new DatabaseSync(':memory:');
   d.exec(`
-    CREATE TABLE sales_docs (id INTEGER PRIMARY KEY, company_id INT, doc_type TEXT, number TEXT, status TEXT, total REAL, paid REAL DEFAULT 0, related_id INT, itbis_withheld REAL DEFAULT 0, isr_withheld REAL DEFAULT 0, template_id INT, notes TEXT);
+    CREATE TABLE sales_docs (id INTEGER PRIMARY KEY, company_id INT, doc_type TEXT, number TEXT, status TEXT, total REAL, paid REAL DEFAULT 0, related_id INT, itbis_withheld REAL DEFAULT 0, isr_withheld REAL DEFAULT 0, template_id INT, notes TEXT, opening_batch_id INTEGER);
     CREATE TABLE sales_doc_lines (id INTEGER PRIMARY KEY, doc_id INT, total REAL);
     CREATE TABLE purchase_docs (id INTEGER PRIMARY KEY, company_id INT, contact_id INT, doc_type TEXT, number TEXT, ncf TEXT, status TEXT, total REAL, paid REAL DEFAULT 0, related_id INT, itbis_withheld REAL DEFAULT 0, isr_withheld REAL DEFAULT 0);
     CREATE TABLE purchase_doc_lines (id INTEGER PRIMARY KEY, doc_id INT, total REAL);
@@ -27,7 +27,7 @@ const counts = (r) => Object.fromEntries(r.checks.map((c) => [c.id, c.count]));
 test('datos coherentes: sin hallazgos', () => {
   const d = fixture();
   d.exec(`
-    INSERT INTO sales_docs VALUES (1,1,'invoice','B0200000001','closed',118,118,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (1,1,'invoice','B0200000001','closed',118,118,NULL,0,0,NULL,NULL);
     INSERT INTO sales_doc_lines VALUES (1,1,100),(2,1,18);
     INSERT INTO payments VALUES (1,1,'in','P1',118,'open');
     INSERT INTO payment_allocations VALUES (1,1,1,NULL,118);
@@ -46,11 +46,11 @@ test('detecta cada tipo de descuadre sin exponer datos personales', () => {
   const d = fixture();
   d.exec(`
     -- total distinto de líneas, pagado inventado, estado cerrado sin pagar completo
-    INSERT INTO sales_docs VALUES (1,1,'invoice','B0200000001','closed',200,100,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (1,1,'invoice','B0200000001','closed',200,100,NULL,0,0,NULL,NULL);
     INSERT INTO sales_doc_lines VALUES (1,1,150);
     -- NCF repetido en la misma empresa (en otra empresa es válido)
-    INSERT INTO sales_docs VALUES (2,1,'invoice','B0200000001','open',50,0,NULL,0,0,NULL,NULL);
-    INSERT INTO sales_docs VALUES (3,2,'invoice','B0200000001','open',50,0,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (2,1,'invoice','B0200000001','open',50,0,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (3,2,'invoice','B0200000001','open',50,0,NULL,0,0,NULL,NULL);
     -- pago con más asignado que su monto
     INSERT INTO payments VALUES (1,1,'in','P1',100,'open');
     INSERT INTO payment_allocations VALUES (1,1,2,NULL,70),(2,1,2,NULL,70);
@@ -77,7 +77,7 @@ test('detecta cada tipo de descuadre sin exponer datos personales', () => {
 
 test('la conciliación no escribe: sobre una base de solo lectura no falla ni cambia filas', () => {
   const d = fixture();
-  d.exec("INSERT INTO sales_docs VALUES (1,1,'invoice','X1','open',10,0,NULL,0,0,NULL,NULL)");
+  d.exec("INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (1,1,'invoice','X1','open',10,0,NULL,0,0,NULL,NULL)");
   const before = d.prepare('SELECT COUNT(*) n, SUM(paid) p FROM sales_docs').get();
   reconcile(d);
   assert.deepEqual(d.prepare('SELECT COUNT(*) n, SUM(paid) p FROM sales_docs').get(), before);
@@ -86,7 +86,7 @@ test('la conciliación no escribe: sobre una base de solo lectura no falla ni ca
 test('la conciliación detecta números duplicados de ventas, pagos y compras y queda limpia tras excluir anulados', () => {
   const d = fixture();
   d.exec(`
-    INSERT INTO sales_docs VALUES (1,1,'invoice','S1','open',1,0,NULL,0,0,NULL,NULL),(2,1,'invoice','S1','open',1,0,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (1,1,'invoice','S1','open',1,0,NULL,0,0,NULL,NULL),(2,1,'invoice','S1','open',1,0,NULL,0,0,NULL,NULL);
     INSERT INTO payments VALUES (1,1,'in','P1',1,'open'),(2,1,'in','P1',1,'open');
     INSERT INTO purchase_docs VALUES (1,1,7,'bill',NULL,'N1','open',1,0,NULL,0,0),(2,1,7,'bill',NULL,'N1','open',1,0,NULL,0,0);
   `);
@@ -106,9 +106,9 @@ test('las nueve comprobaciones nuevas detectan solo sus defectos y devuelven col
   d.exec(`
     INSERT INTO items VALUES (1,1,'product',1,5);
     INSERT INTO inventory_movements VALUES (1,1,1,'sale',1,-2);
-    INSERT INTO sales_docs VALUES (1,1,'invoice','B01','open',10,0,NULL,0,0,NULL,NULL);
-    INSERT INTO sales_docs VALUES (2,1,'invoice','B03','void',10,0,NULL,0,0,1,NULL);
-    INSERT INTO sales_docs VALUES (3,1,'credit_note','C02','open',10,0,1,0,0,1,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (1,1,'invoice','B01','open',10,0,NULL,0,0,NULL,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (2,1,'invoice','B03','void',10,0,NULL,0,0,1,NULL);
+    INSERT INTO sales_docs (id,company_id,doc_type,number,status,total,paid,related_id,itbis_withheld,isr_withheld,template_id,notes) VALUES (3,1,'credit_note','C02','open',10,0,1,0,0,1,NULL);
     INSERT INTO purchase_docs VALUES (1,1,1,'bill',NULL,NULL,'open',10,0,NULL,0,0);
     INSERT INTO payments VALUES (10,1,'in','P10',10,'open');
     INSERT INTO journal_entries VALUES (10,1,'sales','2026-01-01',999);

@@ -6,7 +6,7 @@ import { ensureUniqueNumberingIndexes } from '../src/numbering-guards.js';
 function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec(`
-    CREATE TABLE sales_docs (id INTEGER PRIMARY KEY, company_id INT, doc_type TEXT, number TEXT, status TEXT, notes TEXT);
+    CREATE TABLE sales_docs (id INTEGER PRIMARY KEY, company_id INT, doc_type TEXT, number TEXT, status TEXT, notes TEXT, opening_batch_id INTEGER);
     CREATE TABLE payments (id INTEGER PRIMARY KEY, company_id INT, direction TEXT, number TEXT, status TEXT);
     CREATE TABLE purchase_docs (id INTEGER PRIMARY KEY, company_id INT, contact_id INT, ncf TEXT, status TEXT);
   `);
@@ -42,10 +42,10 @@ test('permite saldos iniciales de clientes distintos con el mismo número y sigu
   const db = fixture();
   await ensureUniqueNumberingIndexes(db, { log: { warn() {} } });
   db.exec(`
-    INSERT INTO sales_docs (company_id,doc_type,number,status,notes)
-      VALUES (1,'invoice','001','open','Documento de saldo inicial');
-    INSERT INTO sales_docs (company_id,doc_type,number,status,notes)
-      VALUES (1,'invoice','001','open','Documento de saldo inicial');
+    INSERT INTO sales_docs (company_id,doc_type,number,status,opening_batch_id)
+      VALUES (1,'invoice','001','open',1);
+    INSERT INTO sales_docs (company_id,doc_type,number,status,opening_batch_id)
+      VALUES (1,'invoice','001','open',1);
   `);
   db.exec("INSERT INTO sales_docs (company_id,doc_type,number,status,notes) VALUES (1,'invoice','002','open',NULL)");
   assert.throws(() => db.exec("INSERT INTO sales_docs (company_id,doc_type,number,status,notes) VALUES (1,'invoice','002','open',NULL)"), /UNIQUE constraint failed/);

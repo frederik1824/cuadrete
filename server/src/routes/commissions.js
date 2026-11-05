@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { atomic, tenantParent, isoDate } from '../module-validation.js';
 import { Router } from 'express';
 import { all, get, run } from '../db.js';
@@ -77,7 +78,7 @@ commissions.get('/commissions', h((req, res) => {
            d.total doc_total
     FROM sales_docs d
     JOIN contacts c ON c.id = d.contact_id AND c.company_id=d.company_id
-    WHERE d.company_id = ? AND d.doc_type IN ('invoice', 'sales_debit_note', 'credit_note')
+    WHERE d.${NOT_OPENING} AND d.company_id = ? AND d.doc_type IN ('invoice', 'sales_debit_note', 'credit_note')
       AND d.status NOT IN ('void', 'draft')
       AND d.date BETWEEN ? AND ?
     ORDER BY d.date, d.id
@@ -92,7 +93,7 @@ commissions.get('/commissions', h((req, res) => {
     JOIN payment_allocations a ON a.payment_id = p.id
     JOIN sales_docs d ON d.id = a.sales_doc_id AND d.company_id=p.company_id
     JOIN contacts c ON c.id = d.contact_id AND c.company_id=d.company_id
-    WHERE p.company_id = ? AND p.direction = 'in' AND p.status <> 'void' AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','sales_debit_note')
+    WHERE d.${NOT_OPENING} AND p.company_id = ? AND p.direction = 'in' AND p.status <> 'void' AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','sales_debit_note')
       AND p.date BETWEEN ? AND ?
     ORDER BY p.date, p.id
   `, req.cid, from, to);
@@ -105,7 +106,7 @@ commissions.get('/commissions', h((req, res) => {
     JOIN payments p ON p.id = app.payment_id AND p.company_id=app.company_id
     JOIN sales_docs d ON d.id = app.sales_doc_id AND d.company_id=app.company_id
     JOIN contacts c ON c.id = d.contact_id AND c.company_id=d.company_id
-    WHERE app.company_id = ? AND p.direction = 'in' AND p.status <> 'void' AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','sales_debit_note')
+    WHERE d.${NOT_OPENING} AND app.company_id = ? AND p.direction = 'in' AND p.status <> 'void' AND d.status NOT IN ('void','draft') AND d.doc_type IN ('invoice','sales_debit_note')
       AND app.date BETWEEN ? AND ?
     ORDER BY app.date, app.id
   `, req.cid, from, to);

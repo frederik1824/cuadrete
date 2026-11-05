@@ -1,3 +1,4 @@
+import { NOT_OPENING } from './lib/opening.js';
 // Conciliación de solo lectura: detecta descuadres entre encabezados, líneas, pagos y asientos.
 // Recibe un `DatabaseSync` (no importa db.js, para no abrir ni migrar ninguna base). Solo ejecuta SELECT.
 // Devuelve ids e importes; nunca nombres, correos ni otros datos personales.
@@ -81,7 +82,7 @@ const CHECKS = [
     title: 'Número/NCF de venta repetido dentro de la misma empresa',
     sql: `SELECT company_id, doc_type, number, COUNT(*) AS copies
           FROM sales_docs WHERE number IS NOT NULL AND number<>'' AND status<>'void'
-            AND COALESCE(notes,'') <> 'Documento de saldo inicial' AND ? >= 0
+            AND ${NOT_OPENING} AND ? >= 0
           GROUP BY company_id, doc_type, number HAVING COUNT(*) > 1`,
   },
   {

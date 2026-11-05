@@ -1,3 +1,4 @@
+import { NOT_OPENING } from '../lib/opening.js';
 import { round2 } from '../lib/pure.js';
 
 function aging(all, table, docType, cid, t) {
@@ -57,7 +58,7 @@ export function dgii_607Rows({ iterate, get }, { cid, from, to }) {
     `SELECT d.*, c.identification, c.id_type, r.number related_number,
        (SELECT MAX(p.date) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.sales_doc_id=d.id AND p.status<>'void') last_payment
      FROM sales_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN sales_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('draft','void')
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('invoice','credit_note','sales_debit_note') AND d.status NOT IN ('draft','void')
        AND d.number IS NOT NULL AND (d.number LIKE 'B%' OR d.number LIKE 'E%') AND d.date BETWEEN ? AND ?
      ORDER BY d.date, d.id`, cid, from, to);
   return { rows: (function* () { for (const d of rows) yield ({
@@ -83,7 +84,7 @@ export function dgii_607Rows({ iterate, get }, { cid, from, to }) {
 export function dgii_608Rows({ iterate, get }, { cid, from, to }) {
   const rows = iterate(
     `SELECT number ncf, replace(date,'-','') date, void_reason FROM sales_docs
-     WHERE company_id=? AND status='void' AND number IS NOT NULL AND (number LIKE 'B%' OR number LIKE 'E%') AND date BETWEEN ? AND ?
+     WHERE ${NOT_OPENING} AND company_id=? AND status='void' AND number IS NOT NULL AND (number LIKE 'B%' OR number LIKE 'E%') AND date BETWEEN ? AND ?
      ORDER BY date, id`, cid, from, to);
   return { rows: (function* () { for (const r of rows) yield { ...r, void_type: '04' }; })() };
 }
@@ -96,7 +97,7 @@ export function dgii_606Rows({ iterate, get }, { cid, from, to }) {
        (SELECT MAX(p.date) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=d.id AND p.status<>'void') last_payment,
        (SELECT name FROM doc_retentions WHERE doc_kind='purchase' AND doc_id=d.id AND type='ISR' LIMIT 1) isr_retention
      FROM purchase_docs d JOIN contacts c ON c.id=d.contact_id LEFT JOIN purchase_docs r ON r.id=d.related_id
-     WHERE d.company_id=? AND d.doc_type IN ('bill','debit_note','minor_expense') AND d.status<>'void' AND d.ncf IS NOT NULL AND d.date BETWEEN ? AND ?
+     WHERE d.${NOT_OPENING} AND d.company_id=? AND d.doc_type IN ('bill','debit_note','minor_expense') AND d.status<>'void' AND d.ncf IS NOT NULL AND d.date BETWEEN ? AND ?
      ORDER BY d.date, d.id`, cid, from, to);
   return { rows: (function* () { for (const d of rows) {
     d.isr_type = isrTypeCode(d.isr_retention);

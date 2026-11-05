@@ -17,6 +17,7 @@ import { purchases } from './routes/purchases.js';
 import { money } from './routes/money.js';
 import { reports } from './routes/reports.js';
 import { reportsExtra } from './routes/reports-extra.js';
+import { openingBalances } from './routes/opening-balances.js';
 import { accounting } from './routes/accounting.js';
 import { recurring, runDue } from './routes/recurring.js';
 import { ecf } from './routes/ecf.js';
@@ -121,7 +122,7 @@ app.use('/api', (req, res, next) => {
 app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }));
 app.use((req, res, next) => {
   const reportJson = /^\/api\/public\/portal\/docs\/[\w-]{20,40}\/payment-report$/.test(req.path);
-  const largeJson = /^\/api\/(?:items\/\d+\/image|catalog\/items\/(?:\d+)?|company\/logo|import-center\/(?:preview|confirm))/.test(req.path);
+  const largeJson = /^\/api\/(?:items\/\d+\/image|catalog\/items\/(?:\d+)?|company\/logo|opening-balances\/batches\/\d+\/lines|import-center\/(?:preview|confirm))/.test(req.path);
   return express.json({ limit: reportJson ? '2.1mb' : largeJson ? '5mb' : '200kb' })(req, res, next);
 });
 
@@ -192,6 +193,7 @@ app.use('/api', money);
 app.use('/api/reports', reports);
 app.use('/api/reports', reportsExtra);
 app.use('/api/accounting', accounting);
+app.use('/api/opening-balances', openingBalances);
 app.use('/api/recurring', recurring);
 app.use('/api/ecf/wizard', ecfWizard);
 app.use('/api/ecf', ecf);

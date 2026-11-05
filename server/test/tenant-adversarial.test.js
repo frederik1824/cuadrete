@@ -98,6 +98,9 @@ function seed() {
     profile: first("SELECT id FROM role_profiles WHERE company_id=? AND name<>'Administrador' ORDER BY id LIMIT 1", cidA),
     account: first('SELECT id FROM accounts WHERE company_id=? ORDER BY id LIMIT 1', cidA),
   };
+  ids.openingBatch = insert('opening_balance_batches', { company_id: cidA, kind: 'receivable', cut_off_date: '2026-01-01',
+    control_account_id: first("SELECT id FROM accounts WHERE company_id=? AND system_key='receivable'", cidA),
+    counter_account_id: first("SELECT id FROM accounts WHERE company_id=? AND system_key='opening'", cidA), notes: `${MARK}-apertura` });
   ids.invoice = insert('sales_docs', { company_id: cidA, doc_type: 'invoice', number: `${MARK}-FACT`, contact_id: ids.contact, date: '2026-01-05', status: 'open', subtotal: 100, tax: 0, total: 100, paid: 0, share_token: 'ZZAsharetoken0123456789abcdef' });
   insert('sales_doc_lines', { doc_id: ids.invoice, item_id: ids.item, description: `${MARK}-linea`, quantity: 1, price: 100, subtotal: 100, tax_amount: 0, total: 100 });
   ids.bill = insert('purchase_docs', { company_id: cidA, doc_type: 'bill', number: `${MARK}-COMPRA`, contact_id: ids.provider, date: '2026-01-05', status: 'open', subtotal: 50, tax: 0, total: 50, paid: 0 });
@@ -245,6 +248,11 @@ test('B no puede mutar datos de A con cuerpos válidos (404/403/400 y A intacta)
     ['POST', `/api/pos/shifts/${ids.invoice}/close`, { counted_cash: 0 }],
     ['POST', `/api/pos/sales/${ids.invoice}/share`, {}],
     ['POST', `/api/pos/sales/${ids.invoice}/email`, { to: 'x@test.local' }],
+    ['PUT', `/api/opening-balances/batches/${ids.openingBatch}/lines`, { lines: [] }],
+    ['POST', `/api/opening-balances/batches/${ids.openingBatch}/preview`, {}],
+    ['POST', `/api/opening-balances/batches/${ids.openingBatch}/confirm`, {}],
+    ['POST', `/api/opening-balances/batches/${ids.openingBatch}/reverse`, { reason: 'intruso' }],
+    ['POST', `/api/opening-balances/batches/${ids.openingBatch}/documents/${ids.invoice}/adjust`, { amount: 1, date: '2026-01-01', reason: 'intruso' }],
     ['POST', `/api/accounting/closing-periods/${ids.period}/toggle`, {}],
     ['DELETE', `/api/accounting/accounts/${ids.account}`],
     ['PUT', `/api/accounting/accounts/${ids.account}`, { name: 'Robado' }],
