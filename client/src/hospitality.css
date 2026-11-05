@@ -1,0 +1,32 @@
+/* NM6b: POS de hostelería. Solo variables de tema; objetivos táctiles de al menos 44 px. */
+.hosp { min-width: 0; }
+.hosp > *, .hosp-order > * { min-width: 0; max-width: 100%; }
+.hosp h2 { margin: 0; font-size: 16px; }
+.hosp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.hosp-card { display: grid; gap: 8px; text-decoration: none; color: inherit; min-height: 140px; align-content: center; }
+.hosp-card:hover, .hosp-card:focus-visible { border-color: var(--brand); }
+.hosp-tables, .hosp-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.hosp-table, .hosp-tab { display: grid; gap: 2px; align-content: center; justify-items: center; min-height: 84px; padding: 10px; border-radius: var(--radius-lg, 12px);
+  border: 2px solid var(--line); background: var(--surface, #fff); color: inherit; text-decoration: none; cursor: pointer; font: inherit; }
+.hosp-table.free { border-color: var(--green-border); background: var(--green-bg); color: var(--green); }
+.hosp-table.occupied { border-color: var(--amber-border); background: var(--amber-bg); color: var(--amber); }
+.hosp-table.off { opacity: 0.55; cursor: default; }
+.hosp-table:focus-visible, .hosp-tab:focus-visible, .hosp-item:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.hosp-order { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.hosp-menu, .hosp-lines { min-width: 0; }
+.hosp-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.hosp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
+.hosp-item { display: grid; gap: 2px; align-content: center; min-height: 64px; padding: 8px; border-radius: var(--radius-md, 10px); border: 1px solid var(--line); background: var(--surface, #fff); color: inherit; cursor: pointer; font: inherit; text-align: left; }
+.hosp-item:hover:not(:disabled) { border-color: var(--brand); }
+.hosp-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hosp-line { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.hosp-line.void { opacity: 0.55; text-decoration: line-through; }
+.hosp-actions .btn { min-height: 44px; }
+.hosp-totals { display: grid; gap: 4px; margin: 0; }
+.hosp-totals div { display: flex; justify-content: space-between; }
+.hosp-totals dt, .hosp-totals dd { margin: 0; }
+.hosp-totals .total { font-weight: 700; font-size: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
+.hosp-tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.hosp-ticket ul { margin: 0; padding-left: 18px; }
+.hosp-ticket.void { border-color: var(--red-border); background: var(--red-bg); }
+@media (max-width: 900px) { .hosp-order { grid-template-columns: 1fr; } }

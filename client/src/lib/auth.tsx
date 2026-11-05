@@ -3,7 +3,7 @@ import { createContext, ReactNode, useContext, useEffect, useState } from 'react
 import { api, getToken, setToken } from './api';
 import { clearPlatformView, readPlatformView } from './platformView.js';
 
-export type ModuleKey = 'sales' | 'purchases' | 'contacts' | 'inventory' | 'banks' | 'accounting' | 'reports' | 'settings' | 'pos' | 'fixed_assets' | 'ecf' | 'payroll' | 'projects' | 'apu';
+export type ModuleKey = 'sales' | 'purchases' | 'contacts' | 'inventory' | 'banks' | 'accounting' | 'reports' | 'settings' | 'pos' | 'fixed_assets' | 'ecf' | 'payroll' | 'projects' | 'apu' | 'hospitality';
 export type User = { id: number; name: string; email: string; role: string; company_id: number; email_verified_at?: string | null; legal_pending?: { slug: string; title: string; version: string }[]; platform_admin?: boolean; mfa_enabled?: boolean; mfa_verified?: boolean; permissions: Record<ModuleKey, 'none' | 'read' | 'write'>; profile: { id: number | null; name: string } };
 export type Company = { id: number; name: string; logo?: string | null; rnc?: string; address?: string; city?: string; phone?: string; email?: string; currency: string; invoice_terms?: string; trade_name?: string; website?: string; regime?: string; ui_mode?: 'simple' | 'advanced'; ui_mode_pending?: number; ui_skin?: 'default' | 'flox' | 'fiscalpro'; modules?: Partial<Record<ContractModuleKey, boolean>> };
 // Módulos contratables por empresa (no confundir con ModuleKey de permisos por rol).

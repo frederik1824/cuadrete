@@ -110,6 +110,11 @@ test('POS de hostelería: órdenes, comandas, cobro, propina legal y aislamiento
     const total = round2(subtotal * (1 + itbis / 100 + 0.10) + 200 * (1 + itbis / 100 + 0.10));
     const body = { payments: [{ method: 'cash', amount: total }], line_ids: undefined };
     assert.equal((await request('POST', `/hospitality/orders/${order.id}/pay`, { payments: [{ method: 'cash', amount: 1 }] }, T, key())).status, 400, 'pago que no cubre');
+    const preview = ok(await request('GET', `/hospitality/orders/${order.id}/preview`, null, T), 'vista previa');
+    assert.equal(preview.total, total, 'la vista previa coincide con lo que se cobra'); assert.equal(preview.legal_tip, round2((subtotal + 200) * 0.10));
+    assert.equal(ok(await request('GET', `/hospitality/orders/${order.id}/preview?no_legal_tip=1`, null, T), 'sin propina').legal_tip, 0);
+    assert.ok(ok(await request('GET', '/hospitality/catalog', null, T), 'catálogo').items.some((i) => i.id === item.id));
+    assert.ok(ok(await request('GET', '/hospitality/tickets', null, T), 'tickets').length >= 1);
     const k = key();
     const paid = ok(await request('POST', `/hospitality/orders/${order.id}/pay`, body, T, k), 'cobrar');
     const doc = get('SELECT * FROM sales_docs WHERE id=?', paid.invoice_id);

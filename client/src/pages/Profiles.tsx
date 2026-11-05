@@ -28,6 +28,7 @@ const MODULES_DEF: ModuleDef[] = [
   { key: 'ecf', label: 'Facturación electrónica', description: 'Emisión y recepción de comprobantes e-CF ante DGII.', icon: FileCheck },
   { key: 'projects', label: 'Proyectos', description: 'Proyectos, presupuestos y avance (si el módulo está contratado).', icon: Building },
   { key: 'apu', label: 'Análisis de precios (APU)', description: 'Análisis de precios unitarios y cuadrillas (si el módulo está contratado).', icon: Building },
+  { key: 'hospitality', label: 'Restaurante y bar', description: 'Mesas, pedidos, comandas y cobro de cuentas (si el módulo está contratado).', icon: Store },
 ];
 
 const empty = () => Object.fromEntries(MODULES_DEF.map((m) => [m.key, 'none']));

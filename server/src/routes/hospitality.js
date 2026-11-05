@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { all, get, insert, run, tx } from '../db.js';
-import { h, HttpError, round2 } from '../lib.js';
+import { h, HttpError, round2, computeLines } from '../lib.js';
 import { boundedNumber } from '../module-validation.js';
 import { auditLog } from '../audit-log.js';
 import { idempotent } from '../idempotency.js';
@@ -33,7 +33,7 @@ function loadOrder(cid, id, { version, open = true } = {}) {
 }
 const touch = (cid, order) => run('UPDATE hosp_orders SET version=version+1 WHERE id=? AND company_id=?', order.id, cid);
 const linesOf = (cid, orderId) => all('SELECT * FROM hosp_order_lines WHERE company_id=? AND order_id=? ORDER BY id', cid, orderId);
-const withLines = (cid, o) => ({ ...o, lines: linesOf(cid, o.id), tickets: all('SELECT * FROM hosp_tickets WHERE company_id=? AND order_id=? ORDER BY id', cid, o.id).map((t) => ({ ...t, lines: JSON.parse(t.lines_json) })) });
+const withLines = (cid, o) => ({ ...o, table_name: o.table_id ? get('SELECT name FROM hosp_tables WHERE id=? AND company_id=?', o.table_id, cid)?.name || null : null, lines: linesOf(cid, o.id), tickets: all('SELECT * FROM hosp_tickets WHERE company_id=? AND order_id=? ORDER BY id', cid, o.id).map((t) => ({ ...t, lines: JSON.parse(t.lines_json) })) });
 const legalTipOn = (cid) => get('SELECT legal_tip FROM hosp_settings WHERE company_id=?', cid)?.legal_tip === 1;
 
 // ---------- Ajustes, salones y mesas ----------
@@ -217,6 +217,51 @@ hospitality.post('/orders/:id/void', h((req, res) => {
   res.json(withLines(req.cid, loadOrder(req.cid, req.params.id, { open: false })));
 }));
 
+// Líneas del POS para un conjunto de líneas de la orden. El precio sale siempre del catálogo; nunca del cliente.
+function posLinesFor(cid, lines, { waive = false } = {}) {
+  const tipTax = legalTipOn(cid) ? get("SELECT id FROM taxes WHERE company_id=? AND type='Propina legal' AND active=1 ORDER BY id LIMIT 1", cid) : null;
+  if (legalTipOn(cid) && !tipTax) throw new HttpError(400, 'No existe el impuesto «Propina legal» activo.');
+  return { tipTax, lines: lines.map((l) => {
+    const item = get('SELECT * FROM items WHERE id=? AND company_id=?', l.item_id, cid);
+    const row = itemRow(cid, item);
+    const itbis = row.tax_ids.length ? get(`SELECT COALESCE(SUM(percentage),0) r FROM taxes WHERE company_id=? AND type='ITBIS' AND id IN (${row.tax_ids.map(() => '?').join(',')})`, cid, ...row.tax_ids).r : 0;
+    const price = row.price_includes_tax && itbis ? round2(row.price / (1 + itbis / 100)) : row.price;
+    return { item_id: l.item_id, quantity: l.quantity, price, description: l.note ? `${l.description} (${l.note})` : l.description,
+      tax_id: row.tax_ids[0] || null, tax_ids: [...row.tax_ids, ...(tipTax && !waive ? [tipTax.id] : [])] };
+  }) };
+}
+const pickLines = (cid, o, ids) => {
+  let lines = all("SELECT * FROM hosp_order_lines WHERE company_id=? AND order_id=? AND status<>'void' AND bill_id IS NULL ORDER BY id", cid, o.id);
+  if (Array.isArray(ids) && ids.length) {
+    const wanted = new Set(ids.map(Number));
+    lines = lines.filter((l) => wanted.has(l.id));
+    if (lines.length !== wanted.size) throw new HttpError(400, 'Alguna línea no existe, está anulada o ya se cobró.');
+  }
+  if (!lines.length) throw new HttpError(400, 'No hay líneas por cobrar.');
+  return lines;
+};
+
+// Catálogo para tomar pedidos (precios con la misma regla que el cobro).
+hospitality.get('/catalog', h((req, res) => res.json({
+  categories: all('SELECT id, name FROM item_categories WHERE company_id=? ORDER BY name', req.cid),
+  items: all("SELECT id, name, price, category_id, unit FROM items WHERE company_id=? AND active=1 AND has_variants=0 ORDER BY name LIMIT 2000", req.cid),
+})));
+// Comandas recientes para la pantalla de cocina o barra.
+hospitality.get('/tickets', h((req, res) => {
+  const kind = ['restaurant', 'bar'].includes(req.query.kind) ? req.query.kind : null;
+  res.json(all(`SELECT k.id, k.order_id, k.kind, k.lines_json, k.created_at, o.kind order_kind, o.tab_name, t.name table_name, u.name waiter_name
+    FROM hosp_tickets k JOIN hosp_orders o ON o.id=k.order_id AND o.company_id=k.company_id LEFT JOIN hosp_tables t ON t.id=o.table_id LEFT JOIN users u ON u.id=o.waiter_user_id
+    WHERE k.company_id=? AND o.status='open' AND (? IS NULL OR o.kind=?) ORDER BY k.id DESC LIMIT 100`, req.cid, kind, kind).map((k) => ({ ...k, lines: JSON.parse(k.lines_json), lines_json: undefined })));
+}));
+// Totales exactos de lo que se cobraría (misma construcción que el cobro).
+hospitality.get('/orders/:id/preview', h((req, res) => {
+  const o = loadOrder(req.cid, req.params.id);
+  const lines = pickLines(req.cid, o, String(req.query.line_ids || '').split(',').filter(Boolean));
+  const { tipTax, lines: pos } = posLinesFor(req.cid, lines, { waive: req.query.no_legal_tip === '1' });
+  const calc = computeLines(req.cid, pos);
+  res.json({ subtotal: calc.subtotal, itbis: calc.byType.itbis, legal_tip: calc.byType.tip, total: calc.total, legal_tip_on: !!tipTax, line_ids: lines.map((l) => l.id) });
+}));
+
 // ---------- Cobro (parcial o total) ----------
 // `line_ids` elige qué líneas se cobran (cuenta dividida); sin él se cobra todo lo pendiente.
 // Cada parte llama al POS existente: una factura, sus asientos, el inventario (y las recetas) una sola vez.
@@ -224,26 +269,11 @@ hospitality.post('/orders/:id/pay', idempotent(), h((req, res) => {
   const b = req.body || {};
   const result = tx(() => {
     const o = loadOrder(req.cid, req.params.id, { version: b.version });
-    let lines = all("SELECT * FROM hosp_order_lines WHERE company_id=? AND order_id=? AND status<>'void' AND bill_id IS NULL ORDER BY id", req.cid, o.id);
-    if (Array.isArray(b.line_ids) && b.line_ids.length) {
-      const wanted = new Set(b.line_ids.map(Number));
-      lines = lines.filter((l) => wanted.has(l.id));
-      if (lines.length !== wanted.size) throw new HttpError(400, 'Alguna línea no existe, está anulada o ya se cobró.');
-    }
-    if (!lines.length) throw new HttpError(400, 'No hay líneas por cobrar.');
-    const tipTax = legalTipOn(req.cid) ? get("SELECT id FROM taxes WHERE company_id=? AND type='Propina legal' AND active=1 ORDER BY id LIMIT 1", req.cid) : null;
-    if (legalTipOn(req.cid) && !tipTax) throw new HttpError(400, 'No existe el impuesto «Propina legal» activo.');
-    const waive = b.no_legal_tip === true && !!tipTax;
+    const lines = pickLines(req.cid, o, b.line_ids);
+    const tipOn = legalTipOn(req.cid);
+    const waive = b.no_legal_tip === true && tipOn;
     const waiverReason = waive ? text(b.tip_waiver_reason, 'El motivo para quitar la propina legal', 200, { required: true }) : null;
-    // El precio sale siempre del catálogo; nunca del cliente.
-    const posLines = lines.map((l) => {
-      const item = get('SELECT * FROM items WHERE id=? AND company_id=?', l.item_id, req.cid);
-      const row = itemRow(req.cid, item);
-      const itbis = row.tax_ids.length ? get(`SELECT COALESCE(SUM(percentage),0) r FROM taxes WHERE company_id=? AND type='ITBIS' AND id IN (${row.tax_ids.map(() => '?').join(',')})`, req.cid, ...row.tax_ids).r : 0;
-      const price = row.price_includes_tax && itbis ? round2(row.price / (1 + itbis / 100)) : row.price;
-      return { item_id: l.item_id, quantity: l.quantity, price, description: l.note ? `${l.description} (${l.note})` : l.description,
-        tax_id: row.tax_ids[0] || null, tax_ids: [...row.tax_ids, ...(tipTax && !waive ? [tipTax.id] : [])] };
-    });
+    const { lines: posLines } = posLinesFor(req.cid, lines, { waive });
     const sale = createPosSale(req, { shift_id: o.shift_id, contact_id: b.contact_id || o.contact_id || undefined, payments: b.payments, credit: !!b.credit,
       advance_amount: b.advance_amount, cash_tendered: b.cash_tendered, template_id: b.template_id, lines: posLines, notes: `Mesa/cuenta ${o.table_id ? `#${o.table_id}` : o.tab_name}`,
       auth_token: b.auth_token, override_credit: b.override_credit });

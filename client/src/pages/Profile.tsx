@@ -53,6 +53,7 @@ const MODULE_DEFINITIONS: { key: ModuleKey; label: string; desc: string; icon: a
   { key: 'settings', label: 'Configuración del Sistema', desc: 'Parámetros de empresa, comprobantes NCF, usuarios y perfiles', icon: Shield },
   { key: 'projects', label: 'Proyectos', desc: 'Proyectos, presupuestos y avance (si el módulo está contratado)', icon: Layers },
   { key: 'apu', label: 'Análisis de precios (APU)', desc: 'Análisis de precios unitarios y cuadrillas (si el módulo está contratado)', icon: Layers },
+  { key: 'hospitality', label: 'Restaurante y bar', desc: 'Mesas, pedidos, comandas y cobro de cuentas (si el módulo está contratado)', icon: Layers },
 ];
 
 function BarChart2Icon(props: any) {

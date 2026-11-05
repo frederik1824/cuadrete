@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { BarChart3, BookOpen, Briefcase, Calculator, HardHat, CircleDollarSign, FileText, Home, Landmark, Package, Settings, ShoppingCart, Store, Users, Wrench, Gift, Tag } from 'lucide-react';
+import { BarChart3, BookOpen, Briefcase, Calculator, HardHat, Utensils, CircleDollarSign, FileText, Home, Landmark, Package, Settings, ShoppingCart, Store, Users, Wrench, Gift, Tag } from 'lucide-react';
 
 import type { ContractModuleKey } from './auth';
 // contract: el elemento solo se muestra si la empresa tiene ese módulo contratado (NM2).
-export type NavItem = { to: string; label: string; icon: ReactNode; contract?: ContractModuleKey; children?: { to: string; label: string }[] };
+export type NavItem = { to: string; label: string; icon: ReactNode; contract?: ContractModuleKey | ContractModuleKey[]; children?: { to: string; label: string }[] };
 export type NavSection = { domain: string; items: NavItem[] };
 
 // Mantiene deliberadamente el orden y las rutas del menú avanzado original.
@@ -19,6 +19,7 @@ export const ADVANCED_NAV: NavSection[] = [
     { to: '/servicios', label: 'Taller & Servicios Técnicos', icon: <Wrench size={17} /> },
     { to: '/proyectos', label: 'Proyectos y presupuestos', icon: <HardHat size={17} />, contract: 'projects' },
     { to: '/apu', label: 'Análisis de precios (APU)', icon: <Calculator size={17} />, contract: 'apu' },
+    { to: '/hosteleria', label: 'POS Restaurante y Bar', icon: <Utensils size={17} />, contract: ['hospitality_restaurant', 'hospitality_bar'] },
     { to: '/punto-de-venta', label: 'Punto de Venta (POS)', icon: <Store size={17} /> },
   ] },
   { domain: 'Catálogo & Terceros', items: [
@@ -47,6 +48,7 @@ export const SIMPLE_NAV: NavSection[] = [{ domain: 'Menú', items: [
   { to: '/servicios', label: 'Taller / Servicios', icon: <Wrench size={17} /> },
   { to: '/proyectos', label: 'Proyectos', icon: <HardHat size={17} />, contract: 'projects' },
   { to: '/apu', label: 'APU', icon: <Calculator size={17} />, contract: 'apu' },
+  { to: '/hosteleria', label: 'Restaurante y Bar', icon: <Utensils size={17} />, contract: ['hospitality_restaurant', 'hospitality_bar'] },
   { to: '/pos', label: 'Caja / Punto de venta', icon: <Store size={17} /> },
   { to: '/contactos', label: 'Clientes', icon: <Users size={17} /> },
   { to: '/nomina', label: 'Nómina & RRHH', icon: <Briefcase size={17} /> },

@@ -26,6 +26,11 @@ const Settings = lazy(() => import('./pages/Settings'));
 const ReportsIndex = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsIndex })));
 const ReportView = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportView })));
 const OpeningBalances = lazy(() => import('./pages/OpeningBalances'));
+const HospitalityHome = lazy(() => import('./pages/Hospitality').then((m) => ({ default: m.HospitalityHome })));
+const HospitalityFloor = lazy(() => import('./pages/Hospitality').then((m) => ({ default: m.HospitalityFloor })));
+const HospitalityOrder = lazy(() => import('./pages/Hospitality').then((m) => ({ default: m.HospitalityOrder })));
+const HospitalityKitchen = lazy(() => import('./pages/Hospitality').then((m) => ({ default: m.HospitalityKitchen })));
+const HospitalitySetup = lazy(() => import('./pages/Hospitality').then((m) => ({ default: m.HospitalitySetup })));
 const ApuCatalog = lazy(() => import('./pages/Apu').then((m) => ({ default: m.ApuCatalog })));
 const ApuDetail = lazy(() => import('./pages/Apu').then((m) => ({ default: m.ApuDetail })));
 const Projects = lazy(() => import('./pages/Projects').then((m) => ({ default: m.Projects })));
@@ -86,8 +91,8 @@ function Private({ children }: { children: ReactNode }) {
   if (modeRoute && !pendingMode) return <Navigate to="/" replace />;
   if (loc.pathname === '/' && user.platform_admin && user.mfa_verified && platformView === 'platform') return <Navigate to="/plataforma" replace />;
   // El cajero solo usa el punto de venta
-  const onlyPos = user.permissions?.pos === 'write' && Object.entries(user.permissions || {}).every(([key, level]) => key === 'pos' || level === 'none');
-  if (onlyPos && loc.pathname !== '/pos') return <Navigate to="/pos" replace />;
+  const onlyPos = user.permissions?.pos === 'write' && Object.entries(user.permissions || {}).every(([key, level]) => key === 'pos' || key === 'hospitality' || level === 'none');
+  if (onlyPos && loc.pathname !== '/pos' && !(loc.pathname.startsWith('/hosteleria') && user.permissions?.hospitality === 'write')) return <Navigate to="/pos" replace />;
   if (loc.pathname === '/' && !isDashboardAccessible(user)) return <Navigate to={firstAccessiblePath(user)} replace />;
   const standalone = loc.pathname === '/pos' || loc.pathname === '/habilitacion-facturacion-electronica';
   const module = moduleForPath(loc.pathname);
@@ -187,6 +192,12 @@ export default function App() {
         <Route path="bancos" element={<BanksList />} />
         <Route path="bancos/:id" element={<BankDetail />} />
         <Route path="contabilidad" element={<Navigate to="/contabilidad/catalogo" replace />} />
+        <Route path="hosteleria" element={<HospitalityHome />} />
+        <Route path="hosteleria/restaurante" element={<HospitalityFloor kind="restaurant" />} />
+        <Route path="hosteleria/bar" element={<HospitalityFloor kind="bar" />} />
+        <Route path="hosteleria/cuenta/:id" element={<HospitalityOrder />} />
+        <Route path="hosteleria/cocina" element={<HospitalityKitchen />} />
+        <Route path="hosteleria/configuracion" element={<HospitalitySetup />} />
         <Route path="apu" element={<ApuCatalog />} />
         <Route path="apu/:id" element={<ApuDetail />} />
         <Route path="proyectos" element={<Projects />} />
