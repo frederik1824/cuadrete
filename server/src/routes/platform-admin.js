@@ -10,6 +10,7 @@ import { platformHealth } from '../alerts.js';
 import { getMetrics } from '../metrics.js';
 import { verifyAuditChain } from '../audit-log.js';
 import { lastWalMaintenance } from '../wal-maintenance.js';
+import { CONTRACTABLE_MODULES, isModuleKey } from '../modules.js';
 
 export const platformAdmin = Router();
 platformAdmin.use(requirePlatformAdmin);
@@ -410,6 +411,35 @@ platformAdmin.put('/companies/:id/subscription', h((req, res) => {
     notes: noteValue,
   });
   res.json({ subscription: companyRow(id) });
+}));
+
+function moduleList(id) {
+  const rows = new Map(all('SELECT module_key, enabled, updated_at, updated_by FROM company_modules WHERE company_id=?', id).map((r) => [r.module_key, r]));
+  return CONTRACTABLE_MODULES.map(({ key, label }) => {
+    const row = rows.get(key);
+    return { key, label, enabled: row?.enabled === 1, updated_at: row?.updated_at || null, updated_by: row?.updated_by || null };
+  });
+}
+platformAdmin.get('/companies/:id/modules', h((req, res) => {
+  const id = idParam(req.params.id);
+  if (!companyRow(id)) throw new HttpError(404, 'No se encontró la empresa.');
+  res.json({ modules: moduleList(id) });
+}));
+platformAdmin.put('/companies/:id/modules', h((req, res) => {
+  const id = idParam(req.params.id);
+  if (!companyRow(id)) throw new HttpError(404, 'No se encontró la empresa.');
+  const { module_key: key, enabled } = req.body || {};
+  if (!isModuleKey(key)) throw new HttpError(400, 'Módulo no válido.');
+  if (typeof enabled !== 'boolean') throw new HttpError(400, 'El estado del módulo debe ser verdadero o falso.');
+  const notes = shortText(req.body?.notes, 'La nota', 500);
+  tx(() => {
+    const from = get('SELECT enabled FROM company_modules WHERE company_id=? AND module_key=?', id, key)?.enabled === 1;
+    run(`INSERT INTO company_modules(company_id, module_key, enabled, updated_by, updated_at, notes) VALUES(?,?,?,?,datetime('now'),?)
+      ON CONFLICT(company_id, module_key) DO UPDATE SET enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=excluded.updated_at, notes=excluded.notes`,
+    id, key, enabled ? 1 : 0, req.user?.email || null, notes);
+    audit(req, 'platform.modules.updated', id, { module_key: key, from, to: enabled, notes });
+  });
+  res.json({ modules: moduleList(id) });
 }));
 
 platformAdmin.post('/companies/:id/payments', h((req, res) => {

@@ -42,6 +42,8 @@ export const EXEMPT_ROUTE_REGISTRY = [
   { method: 'GET', path: '/api/platform/companies.csv', guard: 'requirePlatformAdmin (router)' },
   { method: 'GET', path: '/api/platform/companies/:id', guard: 'requirePlatformAdmin (router)' },
   { method: 'PUT', path: '/api/platform/companies/:id/subscription', guard: 'requirePlatformAdmin (router)' },
+  { method: 'GET', path: '/api/platform/companies/:id/modules', guard: 'requirePlatformAdmin (router)' },
+  { method: 'PUT', path: '/api/platform/companies/:id/modules', guard: 'requirePlatformAdmin (router); auditoría' },
   { method: 'POST', path: '/api/platform/companies/:id/payments', guard: 'requirePlatformAdmin (router)' },
   { method: 'GET', path: '/api/platform/payments', guard: 'requirePlatformAdmin (router)' },
   { method: 'GET', path: '/api/platform/plans', guard: 'requirePlatformAdmin (router)' },

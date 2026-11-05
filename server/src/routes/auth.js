@@ -16,6 +16,7 @@ export const auth = Router();
 
 const FAKE_PASSWORD_HASH = '00000000000000000000000000000000:' + '00'.repeat(64);
 import { securityEvent } from '../security-log.js';
+import { companyModules } from '../modules.js';
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 const loginFailures = new Map();
@@ -162,6 +163,8 @@ function sessionPayload(userId, verified = false, includeLogo = false) {
   // que nunca deben viajar a los usuarios en el inicio de sesión ni en /auth/me.
   const company = get(`SELECT id, name, trade_name, rnc, address, city, phone, email, website, currency, regime, invoice_terms, ui_mode, ui_mode_pending, ui_skin,
     created_at${includeLogo ? ', logo' : ''} FROM companies WHERE id=?`, user.company_id);
+  // Solo para mostrar u ocultar menús; el servidor vuelve a comprobar con requireModule.
+  if (company) company.modules = companyModules(user.company_id);
   const accepted = new Map();
   for (const row of all('SELECT slug, version FROM legal_acceptances WHERE user_id=? AND company_id=? ORDER BY accepted_at DESC, id DESC', userId, user.company_id)) {
     if (!accepted.has(row.slug)) accepted.set(row.slug, row.version);

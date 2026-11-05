@@ -454,6 +454,15 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       db.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_opening ON ${table}(company_id, opening_batch_id)`);
     }
   } },
+  { id: 13, name: 'company-modules', up(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS company_modules (
+      company_id INTEGER NOT NULL REFERENCES companies(id),
+      module_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+      updated_by TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')), notes TEXT,
+      PRIMARY KEY (company_id, module_key)
+    );`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

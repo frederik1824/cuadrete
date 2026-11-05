@@ -35,6 +35,7 @@ const WRITE_AUDIT = new Map([
   ['POST /api/platform/billing/reports/:id/review', 'platform.payment_report.approved|platform.payment_report.rejected'],
   ['POST /api/platform/companies/:id/purge', 'company.purged'],
   ['PUT /api/platform/companies/:id/subscription', 'platform.subscription.updated'],
+  ['PUT /api/platform/companies/:id/modules', 'platform.modules.updated'],
   ['POST /api/platform/companies/:id/payments', 'platform.payment.recorded'],
   ['PUT /api/platform/plans/:id', 'platform.plan.updated'],
   ['POST /api/platform/reviews/:id/moderate', 'platform.review.approved|platform.review.rejected|platform.review.hidden'],

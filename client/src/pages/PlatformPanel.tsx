@@ -454,6 +454,48 @@ export function PlatformCompanies() {
   );
 }
 
+type CompanyModule = { key: string; label: string; enabled: boolean; updated_at: string | null; updated_by: string | null };
+// Módulos contratados: independientes del plan; el servidor los vuelve a comprobar en cada ruta.
+function CompanyModulesCard({ companyId }: { companyId: string }) {
+  const [modules, setModules] = useState<CompanyModule[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    api.get<{ modules: CompanyModule[] }>(`/platform/companies/${companyId}/modules`).then((r) => setModules(r.modules)).catch((e) => setError(e.message));
+  }, [companyId]);
+  async function toggle(m: CompanyModule) {
+    const enabled = !m.enabled;
+    if (!confirm(`¿${enabled ? 'Activar' : 'Desactivar'} el módulo «${m.label}» para esta empresa?`)) return;
+    const notes = prompt('Nota interna (opcional)', '');
+    if (notes === null) return;
+    setBusy(m.key); setError('');
+    try {
+      const r = await api.put<{ modules: CompanyModule[] }>(`/platform/companies/${companyId}/modules`, { module_key: m.key, enabled, notes: notes.trim() || null });
+      setModules(r.modules);
+    } catch (e: any) { setError(e.message); }
+    finally { setBusy(''); }
+  }
+  return (
+    <article className="card card-pad">
+      <h2>Módulos contratados</h2>
+      <p className="muted">Se activan por empresa, sin depender del plan. Apagados por defecto.</p>
+      <ErrorMessage value={error} />
+      {!modules ? <p>Cargando módulos…</p> : <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        {modules.map((m) => (
+          <li key={m.key} className="row between wrap">
+            <span id={`module-${m.key}`}>
+              <strong>{m.label}</strong>
+              <span className="small muted" style={{ display: 'block' }}>{m.updated_at ? `${m.enabled ? 'Activado' : 'Desactivado'} ${date(m.updated_at)}${m.updated_by ? ` · ${m.updated_by}` : ''}` : 'Nunca activado'}</span>
+            </span>
+            <button type="button" role="switch" aria-checked={m.enabled} aria-labelledby={`module-${m.key}`} disabled={!!busy}
+              className={`switch ${m.enabled ? 'on' : ''}`} onClick={() => toggle(m)} />
+          </li>
+        ))}
+      </ul>}
+    </article>
+  );
+}
+
 export function PlatformCompanyDetail() {
   const { id } = useParams();
   const [data, setData] = useState<any>(null);
@@ -544,6 +586,7 @@ export function PlatformCompanyDetail() {
           notes: (document.getElementById('company-note') as HTMLTextAreaElement).value,
         })}>Guardar nota</button>
       </article>
+      <CompanyModulesCard companyId={String(id)} />
       <article className="card card-pad">
         <h2>Registrar pago</h2>
         <form className="platform-filters" onSubmit={recordPayment}>
