@@ -1414,13 +1414,18 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
   }, []);
   const { lookupBusy, lookupResult, setLookupResult, lastLookup, lookupIdentification } =
     useDgiiLookup(create?.identification, create?.id_type, fillLookupName, true);
+  // El nombre que viene de la DGII no se edita; cambiar la identificación lo desbloquea.
+  const posNameLocked = !!lookupResult?.dgiiName && (create?.name || '').trim() === lookupResult.dgiiName;
 
   useEffect(() => {
     const t = setTimeout(() => api.get(`/pos/contacts?q=${encodeURIComponent(q)}`).then(setRows).catch(() => setRows([])), 200);
     return () => clearTimeout(t);
   }, [q]);
   const save = async () => {
-    try { onPick(await api.post('/pos/contacts', create)); } catch (e: any) { toast(e.message, 'error'); }
+    // La dirección y el teléfono de la consulta de RNC se guardan con el cliente.
+    const extra = lookupResult?.enrichment ? { address: [lookupResult.enrichment.address, lookupResult.enrichment.city].filter(Boolean).join(', '),
+      city: lookupResult.enrichment.state || lookupResult.enrichment.city, phone: lookupResult.enrichment.phone || '' } : {};
+    try { onPick(await api.post('/pos/contacts', { ...create, ...extra })); } catch (e: any) { toast(e.message, 'error'); }
   };
   return (
     <Modal title="Seleccionar Cliente" onClose={onClose}
@@ -1446,11 +1451,11 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               {create.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(create)} onClick={() => lookupIdentification(create.identification.replace(/\D/g, ''), create.id_type)}>Volver a consultar</button>}
               {lookupResult && <div className="small" aria-live="polite">
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`}>{lookupResult.text}</span>
-                {lookupResult.enrichment && <div className="small muted">Dirección completada con datos de DevsDesign</div>}
+                {lookupResult.enrichment && <div className="small muted">Datos completados con DevsDesign</div>}
               </div>}
             </Field>
           </div>
-          <Field label="Nombre o razón social"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
+          <Field label="Nombre o razón social" hint={posNameLocked ? 'Nombre según la DGII. Cambia el RNC para editarlo.' : undefined}><input className={`input${posNameLocked ? ' locked' : ''}`} readOnly={posNameLocked} aria-readonly={posNameLocked} value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
         </div>
       ) : (
         <div className="stack">

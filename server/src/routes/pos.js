@@ -273,8 +273,11 @@ pos.post('/contacts', h((req, res) => {
   const name = String(b.name || '').trim();
   if (!name) throw new HttpError(400, 'El nombre del cliente es obligatorio.');
   if (String(b.identification || '').trim()) assertValidIdentification(b.identification, b.id_type || 'RNC');
+  // Datos opcionales completados por la consulta de RNC (dirección y teléfono de la empresa).
+  const optional = (value, max) => { const v = String(value ?? '').trim(); return v ? v.slice(0, max) : null; };
   const id = insert('contacts', {
     company_id: req.cid, name, identification: b.identification || null, id_type: b.id_type || 'RNC', is_client: 1, is_provider: 0,
+    address: optional(b.address, 200), city: optional(b.city, 80), phone: optional(b.phone, 30),
   });
   res.status(201).json(get(`SELECT ${CONTACT_COLS} FROM contacts WHERE id=?`, id));
 }));

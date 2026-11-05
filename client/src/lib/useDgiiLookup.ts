@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { isValidFiscalBuyer } from './fiscal-buyer';
 
-export type OdooEnrichment = { source: 'odoo'; address: string; city: string; state: string };
+export type OdooEnrichment = { source: 'odoo'; address: string; city: string; state: string; phone?: string };
 
 // Keep onName stable and fill only an empty name in the caller's state updater.
 export function useDgiiLookup(identificationValue: string | undefined, idType: string | undefined,

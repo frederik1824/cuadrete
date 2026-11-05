@@ -15429,3 +15429,6 @@ html.skin-switching::after {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* L10: campo bloqueado (p. ej. nombre según la DGII). */
+.input.locked { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }

@@ -50,14 +50,19 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
     || PROVINCES.find((p) => normalizePlace(p) === normalizePlace(enrichment.city))) || '';
   const suggestedAddress = enrichment ? [enrichment.address,
     enrichment.city && normalizePlace(enrichment.city) !== normalizePlace(suggestedProvince || enrichment.state) ? enrichment.city : ''].filter(Boolean).join(', ') : '';
+  const suggestedPhone = enrichment?.phone || '';
   useEffect(() => {
     if (!enrichment) return;
     setF((current: any) => ({ ...current,
       address: String(current.address || '').trim() ? current.address : suggestedAddress,
-      city: String(current.city || '').trim() ? current.city : suggestedProvince }));
-  }, [enrichment, suggestedAddress, suggestedProvince]);
+      city: String(current.city || '').trim() ? current.city : suggestedProvince,
+      phone: String(current.phone || '').trim() ? current.phone : (suggestedPhone || current.phone) }));
+  }, [enrichment, suggestedAddress, suggestedProvince, suggestedPhone]);
   const addressConflict = enrichment && ((suggestedAddress && String(f.address || '').trim() && f.address !== suggestedAddress)
-    || (suggestedProvince && String(f.city || '').trim() && f.city !== suggestedProvince));
+    || (suggestedProvince && String(f.city || '').trim() && f.city !== suggestedProvince)
+    || (suggestedPhone && String(f.phone || '').trim() && f.phone !== suggestedPhone));
+  // El nombre que viene de la DGII no se edita; cambiar la identificación lo desbloquea.
+  const nameLocked = !!lookupResult?.dgiiName && String(f.name || '').trim() === lookupResult.dgiiName;
   useEffect(() => {
     if (focusField !== 'identification') return;
     // Modal aplica su foco predeterminado a los 30 ms; luego enfocamos el campo solicitado.
@@ -116,11 +121,11 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`} style={{ fontSize: 11, fontWeight: 600 }}>
                   {lookupResult.text}
                 </span>
-                {enrichment && <div className="small muted">Dirección completada con datos de DevsDesign</div>}
+                {enrichment && <div className="small muted">Datos completados con DevsDesign</div>}
                 {addressConflict && <div className="small row wrap">
-                  <span>Dirección sugerida: {[suggestedAddress, suggestedProvince].filter(Boolean).join(', ')}</span>
+                  <span>Dirección sugerida: {[suggestedAddress, suggestedProvince].filter(Boolean).join(', ')}{suggestedPhone ? ` · Teléfono sugerido: ${suggestedPhone}` : ''}</span>
                   <button type="button" className="btn sm" onClick={() => setF((current: any) => ({ ...current,
-                    address: suggestedAddress || current.address, city: suggestedProvince || current.city }))}>Usar</button>
+                    address: suggestedAddress || current.address, city: suggestedProvince || current.city, phone: suggestedPhone || current.phone }))}>Usar</button>
                 </div>}
                 {lookupResult.dgiiName && lookupResult.dgiiName !== String(f.name || '').trim() && <button type="button" className="btn sm" onClick={() => set('name', lookupResult.dgiiName)}>Usar nombre de la DGII</button>}
               </div>
@@ -128,7 +133,7 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
           </Field>
         </div>
         <div className="grid g3">
-          <Field label="Nombre o razón social *" className="span2"><input className="input" required value={f.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
+          <Field label="Nombre o razón social *" className="span2" hint={nameLocked ? 'Nombre según la DGII. Cambia el RNC para editarlo.' : undefined}><input className={`input${nameLocked ? ' locked' : ''}`} required readOnly={nameLocked} aria-readonly={nameLocked} value={f.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Correo"><input className="input" type="email" value={f.email || ''} onChange={(e) => set('email', e.target.value)} /></Field>
           <Field label="Teléfono"><input className="input" value={f.phone || ''} onChange={(e) => set('phone', e.target.value)} /></Field>
           <Field label="Teléfono 2"><input className="input" value={f.phone2 || ''} onChange={(e) => set('phone2', e.target.value)} /></Field>

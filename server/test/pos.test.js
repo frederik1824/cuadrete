@@ -75,5 +75,7 @@ test('POS full workflow, permissions and shift constraints', async (t) => {
   assert.equal((await request(`/pos/shifts/${adminShift}/close`,'POST',{counted_cash:0},ctoken)).status,403);
   assert.equal((await request(`/pos/shifts/${adminShift}/cash-moves`,'POST',{type:'out',amount:5,reason:'x'},ctoken)).status,403);
   const created=await request('/pos/contacts','POST',{name:'Cliente rápido',identification:'402-12345678',id_type:'Cédula'},ctoken);assert.equal(created.status,201);assert.equal(created.data.name,'Cliente rápido');
+  const enriched=await request('/pos/contacts','POST',{name:'Empresa con datos',identification:'131793916',id_type:'RNC',address:'Av. Prueba 1',city:'Santo Domingo',phone:'809-555-0101'},ctoken);assert.equal(enriched.status,201);
+  assert.deepEqual({...get('SELECT address,city,phone FROM contacts WHERE id=?',enriched.data.id)},{address:'Av. Prueba 1',city:'Santo Domingo',phone:'809-555-0101'});
   const filtered=await request('/pos/contacts?q=402-12345678','GET',null,ctoken);assert.equal(filtered.data[0].identification,'402-12345678');
 });

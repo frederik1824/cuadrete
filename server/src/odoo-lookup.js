@@ -43,24 +43,32 @@ async function rpc(url, service, method, args, signal) {
 const empty = (value) => value == null || value === false;
 const text = (value) => empty(value) ? '' : value.trim();
 const relation = (value) => empty(value) || (Array.isArray(value) && value.length === 2 && Number.isInteger(value[0]) && typeof value[1] === 'string');
+// Solo caracteres de teléfono; menos de 7 dígitos se descarta.
+const phoneText = (value) => {
+  const phone = text(value).replace(/[^0-9+()\-. ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  return (phone.match(/\d/g) || []).length >= 7 ? phone : '';
+};
 const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function addressResult(rows) {
   if (!Array.isArray(rows) || rows.length > 3) throw new Error('Odoo response rejected');
   const addresses = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)
-      || !['street', 'street2', 'city', 'zip'].every((key) => Object.hasOwn(row, key) && (empty(row[key]) || typeof row[key] === 'string'))
+      || !['street', 'street2', 'city', 'zip', 'phone'].every((key) => Object.hasOwn(row, key) && (empty(row[key]) || typeof row[key] === 'string'))
       || !['state_id', 'country_id'].every((key) => Object.hasOwn(row, key) && relation(row[key]))) throw new Error('Odoo response rejected');
     if (row.country_id && !['do', 'republica dominicana', 'dominican republic'].includes(normalize(row.country_id[1].trim()))) continue;
     const street = text(row.street), city = text(row.city);
     if (!street && !city) continue;
     addresses.push({ address: [street, text(row.street2)].filter(Boolean).join(', '), city,
-      state: row.state_id ? row.state_id[1].replace(/\s*\([A-Z]{2}\)\s*$/i, '').trim() : '' });
+      state: row.state_id ? row.state_id[1].replace(/\s*\([A-Z]{2}\)\s*$/i, '').trim() : '', phone: phoneText(row.phone) });
   }
   // Compare before truncation so different long addresses cannot become an apparent match.
-  if (!addresses.length || new Set(addresses.map((value) => JSON.stringify(value))).size !== 1) return null;
+  // El teléfono no cuenta para la ambigüedad de dirección; solo se devuelve si es único.
+  if (!addresses.length || new Set(addresses.map(({ phone, ...value }) => JSON.stringify(value))).size !== 1) return null;
   const result = addresses[0];
-  return { address: result.address.slice(0, 200), city: result.city.slice(0, 80), state: result.state.slice(0, 80) };
+  const phones = new Set(addresses.map((value) => value.phone));
+  const phone = phones.size === 1 ? result.phone : '';
+  return { address: result.address.slice(0, 200), city: result.city.slice(0, 80), state: result.state.slice(0, 80), phone };
 }
 
 export async function lookupOdooAddress(rnc) {
@@ -86,7 +94,7 @@ export async function lookupOdooAddress(rnc) {
     const variants = [rnc, `${rnc[0]}-${rnc.slice(1, 3)}-${rnc.slice(3, 8)}-${rnc[8]}`, `DO${rnc}`];
     const search = () => rpc(url, 'object', 'execute_kw', [db, uid, key, 'res.partner', 'search_read',
       [[['vat', 'in', variants], ['is_company', '=', true], ['active', '=', true]]],
-      { fields: ['street', 'street2', 'city', 'state_id', 'zip', 'country_id'], limit: 3 }], signal);
+      { fields: ['street', 'street2', 'city', 'state_id', 'zip', 'country_id', 'phone'], limit: 3 }], signal);
     let rows;
     try { rows = await search(); } catch (error) {
       if (!error.access) throw error;

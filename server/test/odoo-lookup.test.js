@@ -11,8 +11,8 @@ process.env.DB_PATH = path.join(dir, 'test.db');
 process.env.RNC_REGISTRY_PATH = path.join(dir, 'registry.db');
 const secret = 'fake-odoo-key-never-expose';
 const street = 'Calle privada de prueba';
-const record = { street, street2: 'Edificio 2', city: 'Santo Domingo Este', state_id: [1, 'Santo Domingo (DO)'], zip: false, country_id: [62, 'República Dominicana'], phone: 'secret-phone', email: 'secret-email', comment: 'private-comment' };
-const expected = { address: `${street}, Edificio 2`, city: 'Santo Domingo Este', state: 'Santo Domingo' };
+const record = { street, street2: 'Edificio 2', city: 'Santo Domingo Este', state_id: [1, 'Santo Domingo (DO)'], zip: false, country_id: [62, 'República Dominicana'], phone: '809-555-0101', mobile: 'secret-mobile', email: 'secret-email', comment: 'private-comment' };
+const expected = { address: `${street}, Edificio 2`, city: 'Santo Domingo Este', state: 'Santo Domingo', phone: '809-555-0101' };
 let requests = [], behavior = () => [record], delay = 0;
 const simulator = http.createServer(async (req, res) => {
   assert.equal(req.url, '/jsonrpc'); assert.equal(req.method, 'POST');
@@ -64,7 +64,7 @@ test('Odoo simulado: dirección de empresas, aislamiento y resiliencia', async (
     assert.deepEqual(requests[0].params, { service: 'common', method: 'authenticate', args: ['test', 'readonly', secret, {}] });
     assert.deepEqual(requests[1].params.args, ['test', 42, secret, 'res.partner', 'search_read',
       [[['vat', 'in', ['131793916', '1-31-79391-6', 'DO131793916']], ['is_company', '=', true], ['active', '=', true]]],
-      { fields: ['street', 'street2', 'city', 'state_id', 'zip', 'country_id'], limit: 3 }]);
+      { fields: ['street', 'street2', 'city', 'state_id', 'zip', 'country_id', 'phone'], limit: 3 }]);
     assert.ok(lookup.odooStatus().last_ok_at);
     assert.equal(await lookup.lookupOdooAddress('40212345678'), null);
     assert.equal(requests.length, 2);
@@ -74,6 +74,14 @@ test('Odoo simulado: dirección de empresas, aislamiento y resiliencia', async (
       reset(); behavior = () => rows;
       assert.equal(await (await fresh()).lookupOdooAddress('131793916'), null);
     }
+    reset(); behavior = () => [record, { ...record, phone: '809-555-0202' }];
+    assert.deepEqual(await (await fresh()).lookupOdooAddress('131793916'), { ...expected, phone: '' }, 'teléfonos distintos: dirección sí, teléfono no');
+    for (const [raw, clean] of [['809-555-0101 ext<script>', '809-555-0101 ext'.replace(/[^0-9+()\-. ]/g, '').trim()], ['123', ''], [false, '']]) {
+      reset(); behavior = () => [{ ...record, phone: raw }];
+      assert.equal((await (await fresh()).lookupOdooAddress('131793916')).phone, clean);
+    }
+    reset(); behavior = () => [{ ...record, phone: 42 }];
+    assert.equal(await (await fresh()).lookupOdooAddress('131793916'), null, 'teléfono con tipo inesperado = respuesta rechazada');
     for (const country_id of [false, [62, 'DO'], [61, 'Dominican Republic']]) {
       reset(); behavior = () => [{ ...record, country_id }, { ...record, country_id }];
       assert.deepEqual(await (await fresh()).lookupOdooAddress('131793916'), expected);
@@ -144,7 +152,7 @@ test('Odoo simulado: dirección de empresas, aislamiento y resiliencia', async (
   });
   await t.test('logs y estado no revelan clave, RNC ni dirección', async () => {
     const output = JSON.stringify(logs);
-    for (const value of [secret, street, '131793916']) assert.ok(!output.includes(value));
+    for (const value of [secret, street, '131793916', '809-555-0101', 'secret-mobile', 'secret-email']) assert.ok(!output.includes(value));
     assert.ok(!JSON.stringify((await fresh()).odooStatus()).includes(secret));
   });
 });
