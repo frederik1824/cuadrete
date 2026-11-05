@@ -382,9 +382,19 @@ catalog.get('/items/export', h((req, res) => {
   res.send(`\uFEFF${csv}`);
 }));
 
+// Unidad de compra (p. ej. botella = 750 ml): ambos campos juntos o ninguno; el factor es positivo (NM8).
+function validatePurchaseUnit(data) {
+  if (data.purchase_unit === '') data.purchase_unit = null;
+  if (data.purchase_factor === '' || data.purchase_factor === 0) data.purchase_factor = null;
+  if (data.purchase_factor != null) {
+    const f = Number(data.purchase_factor);
+    if (!Number.isFinite(f) || f <= 0 || f > 1e6) throw new HttpError(400, 'El factor de la unidad de compra debe ser mayor que cero.');
+    if (!String(data.purchase_unit || '').trim()) throw new HttpError(400, 'Indica el nombre de la unidad de compra (botella, caja…).');
+  } else if (data.purchase_unit) throw new HttpError(400, 'Indica cuántas unidades base trae la unidad de compra.');
+}
 crud('items', 'items',
   ['type', 'name', 'reference', 'barcode', 'description', 'category_id', 'unit', 'price', 'price_includes_tax', 'cost',
-    'tax_id', 'tax_ids', 'track_inventory', 'min_quantity', 'active', 'allow_negative'],
+    'tax_id', 'tax_ids', 'track_inventory', 'min_quantity', 'active', 'allow_negative', 'purchase_unit', 'purchase_factor'],
   {
     refs: { category_id: 'item_categories', tax_id: 'taxes' },
     list: (req) => {
@@ -423,6 +433,7 @@ crud('items', 'items',
     beforeSave: (req, data, existing) => {
       // En PUT el tercer argumento es el id de la ruta; en POST no hay registro previo.
       assertUniqueItemCodes(req.cid, data, existing ? Number(existing?.id ?? existing) : null);
+      validatePurchaseUnit(data);
       // Por defecto un producto nuevo no se vende sin existencias; vender en negativo se activa a propósito.
       if (!existing && data.allow_negative === undefined) data.allow_negative = 0;
       if (Array.isArray(data.tax_ids)) {

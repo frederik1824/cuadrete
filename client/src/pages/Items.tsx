@@ -446,9 +446,13 @@ export function ItemFormModal({ item, defaults, onClose, onSaved, asDrawer = fal
           {!isSimple && !isKit && <Field label="Costo"><input className="input num" type="number" step="any" min={0} value={f.cost} onChange={(e) => set('cost', Number(e.target.value))} /></Field>}
           <Field label="Unidad de medida">
             <select className="input" value={f.unit || 'Unidad'} onChange={(e) => set('unit', e.target.value)}>
-              {['Unidad', 'Servicio', 'Hora', 'Caja', 'Paquete', 'Kilogramo', 'Libra', 'Litro', 'Galón', 'Metro', 'Docena', 'Combo'].map((u) => <option key={u}>{u}</option>)}
+              {['Unidad', 'Servicio', 'Hora', 'Caja', 'Paquete', 'Kilogramo', 'Libra', 'Litro', 'Galón', 'Metro', 'Docena', 'Combo', 'Mililitro', 'Onza', 'Gramo'].map((u) => <option key={u}>{u}</option>)}
             </select>
           </Field>
+          {!isKit && f.type === 'product' && <>
+            <Field label="Unidad de compra (opcional)" hint="Cómo lo compras: botella, caja, galón…"><input className="input" maxLength={30} value={f.purchase_unit || ''} onChange={(e) => set('purchase_unit', e.target.value)} /></Field>
+            <Field label={`Cada unidad de compra trae (${f.unit || 'unidades'})`} hint="Ej.: una botella de 750 ml → 750. El inventario se lleva en la unidad de medida."><input className="input num" type="number" step="any" min={0} value={f.purchase_factor || ''} onChange={(e) => set('purchase_factor', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+          </>}
           <Field label="Categoría">
             <select className="input" value={f.category_id || ''} onChange={(e) => set('category_id', Number(e.target.value) || null)}>
               <option value="">Sin categoría</option>

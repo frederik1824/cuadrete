@@ -184,7 +184,8 @@ export function addMovement(cid, { item_id, date, quantity, unit_cost = 0, ref_t
   if (quantity > 0 && (ref_type === 'purchase' || ref_type === 'adjustment') && unit_cost > 0) {
     const q0 = Math.max(0, item.quantity);
     const newCost = q0 + quantity > 0 ? (q0 * item.cost + quantity * unit_cost) / (q0 + quantity) : unit_cost;
-    run('UPDATE items SET cost=? WHERE id=?', round2(newCost), item_id);
+    // Con unidad de compra (botella → ml) el costo por unidad base es pequeño: 4 decimales para no perder precisión.
+    run('UPDATE items SET cost=? WHERE id=?', item.purchase_factor ? Math.round(newCost * 1e4) / 1e4 : round2(newCost), item_id);
   }
   insert('inventory_movements', {
     company_id: cid, item_id, date, quantity, warehouse_id: wh,

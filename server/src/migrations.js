@@ -580,6 +580,12 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE INDEX IF NOT EXISTS idx_hosp_bills ON hosp_bills(company_id, order_id);`);
   } },
+  { id: 18, name: 'purchase-units', up(db) {
+    const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
+    if (!has('items', 'purchase_unit')) db.exec('ALTER TABLE items ADD COLUMN purchase_unit TEXT');
+    if (!has('items', 'purchase_factor')) db.exec('ALTER TABLE items ADD COLUMN purchase_factor REAL');
+    if (!has('purchase_doc_lines', 'unit_factor')) db.exec('ALTER TABLE purchase_doc_lines ADD COLUMN unit_factor REAL');
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

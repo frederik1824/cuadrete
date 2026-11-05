@@ -223,7 +223,7 @@ export default function DocForm({ type }: { type: string }) {
     d.lines.map((l: any) => newLine({
       item_id: l.item_id, category_id: l.category_id, description: l.description, quantity: l.quantity,
       price: l.price, discount_pct: l.discount_pct, tax_id: l.tax_id, tax_ids: taxIdsOf(l),
-      remission_line_id: l.remission_line_id || null, project_line_key: l.project_line_key || null,
+      remission_line_id: l.remission_line_id || null, project_line_key: l.project_line_key || null, in_purchase_unit: !!l.unit_factor,
     }));
 
   // Al elegir la factura afectada en una nota de crédito se cargan sus líneas (editables) para acreditarla completa
@@ -540,7 +540,7 @@ export default function DocForm({ type }: { type: string }) {
     try {
       const paidNow = canPay && pay.on ? Number(pay.amount) || payable : 0;
       const body = {
-        ...f, draft, lines: valid.map(({ key, ...l }) => l),
+        ...f, draft, lines: valid.map(({ key, ...l }) => ({ ...l, in_purchase_unit: !isSales && l.in_purchase_unit && Number((items || []).find((i) => i.id === l.item_id)?.purchase_factor) > 0 ? true : undefined })),
         ...(type === 'invoice' ? { remission_ids: f.remission_ids || [] } : {}),
         ...(isMinor ? { account_id: cashAccount, method: pay.method } : {}),
         ...(usesRetentions && !legacyWithholding
@@ -903,6 +903,8 @@ export default function DocForm({ type }: { type: string }) {
                             {(categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                           </select>
                         )}
+                        {!isSales && l.item_id && Number((items || []).find((i) => i.id === l.item_id)?.purchase_factor) > 0 && (() => { const it = (items || []).find((i) => i.id === l.item_id); return (
+                          <label className="row small" style={{ marginTop: 6 }}><input type="checkbox" checked={!!l.in_purchase_unit} onChange={(e) => updLine(l.key, { in_purchase_unit: e.target.checked })} /> Cantidad y precio por {it.purchase_unit} (1 {it.purchase_unit} = {it.purchase_factor} {String(it.unit || '').toLowerCase()})</label>); })()}
                         {projectLines && projectLines.lines.length > 0 && (
                           <select className="input sm" style={{ marginTop: 6 }} aria-label={`Partida del proyecto, línea ${idx + 1}`} value={l.project_line_key || ''} onChange={(e) => updLine(l.key, { project_line_key: e.target.value || null })}>
                             <option value="">Sin partida ({projectLines.project.code})</option>
@@ -980,7 +982,9 @@ export default function DocForm({ type }: { type: string }) {
                         {(categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
                     )}
-                    {projectLines && projectLines.lines.length > 0 && (
+                    {!isSales && l.item_id && Number((items || []).find((i) => i.id === l.item_id)?.purchase_factor) > 0 && (() => { const it = (items || []).find((i) => i.id === l.item_id); return (
+                          <label className="row small" style={{ marginTop: 6 }}><input type="checkbox" checked={!!l.in_purchase_unit} onChange={(e) => updLine(l.key, { in_purchase_unit: e.target.checked })} /> Cantidad y precio por {it.purchase_unit} (1 {it.purchase_unit} = {it.purchase_factor} {String(it.unit || '').toLowerCase()})</label>); })()}
+                        {projectLines && projectLines.lines.length > 0 && (
                       <select className="input sm" style={{ marginTop: 6 }} aria-label={`Partida del proyecto, línea ${idx + 1}`} value={l.project_line_key || ''} onChange={(e) => updLine(l.key, { project_line_key: e.target.value || null })}>
                         <option value="">Sin partida ({projectLines.project.code})</option>
                         {projectLines.lines.map((x) => <option key={x.line_key} value={x.line_key}>{x.code} · {x.description}</option>)}

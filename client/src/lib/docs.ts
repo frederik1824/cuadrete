@@ -23,6 +23,7 @@ export type Line = {
   item_id?: number | null;
   category_id?: number | null;
   project_line_key?: string | null; // NM5: partida del proyecto (solo compras)
+  in_purchase_unit?: boolean; // NM8: comprar en la unidad de compra del artículo (botella → ml)
   description: string;
   quantity: number;
   price: number;

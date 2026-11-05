@@ -110,9 +110,10 @@ function applyInventory(cid, doc, lines) {
     if (!l.item_id) continue;
     // Costo unitario neto de descuento + impuestos no acreditables
     const extra = lineTaxes(l).filter((t) => !(t.type === 'ITBIS' && t.creditable)).reduce((s, t) => s + (t.amount || 0), 0);
-    const unit = l.quantity ? (l.subtotal + extra) / l.quantity : l.price;
+    const factor = l.unit_factor > 0 ? l.unit_factor : 1; // botella → unidades base (ml)
+    const unit = l.quantity ? (l.subtotal + extra) / (l.quantity * factor) : l.price;
     addMovement(cid, {
-      item_id: l.item_id, date: doc.date, quantity: sign * l.quantity, unit_cost: unit,
+      item_id: l.item_id, date: doc.date, quantity: sign * l.quantity * factor, unit_cost: unit,
       ref_type: sign > 0 ? 'purchase' : 'debit_note', ref_id: doc.id, warehouse_id: doc.warehouse_id,
       note: `${sign > 0 ? 'Factura de proveedor' : 'Nota débito'} ${doc.number || ''}`,
     });
@@ -139,6 +140,13 @@ function validate(cid, type, b, previousCostCenterId = null) {
   assertCostCenterOpen(cid, b.cost_center_id, previousCostCenterId);
   // NM5: imputación opcional de cada línea a una partida del proyecto del centro de costo.
   projectLineKeysFor(cid, b.cost_center_id, b.lines).forEach((key, i) => { if (calc.lines[i]) calc.lines[i].project_line_key = key; });
+  // NM8: comprar en la unidad de compra del artículo (botella → ml). El total de la línea no cambia; solo el inventario.
+  (b.lines || []).forEach((raw, i) => {
+    if (!raw?.in_purchase_unit || !calc.lines[i]) return;
+    const factor = calc.lines[i].item_id ? get('SELECT purchase_factor FROM items WHERE id=? AND company_id=?', calc.lines[i].item_id, cid)?.purchase_factor : null;
+    if (!factor) throw new HttpError(400, `Línea ${i + 1}: el artículo no tiene unidad de compra configurada.`);
+    calc.lines[i].unit_factor = factor;
+  });
   let related = null;
   if (type === 'debit_note') {
     related = get(`SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type='bill'`, b.related_id, cid);
