@@ -85,8 +85,14 @@ export function DataTable<T extends { id: number | string }>({
                     <div
                       className="skeleton skeleton-text"
                       style={{
-                        width: cIdx === 0 ? '65%' : cIdx === tableColumns.length - 1 ? '45%' : '80%',
+                        width:
+                          cIdx === 0
+                            ? `${55 + ((rIdx * 13) % 30)}%`
+                            : cIdx === tableColumns.length - 1
+                            ? '45%'
+                            : `${45 + ((rIdx * 17 + cIdx * 23) % 40)}%`,
                         height: 14,
+                        borderRadius: 4,
                       }}
                     />
                   </td>

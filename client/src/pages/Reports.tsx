@@ -2,8 +2,8 @@ import { ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  BarChart2, BarChart3, CircleDollarSign, Download, Eye, EyeOff, FileSpreadsheet, FileText,
-  Printer, Receipt, TrendingUp,
+  ArrowRight, BarChart2, BarChart3, ChevronRight, CircleDollarSign, Download, Eye, EyeOff, FileSpreadsheet, FileText,
+  Printer, Receipt, Search, TrendingUp, X,
 } from 'lucide-react';
 import { BalanceSheet, LedgerIncomeStatement, TrialBalance } from './Accounting';
 import { FiscalExcelExport, It1Report, Ir17Report, RetentionLetters, TaxDetailReport, TaxesRetentionsReport } from './TaxReports';
@@ -109,13 +109,57 @@ function dgiiTxt(kind: '606' | '607' | '608', rows: any[], rnc: string, period: 
   return [head, ...body].join('\r\n');
 }
 
-const CATEGORIES: { key: string; title: string; icon: ReactNode; color: string }[] = [
-  { key: 'Ventas', title: 'Ventas', icon: <CircleDollarSign size={22} />, color: '#059669' },
-  { key: 'Administrativos', title: 'Administrativos', icon: <BarChart3 size={22} />, color: '#2563eb' },
-  { key: 'Contables', title: 'Contables', icon: <FileText size={22} />, color: '#d97706' },
-  { key: 'Financieros', title: 'Financieros', icon: <TrendingUp size={22} />, color: '#7c3aed' },
-  { key: 'Fiscales', title: 'Fiscales', icon: <Receipt size={22} />, color: '#e11d48' },
-  { key: 'Para trabajar', title: 'Para trabajar', icon: <FileSpreadsheet size={22} />, color: '#0891b2' },
+interface ReportCategory {
+  key: string;
+  title: string;
+  badge: string;
+  desc: string;
+  icon: ReactNode;
+}
+
+const CATEGORIES: ReportCategory[] = [
+  {
+    key: 'Fiscales',
+    title: 'Fiscales DGII',
+    badge: 'DGII · Rep. Dom.',
+    desc: 'Formatos 606, 607, 608, liquidación de IT-1, IR-17 y retenciones impositivas oficiales.',
+    icon: <Receipt size={20} />,
+  },
+  {
+    key: 'Ventas',
+    title: 'Ventas y Facturación',
+    badge: 'Comercial',
+    desc: 'Facturación neta, márgenes por producto, ventas por cliente, almacén, vendedor y comisiones.',
+    icon: <CircleDollarSign size={20} />,
+  },
+  {
+    key: 'Contables',
+    title: 'Contabilidad y Libros',
+    badge: 'Financiero · NIIF',
+    desc: 'Balance general, estado de resultados, balanza de comprobación, libro diario y mayor por tercero.',
+    icon: <FileText size={20} />,
+  },
+  {
+    key: 'Financieros',
+    title: 'Finanzas y Tesorería',
+    badge: 'Flujo y Bancos',
+    desc: 'Flujo de caja proyectado, disponibilidad de efectivo y movimientos bancarios consolidados.',
+    icon: <TrendingUp size={20} />,
+  },
+  {
+    key: 'Administrativos',
+    title: 'Gestión y Cartera',
+    badge: 'Operativo',
+    desc: 'Antigüedad de cuentas por cobrar (CxC), cuentas por pagar a proveedores y valor del inventario.',
+    icon: <BarChart3 size={20} />,
+  },
+  {
+    key: 'Para trabajar',
+    title: 'Auditoría y Cierres',
+    badge: 'Exportación',
+    desc: 'Exportación masiva de documentos en CSV/Excel y paquetes resumidos de cierre para el contador.',
+    icon: <FileSpreadsheet size={20} />,
+  },
 ];
 
 const EXTRA: { group: string; key: string; title: string; desc: string; to?: string }[] = [
@@ -729,7 +773,8 @@ export function ReportsIndex() {
     ...customEntries.map((e) => ({ ...e, to: undefined as string | undefined })),
   ];
   const visible = all.filter((r) => !['comisiones', 'liquidacion-comisiones'].includes(r.key) || user?.role === 'admin');
-  const list = visible.filter((r) => (q ? `${r.title} ${r.desc}`.toLowerCase().includes(q.toLowerCase()) : r.group === cat));
+  const activeCategory = CATEGORIES.find((c) => c.key === cat);
+  const list = visible.filter((r) => (q ? `${r.title} ${r.desc} ${r.group}`.toLowerCase().includes(q.toLowerCase()) : r.group === cat));
   const essentials = [
     ['ventas-por-cliente', 'Ventas'], ['cuentas-por-cobrar', 'Cuentas por cobrar'], ['ingresos-y-compras', 'Gastos y compras'],
     ['valor-inventario', 'Valor del inventario'], ['flujo-de-caja', 'Flujo de caja'],
@@ -745,67 +790,316 @@ export function ReportsIndex() {
       </> : null}
       {isSimple && !cat && !q && showAllSimple && <button className="btn sm" style={{ marginBottom: 16 }} onClick={() => setShowAllSimple(false)}>← Reportes esenciales</button>}
       {!cat && !q && (!isSimple || showAllSimple) && <ReportsExecutiveAnalytics />}
-      {(!isSimple || showAllSimple || Boolean(cat) || Boolean(q)) && <div className="row" data-tour="reports-center" style={{ justifyContent: 'space-between', marginBottom: 20 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-          {cat && !q ? (
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button className="btn ghost sm" onClick={() => setCat(null)}>← Categorías</button>
-              <span className="muted">/</span>
-              <span>{cat}</span>
-            </span>
-          ) : q ? 'Resultados de búsqueda' : 'Módulos y Categorías de Reportes'}
-        </h3>
-        <input className="input" style={{ width: 280 }} placeholder="Buscar reporte por nombre o descripción…" aria-label="Buscar reporte" data-tour="reports-search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>}
+
+      {(!isSimple || showAllSimple || Boolean(cat) || Boolean(q)) && (
+        <div style={{ marginTop: 28, marginBottom: 20 }}>
+          {/* Main Title & Search Bar */}
+          <div data-tour="reports-center" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 750, color: '#002d5d', letterSpacing: '-0.01em' }}>
+                {cat && !q ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      style={{
+                        background: '#f0f4f9',
+                        color: '#002d5d',
+                        border: '1px solid #d0dbe7',
+                        fontWeight: 650,
+                        padding: '4px 10px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setCat(null)}>
+                      ← Todos los reportes
+                    </button>
+                    <span className="muted" style={{ opacity: 0.5 }}>/</span>
+                    <span>{activeCategory?.title || cat}</span>
+                  </span>
+                ) : q ? (
+                  `Resultados de búsqueda (${list.length})`
+                ) : (
+                  'Catálogo Ejecutivo de Reportes'
+                )}
+              </h3>
+              <p className="muted small" style={{ margin: '4px 0 0', lineHeight: 1.4 }}>
+                {cat && !q && activeCategory
+                  ? activeCategory.desc
+                  : 'Directorio centralizado de informes fiscales DGII, estados financieros bajo NIIF y analítica operativa.'}
+              </p>
+            </div>
+
+            {/* Search Input with Icon */}
+            <div style={{ position: 'relative', width: 320, maxWidth: '100%' }}>
+              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#64748b', pointerEvents: 'none' }} />
+              <input
+                className="input"
+                style={{ width: '100%', paddingLeft: 36, paddingRight: q ? 32 : 12, height: 38, borderRadius: 8 }}
+                placeholder="Buscar reporte por nombre o concepto…"
+                aria-label="Buscar reporte"
+                data-tour="reports-search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => setQ('')}
+                  style={{
+                    position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
+                    background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4, display: 'grid', placeItems: 'center',
+                  }}
+                  aria-label="Limpiar búsqueda">
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Category Filter Pills */}
+          {!q && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingBottom: 6 }}>
+              <button
+                type="button"
+                className="btn sm"
+                style={{
+                  borderRadius: 20,
+                  padding: '6px 14px',
+                  fontSize: 13,
+                  fontWeight: 650,
+                  background: cat === null ? '#002d5d' : 'var(--card)',
+                  color: cat === null ? '#ffffff' : '#002d5d',
+                  border: cat === null ? '1px solid #002d5d' : '1px solid var(--line)',
+                  cursor: 'pointer',
+                  boxShadow: cat === null ? '0 2px 6px rgba(0, 45, 93, 0.2)' : 'none',
+                  transition: 'all 0.15s ease',
+                }}
+                onClick={() => setCat(null)}>
+                Todos ({visible.length})
+              </button>
+
+              {CATEGORIES.map((c) => {
+                const isSelected = cat === c.key;
+                const count = visible.filter((r) => r.group === c.key).length;
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    data-tour={c.key === 'Fiscales' ? 'reports-fiscal' : undefined}
+                    className="btn sm"
+                    style={{
+                      borderRadius: 20,
+                      padding: '6px 14px',
+                      fontSize: 13,
+                      fontWeight: 650,
+                      background: isSelected ? '#002d5d' : 'var(--card)',
+                      color: isSelected ? '#ffffff' : '#002d5d',
+                      border: isSelected ? '1px solid #002d5d' : '1px solid var(--line)',
+                      cursor: 'pointer',
+                      boxShadow: isSelected ? '0 2px 6px rgba(0, 45, 93, 0.2)' : 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      transition: 'all 0.15s ease',
+                    }}
+                    onClick={() => setCat(c.key)}>
+                    <span>{c.title}</span>
+                    <span style={{
+                      fontSize: 11,
+                      padding: '1px 6px',
+                      borderRadius: 10,
+                      background: isSelected ? 'rgba(255, 255, 255, 0.25)' : 'var(--side-hover-bg, #f0f4f9)',
+                      color: isSelected ? '#ffffff' : '#002d5d',
+                      fontWeight: 700,
+                    }}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {!cat && !q && (!isSimple || showAllSimple) ? (
-        <div className="grid g4">
-          {CATEGORIES.map((c) => (
-            <button key={c.key} className="card card-pad" data-tour={c.key === 'Fiscales' ? 'reports-fiscal' : undefined}
-              style={{
-                textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit',
-                display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 140,
-                borderLeft: `4px solid ${c.color}`, transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-              }}
-              onClick={() => setCat(c.key)}>
-              <div style={{
-                width: 44, height: 44, borderRadius: 10, display: 'grid', placeItems: 'center',
-                background: `${c.color}15`, color: c.color,
-              }}>
-                {c.icon}
+        <div className="grid g3" style={{ gap: 20 }}>
+          {CATEGORIES.map((c) => {
+            const categoryReports = visible.filter((r) => r.group === c.key);
+            return (
+              <div
+                key={c.key}
+                className="card card-pad"
+                style={{
+                  borderRadius: 'var(--radius-lg, 12px)',
+                  border: '1px solid var(--line)',
+                  background: 'var(--card)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                  position: 'relative',
+                  padding: '22px',
+                }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+                    <div style={{
+                      width: 42, height: 42, borderRadius: 10, display: 'grid', placeItems: 'center',
+                      background: '#f0f4f9', color: '#002d5d',
+                    }}>
+                      {c.icon}
+                    </div>
+                    <span className="badge sm" style={{
+                      background: 'rgba(0, 45, 93, 0.07)',
+                      color: '#002d5d',
+                      fontWeight: 650,
+                      fontSize: 11,
+                      border: 'none',
+                    }}>
+                      {c.badge}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 16.5, fontWeight: 750, color: '#002d5d', marginBottom: 6 }}>
+                    {c.title}
+                  </div>
+                  <div className="muted small" style={{ lineHeight: 1.5, marginBottom: 16, minHeight: 38 }}>
+                    {c.desc}
+                  </div>
+
+                  {/* Direct access to top 3 reports */}
+                  <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, marginBottom: 14 }}>
+                    <div className="muted small" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700, marginBottom: 8, color: '#64748b' }}>
+                      Reportes principales:
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {categoryReports.slice(0, 3).map((r) => (
+                        <Link
+                          key={r.key}
+                          to={r.to || `/reportes/${r.key}`}
+                          style={{
+                            fontSize: 13,
+                            color: 'var(--ink)',
+                            textDecoration: 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '2px 0',
+                          }}
+                          className="hover-underline">
+                          <span style={{ color: '#002d5d', opacity: 0.5 }}>•</span>
+                          <span style={{ fontWeight: 550 }}>{r.title}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  paddingTop: 12, borderTop: '1px solid var(--line)', marginTop: 8,
+                }}>
+                  <span className="muted small" style={{ fontWeight: 550, color: '#64748b' }}>
+                    {categoryReports.length} {categoryReports.length === 1 ? 'reporte' : 'reportes'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    style={{
+                      background: '#f0f4f9',
+                      color: '#002d5d',
+                      border: '1px solid #d0dbe7',
+                      fontWeight: 650,
+                      fontSize: 12.5,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      cursor: 'pointer',
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                    }}
+                    onClick={() => setCat(c.key)}>
+                    Ver todos ({categoryReports.length}) →
+                  </button>
+                </div>
               </div>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>{c.title}</div>
-                <div className="muted small" style={{ marginTop: 2 }}>{visible.filter((r) => r.group === c.key).length} reportes disponibles</div>
-              </div>
-            </button>
-          ))}
+            );
+          })}
         </div>
       ) : (!cat && !q ? null : (
-        <div className="grid g3">
-          {list.map((r) => (
-            <Link key={r.key} to={r.to || `/reportes/${r.key}`} className="card card-pad"
-              style={{
-                color: 'inherit', textDecoration: 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-                transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-              }}>
-              <div>
-                <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-                  <div style={{
-                    width: 34, height: 34, borderRadius: 8, display: 'grid', placeItems: 'center',
-                    background: 'var(--c-brand-50, #E6F0F8)', color: 'var(--c-brand-700, var(--identity-teal))', flexShrink: 0,
-                  }}>
-                    <FileSpreadsheet size={18} />
+        <div className="grid g3" style={{ gap: 18 }}>
+          {list.map((r) => {
+            const parentCat = CATEGORIES.find((c) => c.key === r.group);
+            return (
+              <Link
+                key={r.key}
+                to={r.to || `/reportes/${r.key}`}
+                className="card card-pad"
+                style={{
+                  color: 'inherit',
+                  textDecoration: 'none',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  borderRadius: 'var(--radius-lg, 12px)',
+                  border: '1px solid var(--line)',
+                  background: 'var(--card)',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
+                  padding: '20px',
+                }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 8, display: 'grid', placeItems: 'center',
+                      background: '#f0f4f9', color: '#002d5d', flexShrink: 0,
+                    }}>
+                      {parentCat?.icon || <FileSpreadsheet size={18} />}
+                    </div>
+                    <span className="badge sm" style={{
+                      background: 'rgba(0, 45, 93, 0.06)',
+                      color: '#002d5d',
+                      fontWeight: 600,
+                      fontSize: 11,
+                      border: 'none',
+                    }}>
+                      {parentCat?.title || r.group}
+                    </span>
                   </div>
-                  <b style={{ fontSize: 14.5, color: 'var(--ink)' }}>{r.title}</b>
+                  <b style={{ fontSize: 15, color: '#002d5d', display: 'block', marginBottom: 6 }}>
+                    {r.title}
+                  </b>
+                  <div className="muted small" style={{ lineHeight: 1.5 }}>
+                    {r.desc}
+                  </div>
                 </div>
-                <div className="muted small" style={{ marginTop: 10, lineHeight: 1.5 }}>{r.desc}</div>
-              </div>
-              <div className="small link-title" style={{ marginTop: 14, color: 'var(--c-brand-600, var(--identity-teal))', fontWeight: 600 }}>
-                Consultar reporte →
-              </div>
-            </Link>
-          ))}
-          {!list.length && <div className="empty">No se encontraron reportes que coincidan con la búsqueda.</div>}
+
+                <div style={{
+                  marginTop: 18,
+                  paddingTop: 12,
+                  borderTop: '1px solid var(--line)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}>
+                  <span style={{ color: '#002d5d', fontSize: 13, fontWeight: 650, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    Generar reporte <ChevronRight size={14} />
+                  </span>
+                  <span className="muted small" style={{ fontSize: 11 }}>En línea</span>
+                </div>
+              </Link>
+            );
+          })}
+          {!list.length && (
+            <div className="empty" style={{ gridColumn: '1 / -1', padding: '40px 20px', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: 15, color: 'var(--ink)' }}>No se encontraron reportes que coincidan con la búsqueda.</p>
+              <button className="btn sm" style={{ marginTop: 12 }} onClick={() => { setQ(''); setCat(null); }}>
+                Restablecer catálogo
+              </button>
+            </div>
+          )}
         </div>
       ))}
     </>
