@@ -27,6 +27,7 @@ const MODULES_DEF: ModuleDef[] = [
   { key: 'fixed_assets', label: 'Activos fijos', description: 'Bienes de la empresa, depreciaciones y bajas.', icon: Building },
   { key: 'ecf', label: 'Facturación electrónica', description: 'Emisión y recepción de comprobantes e-CF ante DGII.', icon: FileCheck },
   { key: 'projects', label: 'Proyectos', description: 'Proyectos, presupuestos y avance (si el módulo está contratado).', icon: Building },
+  { key: 'apu', label: 'Análisis de precios (APU)', description: 'Análisis de precios unitarios y cuadrillas (si el módulo está contratado).', icon: Building },
 ];
 
 const empty = () => Object.fromEntries(MODULES_DEF.map((m) => [m.key, 'none']));

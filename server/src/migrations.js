@@ -501,6 +501,40 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE INDEX IF NOT EXISTS idx_project_progress ON project_progress(company_id, project_id, line_key, date);`);
   } },
+  { id: 15, name: 'apu', up(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS apu_analyses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      code TEXT NOT NULL, name TEXT NOT NULL, category TEXT, unit TEXT NOT NULL,
+      current_version_id INTEGER, archived_at TEXT, created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(company_id, code));
+    CREATE INDEX IF NOT EXISTS idx_apu_analyses_company ON apu_analyses(company_id, archived_at);
+    CREATE TABLE IF NOT EXISTS apu_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      analysis_id INTEGER NOT NULL REFERENCES apu_analyses(id), version_no INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','superseded')),
+      indirect_pct REAL NOT NULL DEFAULT 0, admin_pct REAL NOT NULL DEFAULT 0, profit_pct REAL NOT NULL DEFAULT 0,
+      tools_pct_of_labor REAL NOT NULL DEFAULT 0, profit_base TEXT NOT NULL DEFAULT 'subtotal' CHECK(profit_base IN ('subtotal','direct')),
+      tools_cost REAL NOT NULL DEFAULT 0, direct_cost REAL NOT NULL DEFAULT 0, indirect_cost REAL NOT NULL DEFAULT 0,
+      admin_cost REAL NOT NULL DEFAULT 0, profit REAL NOT NULL DEFAULT 0, unit_price REAL NOT NULL DEFAULT 0,
+      reason TEXT, approved_by INTEGER REFERENCES users(id), approved_at TEXT, created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(analysis_id, version_no));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_apu_one_draft ON apu_versions(analysis_id) WHERE status='draft';
+    CREATE INDEX IF NOT EXISTS idx_apu_versions_company ON apu_versions(company_id, analysis_id);
+    CREATE TABLE IF NOT EXISTS apu_crews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      name TEXT NOT NULL, members_json TEXT NOT NULL DEFAULT '[]', daily_cost REAL NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_apu_crews_company ON apu_crews(company_id, active);
+    CREATE TABLE IF NOT EXISTS apu_resources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      version_id INTEGER NOT NULL REFERENCES apu_versions(id),
+      type TEXT NOT NULL CHECK(type IN ('material','labor','crew','equipment','tool','transport','subcontract')),
+      item_id INTEGER REFERENCES items(id), crew_id INTEGER REFERENCES apu_crews(id),
+      description TEXT NOT NULL, unit TEXT NOT NULL,
+      quantity REAL, yield_per_day REAL CHECK(yield_per_day IS NULL OR yield_per_day > 0), daily_cost REAL, unit_cost REAL,
+      waste_pct REAL NOT NULL DEFAULT 0 CHECK(waste_pct >= 0 AND waste_pct < 100), line_cost REAL NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS idx_apu_resources ON apu_resources(company_id, version_id);`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

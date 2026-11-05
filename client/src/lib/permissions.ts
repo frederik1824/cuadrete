@@ -26,6 +26,7 @@ export function moduleForPath(path: string): ModuleKey | 'dashboard' | null {
   if (path.startsWith('/habilitacion-facturacion-electronica')) return 'ecf';
   if (path.startsWith('/nomina')) return 'payroll';
   if (path.startsWith('/proyectos')) return 'projects';
+  if (path === '/apu' || path.startsWith('/apu/')) return 'apu';
   return null;
 }
 export function firstAccessiblePath(user: ReturnType<typeof useAuth>['user']) {

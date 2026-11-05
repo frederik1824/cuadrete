@@ -52,6 +52,7 @@ const MODULE_DEFINITIONS: { key: ModuleKey; label: string; desc: string; icon: a
   { key: 'ecf', label: 'Facturación Electrónica', desc: 'Emisor electrónico DGII, certificados digitales y comprobantes e-CF', icon: Sparkles },
   { key: 'settings', label: 'Configuración del Sistema', desc: 'Parámetros de empresa, comprobantes NCF, usuarios y perfiles', icon: Shield },
   { key: 'projects', label: 'Proyectos', desc: 'Proyectos, presupuestos y avance (si el módulo está contratado)', icon: Layers },
+  { key: 'apu', label: 'Análisis de precios (APU)', desc: 'Análisis de precios unitarios y cuadrillas (si el módulo está contratado)', icon: Layers },
 ];
 
 function BarChart2Icon(props: any) {

@@ -1,0 +1,33 @@
+/* NM4b: análisis de precios unitarios. Solo variables de tema. */
+.apu { min-width: 0; }
+.apu > *, .apu-section, .apu-section .table-wrap { min-width: 0; max-width: 100%; }
+.apu h2 { margin: 0; font-size: 16px; }
+.apu-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.apu-filters > * { min-width: 200px; }
+.apu-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.apu-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+.apu-section { overflow: hidden; }
+.apu-section-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.apu-section .table-wrap { overflow-x: auto; }
+.apu-table .input { min-width: 80px; }
+.apu-table td:nth-child(2) { min-width: 240px; }
+.apu-unit { width: 80px; }
+.apu-crew-row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; align-items: end; }
+.apu-pct-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+/* Barra resumen fija al pie mientras se edita (diseño de Antigravity). */
+.apu-summary { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 16px; box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.12)); }
+.apu-summary > div { display: grid; }
+.apu-summary span { font-size: 12px; color: var(--muted); }
+.apu-summary-total { margin-left: auto; text-align: right; }
+.apu-summary-total strong { font-size: 20px; color: var(--brand); }
+@media (max-width: 900px) { .apu-pct-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) {
+  .apu-grid-2, .apu-pct-grid, .apu-crew-row { grid-template-columns: 1fr; }
+  .apu-filters > * { min-width: 0; width: 100%; }
+  .apu-table thead { display: none; }
+  .apu-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .apu-table td { display: grid; gap: 2px; padding: 0; border: 0; text-align: left; min-width: 0 !important; }
+  .apu-table td::before { content: attr(data-label); font-size: 11px; color: var(--muted); }
+  .apu-table td:nth-child(2) { grid-column: 1 / -1; }
+  .apu-summary-total { margin-left: 0; text-align: left; }
+}

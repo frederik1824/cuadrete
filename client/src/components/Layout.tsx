@@ -282,7 +282,7 @@ export default function Layout() {
     if (parent === '/contabilidad') return path.endsWith('activos-fijos') ? 'fixed_assets' : 'accounting';
     if (parent === '/ingresos') return 'sales';
     if (parent === '/gastos') return 'purchases';
-    return ({ '/punto-de-venta':'pos','/contactos':'contacts','/inventario':'inventory','/bancos':'banks','/contabilidad':'accounting','/reportes':'reports','/configuracion':'settings','/habilitacion-facturacion-electronica':'ecf','/proyectos':'projects' } as any)[path];
+    return ({ '/punto-de-venta':'pos','/contactos':'contacts','/inventario':'inventory','/bancos':'banks','/contabilidad':'accounting','/reportes':'reports','/configuracion':'settings','/habilitacion-facturacion-electronica':'ecf','/proyectos':'projects','/apu':'apu' } as any)[path];
   };
   const sections = isSimple ? SIMPLE_NAV : ADVANCED_NAV;
   const quickItems = isSimple ? SIMPLE_QUICK : QUICK;

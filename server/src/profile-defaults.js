@@ -1,4 +1,4 @@
-export const MODULES = ['sales', 'purchases', 'contacts', 'inventory', 'banks', 'accounting', 'reports', 'settings', 'pos', 'fixed_assets', 'ecf', 'payroll', 'projects'];
+export const MODULES = ['sales', 'purchases', 'contacts', 'inventory', 'banks', 'accounting', 'reports', 'settings', 'pos', 'fixed_assets', 'ecf', 'payroll', 'projects', 'apu'];
 export const LEVELS = ['none', 'read', 'write'];
 
 const allWrite = Object.fromEntries(MODULES.map((key) => [key, 'write']));
