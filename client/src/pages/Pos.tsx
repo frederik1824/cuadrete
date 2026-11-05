@@ -1,3 +1,4 @@
+import { RncSuggestInput } from '../components/RncSuggestInput';
 import { useDgiiLookup } from '../lib/useDgiiLookup';
 import { ContactFormModal } from './Contacts';
 import { useCan } from '../lib/permissions';
@@ -1436,7 +1437,10 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               </select>
             </Field>
             <Field label="Número de identificación">
-              <input className="input" autoFocus value={create.identification} onChange={(e) => { setCreate({ ...create, identification: e.target.value }); setLookupResult(null); }} />
+              <RncSuggestInput idType={create.id_type} onPick={({ rnc, name }) => {
+                setCreate((current) => current ? { ...current, identification: rnc, name: current.name.trim() ? current.name : name } : current);
+                setLookupResult(null);
+              }} className="input" autoFocus value={create.identification} onChange={(e) => { setCreate({ ...create, identification: e.target.value }); setLookupResult(null); }} />
               {create.id_type !== 'Pasaporte' && <div className="small muted">Escribe el RNC o la cédula y completamos los datos de la DGII.</div>}
               <span className="small muted" aria-live="polite">{lookupBusy ? 'Buscando en la DGII…' : ''}</span>
               {create.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(create)} onClick={() => lookupIdentification(create.identification.replace(/\D/g, ''), create.id_type)}>Volver a consultar</button>}

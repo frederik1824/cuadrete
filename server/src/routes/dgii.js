@@ -1,12 +1,23 @@
 import { lookupOdooAddress, odooStatus } from '../odoo-lookup.js';
 import { limit } from './auth.js';
-import { lookupRegistry } from '../rnc-registry.js';
+import { lookupRegistry, suggestRegistry } from '../rnc-registry.js';
 import { Router } from 'express';
 import { all, get } from '../db.js';
 import { h, HttpError } from '../lib.js';
 import { normalizeIdentification, validateIdentification } from '../dgii.js';
 
 export const dgii = Router();
+
+dgii.get('/rnc-suggest', h((req, res) => {
+  limit(`rnc-suggest:${req.cid}`, 600, 600000, res);
+  const prefix = String(req.query.q || '').replace(/\D/g, '');
+  if (!/^\d{3,8}$/.test(prefix)) return res.json({ items: [] });
+  const contacts = new Set(all('SELECT identification FROM contacts WHERE company_id=? AND active=1 AND identification IS NOT NULL', req.cid)
+    .map((contact) => normalizeIdentification(contact.identification)));
+  res.json({ items: suggestRegistry(prefix).map(({ rnc, name, status }) => ({
+    rnc, name, status, registered: contacts.has(normalizeIdentification(rnc)),
+  })) });
+}));
 
 dgii.get('/rnc/:rnc', h(async (req, res) => {
   const rnc = normalizeIdentification(req.params.rnc);

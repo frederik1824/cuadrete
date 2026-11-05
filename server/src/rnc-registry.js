@@ -31,6 +31,12 @@ export function lookupRegistry(id) {
   const row = db?.prepare('SELECT * FROM registry WHERE rnc=?').get(id);
   return row ? { ...row, registry_imported_at: metadata.imported_at } : null;
 }
+export function suggestRegistry(prefix) {
+  if (!/^\d{3,8}$/.test(prefix)) return [];
+  const db = reader();
+  return db?.prepare('SELECT rnc,name,status FROM (SELECT rnc,name,status FROM registry WHERE rnc >= ? AND rnc < ? ORDER BY rnc LIMIT 2000) WHERE length(rnc)=9 LIMIT 8')
+    .all(prefix, prefix + ':') || [];
+}
 export function registryStatus() {
   if (!reader()) return { available: false, rows: 0, source_name: null, imported_at: null, skipped: {}, encoding: null };
   return { available: true, rows: Number(metadata.rows), source_name: metadata.source_name, imported_at: metadata.imported_at, skipped: JSON.parse(metadata.skipped), encoding: metadata.encoding };

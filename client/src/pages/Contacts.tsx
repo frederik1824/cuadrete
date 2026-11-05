@@ -1,3 +1,4 @@
+import { RncSuggestInput } from '../components/RncSuggestInput';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -101,7 +102,10 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
           </Field>
           <Field label="Número de identificación" className="span2">
             <div className="row wrap">
-              <input ref={identificationInput} className="input grow" data-tour="contact-identification" value={f.identification || ''} onChange={(e) => { set('identification', e.target.value); setLookupResult(null); }}
+              <RncSuggestInput idType={f.id_type || 'RNC'} onPick={({ rnc, name }) => {
+                setF((current: any) => ({ ...current, identification: rnc, name: String(current.name || '').trim() ? current.name : name }));
+                setLookupResult(null);
+              }} ref={identificationInput} className="input grow" data-tour="contact-identification" value={f.identification || ''} onChange={(e) => { set('identification', e.target.value); setLookupResult(null); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
               <span className="small muted" aria-live="polite">{lookupBusy ? 'Buscando en la DGII…' : ''}</span>
               {f.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(f)} onClick={() => lookupIdentification(String(f.identification || '').replace(/\D/g, ''), f.id_type)}>Volver a consultar</button>}
