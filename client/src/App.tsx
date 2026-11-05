@@ -26,6 +26,8 @@ const Settings = lazy(() => import('./pages/Settings'));
 const ReportsIndex = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsIndex })));
 const ReportView = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportView })));
 const OpeningBalances = lazy(() => import('./pages/OpeningBalances'));
+const Projects = lazy(() => import('./pages/Projects').then((m) => ({ default: m.Projects })));
+const ProjectDetail = lazy(() => import('./pages/Projects').then((m) => ({ default: m.ProjectDetail })));
 const ClosingPeriods = lazy(() => import('./pages/Accounting').then((m) => ({ default: m.ClosingPeriods })));
 const ChartOfAccounts = lazy(() => import('./pages/Accounting').then((m) => ({ default: m.ChartOfAccounts })));
 const AccountLedger = lazy(() => import('./pages/Accounting').then((m) => ({ default: m.AccountLedger })));
@@ -183,6 +185,8 @@ export default function App() {
         <Route path="bancos" element={<BanksList />} />
         <Route path="bancos/:id" element={<BankDetail />} />
         <Route path="contabilidad" element={<Navigate to="/contabilidad/catalogo" replace />} />
+        <Route path="proyectos" element={<Projects />} />
+        <Route path="proyectos/:id" element={<ProjectDetail />} />
         <Route path="contabilidad/saldos-iniciales" element={<OpeningBalances />} />
         <Route path="contabilidad/saldos-iniciales/:id" element={<OpeningBalances />} />
         <Route path="contabilidad/catalogo" element={<ChartOfAccounts />} />

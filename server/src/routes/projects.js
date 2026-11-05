@@ -97,12 +97,14 @@ function figures(cid, project, { from = null, to = null, detail = false } = {}) 
   const committedRows = all(`SELECT id, number, date, total FROM purchase_docs
     WHERE company_id=? AND cost_center_id=? AND doc_type='purchase_order' AND status='open' ORDER BY date, id`, cid, cc);
   const pActual = [cid, cc];
-  const actualRows = all(`SELECT e.ref_type, e.ref_id, e.date, e.description, ROUND(SUM(l.debit - l.credit), 2) amount
+  const actualRows = all(`SELECT e.ref_type, e.ref_id, e.date, e.description, ROUND(SUM(l.debit - l.credit), 2) amount,
+      CASE e.ref_type WHEN 'purchase' THEN (SELECT x.doc_type FROM purchase_docs x WHERE x.id=e.ref_id AND x.company_id=e.company_id)
+        WHEN 'sales' THEN (SELECT x.doc_type FROM sales_docs x WHERE x.id=e.ref_id AND x.company_id=e.company_id) END doc_type
     FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id
     WHERE e.company_id=? AND l.cost_center_id=? AND a.type IN ('cost','expense')${dateFilter('e', from, to, pActual)}
     GROUP BY e.id ORDER BY e.date, e.id`, ...pActual);
   const pPaid = [cid, cc];
-  const paidRows = all(`SELECT p.id payment_id, p.number, p.date, d.id doc_id, d.number doc_number, ROUND(SUM(a.amount), 2) amount
+  const paidRows = all(`SELECT p.id payment_id, p.number, p.date, d.id doc_id, d.doc_type, d.number doc_number, ROUND(SUM(a.amount), 2) amount
     FROM payment_allocations a JOIN payments p ON p.id=a.payment_id JOIN purchase_docs d ON d.id=a.purchase_doc_id
     WHERE p.company_id=? AND d.cost_center_id=? AND p.status<>'void' AND d.status<>'void'${dateFilter('p', from, to, pPaid)}
     GROUP BY p.id, d.id ORDER BY p.date, p.id`, ...pPaid);

@@ -1,0 +1,49 @@
+/* NM3b: proyectos y presupuestos. Solo variables de tema. */
+.projects { min-width: 0; }
+.projects > *, .project-chapter, .project-chapter .table-wrap { min-width: 0; max-width: 100%; }
+.project-chapter .table-wrap { overflow-x: auto; }
+.projects h2 { margin: 0; }
+.project-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.project-kpis .value { font-size: 18px; overflow-wrap: anywhere; }
+.project-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.project-filters > * { min-width: 200px; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.project-card { min-width: 0; }
+.project-card-title { font-size: 16px; overflow-wrap: anywhere; }
+.project-bar { display: grid; gap: 4px; }
+.project-bar-track { height: 8px; border-radius: var(--radius-full); background: var(--line); overflow: hidden; }
+.project-bar-fill { height: 100%; border-radius: inherit; }
+.project-bar-fill.tone-brand { background: var(--brand); }
+.project-bar-fill.tone-success { background: var(--green); }
+.project-bar-fill.tone-warning { background: var(--amber); }
+.project-bar-fill.tone-danger { background: var(--red); }
+.project-alert { display: flex; gap: 6px; align-items: center; color: var(--amber); }
+.project-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.project-figures dt { font-size: 12px; color: var(--muted); }
+.project-figures dd { margin: 0; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.project-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.project-form-grid .span2 { grid-column: span 2; }
+.project-form-grid .span3 { grid-column: 1 / -1; }
+.project-budget-head { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(3, auto) minmax(0, 2fr); gap: 16px; align-items: end; }
+.project-chapter { overflow: hidden; }
+.project-chapter-head { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.project-chapter-code { width: 80px; }
+.project-lines .input { min-width: 70px; }
+.project-lines td:nth-child(2) .input { min-width: 220px; }
+@media (max-width: 900px) {
+  .project-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-budget-head { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px) {
+  .project-kpis, .project-form-grid, .project-figures, .project-budget-head { grid-template-columns: 1fr; }
+  .project-form-grid .span2 { grid-column: auto; }
+  .project-filters > * { min-width: 0; width: 100%; }
+  /* La grilla de partidas pasa a tarjetas apiladas. */
+  .project-lines thead { display: none; }
+  .project-lines tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .project-lines td { display: grid; gap: 2px; padding: 0; border: 0; text-align: left; }
+  .project-lines td::before { content: attr(data-label); font-size: 11px; color: var(--muted); }
+  .project-lines td:nth-child(2) { grid-column: 1 / -1; }
+  .project-lines td:nth-child(2) .input { min-width: 0; }
+  .project-chapter-head { flex-wrap: wrap; }
+}

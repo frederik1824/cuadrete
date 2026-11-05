@@ -11,6 +11,7 @@ import { CuadrateLogo, CuadrateMark } from './Brand';
 import { LegalAcceptanceModal, LegalFooter } from '../pages/Legal';
 import NotificationsBell from './NotificationsBell';
 import { ADVANCED_NAV, NavItem, NavSection, SIMPLE_NAV } from '../lib/navigation';
+import { hasModule } from '../lib/modules';
 import { useUiMode } from '../lib/mode';
 import { useSkin, SKINS, SKIN_STORAGE_KEY } from '../lib/skin-context';
 
@@ -281,11 +282,11 @@ export default function Layout() {
     if (parent === '/contabilidad') return path.endsWith('activos-fijos') ? 'fixed_assets' : 'accounting';
     if (parent === '/ingresos') return 'sales';
     if (parent === '/gastos') return 'purchases';
-    return ({ '/punto-de-venta':'pos','/contactos':'contacts','/inventario':'inventory','/bancos':'banks','/contabilidad':'accounting','/reportes':'reports','/configuracion':'settings','/habilitacion-facturacion-electronica':'ecf' } as any)[path];
+    return ({ '/punto-de-venta':'pos','/contactos':'contacts','/inventario':'inventory','/bancos':'banks','/contabilidad':'accounting','/reportes':'reports','/configuracion':'settings','/habilitacion-facturacion-electronica':'ecf','/proyectos':'projects' } as any)[path];
   };
   const sections = isSimple ? SIMPLE_NAV : ADVANCED_NAV;
   const quickItems = isSimple ? SIMPLE_QUICK : QUICK;
-  const visibleSections = isPlatform ? [] : sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => (!adminOnlyPath(c.to) || user?.role === 'admin') && can(moduleForNav(c.to, item.to))) } : item).filter((item) => !adminOnlyPath(item.to) || user?.role === 'admin').filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
+  const visibleSections = isPlatform ? [] : sections.map((sec) => ({ ...sec, items: sec.items.map((item) => item.children ? { ...item, children: item.children.filter((c) => (!adminOnlyPath(c.to) || user?.role === 'admin') && can(moduleForNav(c.to, item.to))) } : item).filter((item) => !adminOnlyPath(item.to) || user?.role === 'admin').filter((item) => !item.contract || hasModule(company, item.contract)).filter((item) => item.to === '/' ? ['sales','purchases','reports'].some((m) => can(m as any)) : item.children ? item.children.length > 0 : can(moduleForNav(item.to, item.to.startsWith('/ingresos/') ? '/ingresos' : item.to.startsWith('/gastos/') ? '/gastos' : item.to.startsWith('/inventario/') ? '/inventario' : undefined))) })).filter((sec) => sec.items.length > 0);
   const quickVisible = quickItems.map((group) => ({ ...group, items: group.items.filter(([, to]) => can(to.startsWith('/ingresos') ? 'sales' : to.startsWith('/gastos') ? 'purchases' : to.startsWith('/contactos') ? 'contacts' : to.startsWith('/inventario') ? 'inventory' : 'accounting', 'write')) })).filter((group) => group.items.length);
   const qRef = useRef<HTMLDivElement>(null);
   const uRef = useRef<HTMLDivElement>(null);
