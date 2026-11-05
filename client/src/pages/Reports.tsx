@@ -122,28 +122,28 @@ const CATEGORIES: ReportCategory[] = [
     key: 'Fiscales',
     title: 'Fiscales DGII',
     badge: 'DGII · Rep. Dom.',
-    desc: 'Formatos 606, 607, 608, liquidación de IT-1, IR-17 y retenciones impositivas oficiales.',
+    desc: 'Formatos 606, 607, 608, liquidación de IT-1, IR-17 y retenciones.',
     icon: <Receipt size={20} />,
   },
   {
     key: 'Ventas',
     title: 'Ventas y Facturación',
     badge: 'Comercial',
-    desc: 'Facturación neta, márgenes por producto, ventas por cliente, almacén, vendedor y comisiones.',
+    desc: 'Facturación neta, márgenes por producto, ventas por cliente, almacén, vendedor y comisiones (administradores).',
     icon: <CircleDollarSign size={20} />,
   },
   {
     key: 'Contables',
     title: 'Contabilidad y Libros',
-    badge: 'Financiero · NIIF',
-    desc: 'Balance general, estado de resultados, balanza de comprobación, libro diario y mayor por tercero.',
+    badge: 'Estados financieros',
+    desc: 'Balance general, estado de resultados, balanza de comprobación, libro diario, libro mayor y movimientos por tercero.',
     icon: <FileText size={20} />,
   },
   {
     key: 'Financieros',
     title: 'Finanzas y Tesorería',
     badge: 'Flujo y Bancos',
-    desc: 'Flujo de caja proyectado, disponibilidad de efectivo y movimientos bancarios consolidados.',
+    desc: 'Flujo de caja: entradas, salidas y saldos mensuales de caja y bancos.',
     icon: <TrendingUp size={20} />,
   },
   {
@@ -157,7 +157,7 @@ const CATEGORIES: ReportCategory[] = [
     key: 'Para trabajar',
     title: 'Auditoría y Cierres',
     badge: 'Exportación',
-    desc: 'Exportación masiva de documentos en CSV/Excel y paquetes resumidos de cierre para el contador.',
+    desc: 'Exportación de facturas en CSV e informe para el contador con resumen de cierre y archivos del período.',
     icon: <FileSpreadsheet size={20} />,
   },
 ];
@@ -212,17 +212,17 @@ function ReportsExecutiveAnalytics() {
           <div className="doc-kpi-value mono">{money(d.salesMonth)}</div>
           <div className="doc-kpi-sub muted">Facturación neta acumulada</div>
         </div>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: '#F59E0B' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-amber)' }}>
           <div className="doc-kpi-label">Gastos del Mes</div>
           <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-amber)' }}>{money(d.expensesMonth)}</div>
           <div className="doc-kpi-sub muted">Compras y egresos operativos</div>
         </div>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: '#3B82F6' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-blue)' }}>
           <div className="doc-kpi-label">Cartera por Cobrar</div>
           <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-blue)' }}>{money(d.receivable?.total)}</div>
           <div className="doc-kpi-sub muted">{money(d.receivable?.overdue)} vencidos</div>
         </div>
-        <div className="card doc-kpi-card" style={{ borderLeftColor: '#8B5CF6' }}>
+        <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-violet)' }}>
           <div className="doc-kpi-label">Cuentas por Pagar</div>
           <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-violet)' }}>{money(d.payable?.total)}</div>
           <div className="doc-kpi-sub muted">{money(d.payable?.overdue)} a proveedores</div>
@@ -241,7 +241,7 @@ function ReportsExecutiveAnalytics() {
                 Ventas Netas
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 2, background: '#F59E0B' }} />
+                <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--kpi-amber)' }} />
                 Gastos Operativos
               </span>
             </div>
@@ -249,13 +249,13 @@ function ReportsExecutiveAnalytics() {
           <div style={{ height: 230, width: '100%' }}>
             <ResponsiveContainer>
               <BarChart data={series} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="monthLabel" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+                <XAxis dataKey="monthLabel" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
                   fontSize={12}
-                  stroke="#64748B"
+                  stroke="var(--muted)"
                   tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                   width={46}
                 />
@@ -271,7 +271,7 @@ function ReportsExecutiveAnalytics() {
                   formatter={(val: number) => [money(val), '']}
                 />
                 <Bar dataKey="sales" name="Ventas" fill="var(--brand)" radius={[4, 4, 0, 0]} maxBarSize={38} />
-                <Bar dataKey="expenses" name="Gastos" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={38} />
+                <Bar dataKey="expenses" name="Gastos" fill="var(--kpi-amber)" radius={[4, 4, 0, 0]} maxBarSize={38} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -310,14 +310,14 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(grandTotal)}</div>
             <div className="doc-kpi-sub muted">{rows.length} cliente(s) con compras</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#10B981' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-green)' }}>
             <div className="doc-kpi-label">Cliente Principal</div>
             <div className="doc-kpi-value" style={{ fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {topClients[0]?.fullName || '—'}
             </div>
             <div className="doc-kpi-sub muted">{topClientShare}% de la facturación</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#3B82F6' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-blue)' }}>
             <div className="doc-kpi-label">Promedio por Cliente</div>
             <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-blue)' }}>
               {money(rows.length ? grandTotal / rows.length : 0)}
@@ -335,13 +335,13 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
         <div style={{ height: 230, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={topClients} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" angle={-15} textAnchor="end" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" angle={-15} textAnchor="end" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -391,14 +391,14 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(totalSales)}</div>
             <div className="doc-kpi-sub muted">{rows.length} producto(s) comercializados</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#F59E0B' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-amber)' }}>
             <div className="doc-kpi-label">Costo Mercancía Vendida</div>
             <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-amber)' }}>{money(totalCost)}</div>
             <div className="doc-kpi-sub muted">Costo promedio de inventario</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#10B981' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-green)' }}>
             <div className="doc-kpi-label">Margen Bruto Total</div>
-            <div className="doc-kpi-value mono" style={{ color: '#047857' }}>{money(grossMargin)}</div>
+            <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-green)' }}>{money(grossMargin)}</div>
             <div className="doc-kpi-sub muted">{marginPct}% margen de beneficio</div>
           </div>
         </div>
@@ -412,20 +412,20 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
               <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--brand)' }} /> Ventas
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, background: '#10B981' }} /> Margen
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--kpi-green)' }} /> Margen
             </span>
           </div>
         </div>
         <div style={{ height: 230, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={topItems} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" angle={-15} textAnchor="end" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" angle={-15} textAnchor="end" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -442,7 +442,7 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
                 labelFormatter={(_: any, payload: any) => payload?.[0]?.payload?.fullName || ''}
               />
               <Bar dataKey="subtotal" name="subtotal" fill="var(--brand)" radius={[4, 4, 0, 0]} maxBarSize={32} />
-              <Bar dataKey="margin" name="margin" fill="#10B981" radius={[4, 4, 0, 0]} maxBarSize={32} />
+              <Bar dataKey="margin" name="margin" fill="var(--kpi-green)" radius={[4, 4, 0, 0]} maxBarSize={32} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -460,10 +460,10 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
     const overdueTotal = d1_30 + d31_60 + d60_plus;
 
     const agingData = [
-      { range: 'Al día (vigente)', balance: current, fill: '#10B981' },
-      { range: '1 a 30 días', balance: d1_30, fill: '#F59E0B' },
-      { range: '31 a 60 días', balance: d31_60, fill: '#EA580C' },
-      { range: '+60 días (crítico)', balance: d60_plus, fill: '#DC2626' },
+      { range: 'Al día (vigente)', balance: current, fill: 'var(--kpi-green)' },
+      { range: '1 a 30 días', balance: d1_30, fill: 'var(--kpi-amber)' },
+      { range: '31 a 60 días', balance: d31_60, fill: 'var(--kpi-amber)' },
+      { range: '+60 días (crítico)', balance: d60_plus, fill: 'var(--kpi-red)' },
     ];
 
     return (
@@ -474,14 +474,14 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(totalBalance)}</div>
             <div className="doc-kpi-sub muted">{rows.length} comprobante(s) abiertos</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#10B981' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-green)' }}>
             <div className="doc-kpi-label">Al Día (Sin Vencer)</div>
-            <div className="doc-kpi-value mono" style={{ color: '#047857' }}>{money(current)}</div>
+            <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-green)' }}>{money(current)}</div>
             <div className="doc-kpi-sub muted">{totalBalance > 0 ? ((current / totalBalance) * 100).toFixed(1) : 0}% de la cartera</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: overdueTotal > 0 ? '#DC2626' : '#64748B' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: overdueTotal > 0 ? 'var(--kpi-red)' : 'var(--muted)' }}>
             <div className="doc-kpi-label">Balance Vencido</div>
-            <div className="doc-kpi-value mono" style={{ color: overdueTotal > 0 ? '#DC2626' : 'var(--ink)' }}>{money(overdueTotal)}</div>
+            <div className="doc-kpi-value mono" style={{ color: overdueTotal > 0 ? 'var(--kpi-red)' : 'var(--ink)' }}>{money(overdueTotal)}</div>
             <div className="doc-kpi-sub muted">{totalBalance > 0 ? ((overdueTotal / totalBalance) * 100).toFixed(1) : 0}% en mora</div>
           </div>
         </div>
@@ -495,13 +495,13 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
         <div style={{ height: 210, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={agingData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="range" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="range" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -538,10 +538,10 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
     const overdueTotal = d1_30 + d31_60 + d60_plus;
 
     const agingData = [
-      { range: 'Al día (vigente)', balance: current, fill: '#10B981' },
-      { range: '1 a 30 días', balance: d1_30, fill: '#F59E0B' },
-      { range: '31 a 60 días', balance: d31_60, fill: '#EA580C' },
-      { range: '+60 días (crítico)', balance: d60_plus, fill: '#DC2626' },
+      { range: 'Al día (vigente)', balance: current, fill: 'var(--kpi-green)' },
+      { range: '1 a 30 días', balance: d1_30, fill: 'var(--kpi-amber)' },
+      { range: '31 a 60 días', balance: d31_60, fill: 'var(--kpi-amber)' },
+      { range: '+60 días (crítico)', balance: d60_plus, fill: 'var(--kpi-red)' },
     ];
 
     return (
@@ -552,14 +552,14 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(totalBalance)}</div>
             <div className="doc-kpi-sub muted">{rows.length} factura(s) por pagar</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#10B981' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-green)' }}>
             <div className="doc-kpi-label">En Plazo Normal</div>
-            <div className="doc-kpi-value mono" style={{ color: '#047857' }}>{money(current)}</div>
+            <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-green)' }}>{money(current)}</div>
             <div className="doc-kpi-sub muted">Sin fecha vencida</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: overdueTotal > 0 ? '#DC2626' : '#64748B' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: overdueTotal > 0 ? 'var(--kpi-red)' : 'var(--muted)' }}>
             <div className="doc-kpi-label">Vencido a Proveedores</div>
-            <div className="doc-kpi-value mono" style={{ color: overdueTotal > 0 ? '#DC2626' : 'var(--ink)' }}>{money(overdueTotal)}</div>
+            <div className="doc-kpi-value mono" style={{ color: overdueTotal > 0 ? 'var(--kpi-red)' : 'var(--ink)' }}>{money(overdueTotal)}</div>
             <div className="doc-kpi-sub muted">Requiere programación de pago</div>
           </div>
         </div>
@@ -573,13 +573,13 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
         <div style={{ height: 210, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={agingData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="range" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="range" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -627,14 +627,14 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(totalVal)}</div>
             <div className="doc-kpi-sub muted">{rows.length} producto(s) en catálogo</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#10B981' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-green)' }}>
             <div className="doc-kpi-label">Categoría Principal</div>
             <div className="doc-kpi-value" style={{ fontSize: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {catList[0]?.fullName || '—'}
             </div>
             <div className="doc-kpi-sub muted">{totalVal > 0 && catList[0] ? ((catList[0].value / totalVal) * 100).toFixed(1) : 0}% del inventario</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#F59E0B' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-amber)' }}>
             <div className="doc-kpi-label">Costo Medio por Ítem</div>
             <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-amber)' }}>
               {money(rows.length ? totalVal / rows.length : 0)}
@@ -652,13 +652,13 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
         <div style={{ height: 210, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={catList} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="category" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="category" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -691,8 +691,8 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
 
     const fiscalSummary = [
       { concept: is607 ? 'Monto Facturado' : 'Total Compras', amount: totalAmount, fill: 'var(--brand)' },
-      { concept: 'Total ITBIS', amount: totalItbis, fill: '#0284C7' },
-      { concept: 'Retenciones', amount: totalWithheld, fill: '#D97706' },
+      { concept: 'Total ITBIS', amount: totalItbis, fill: 'var(--kpi-cyan)' },
+      { concept: 'Retenciones', amount: totalWithheld, fill: 'var(--kpi-amber)' },
     ];
 
     return (
@@ -703,12 +703,12 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
             <div className="doc-kpi-value mono">{money(totalAmount)}</div>
             <div className="doc-kpi-sub muted">{rows.length} comprobante(s) en período</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#0284C7' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-cyan)' }}>
             <div className="doc-kpi-label">ITBIS del Período</div>
-            <div className="doc-kpi-value mono" style={{ color: '#0369A1' }}>{money(totalItbis)}</div>
+            <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-cyan)' }}>{money(totalItbis)}</div>
             <div className="doc-kpi-sub muted">{is607 ? 'ITBIS generado' : 'ITBIS deducible'}</div>
           </div>
-          <div className="card doc-kpi-card" style={{ borderLeftColor: '#D97706' }}>
+          <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-amber)' }}>
             <div className="doc-kpi-label">Retenciones Totales</div>
             <div className="doc-kpi-value mono" style={{ color: 'var(--kpi-amber)' }}>{money(totalWithheld)}</div>
             <div className="doc-kpi-sub muted">ITBIS e ISR retenido</div>
@@ -724,13 +724,13 @@ function ReportChart({ def, rows }: { def: ReportDef; rows: any[] }) {
         <div style={{ height: 200, width: '100%' }}>
           <ResponsiveContainer>
             <BarChart data={fiscalSummary} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis dataKey="concept" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+              <XAxis dataKey="concept" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 fontSize={12}
-                stroke="#64748B"
+                stroke="var(--muted)"
                 tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                 width={46}
               />
@@ -784,39 +784,28 @@ export function ReportsIndex() {
       <PageHeader title="Reportes" sub="Obtén una visión completa de la información contable, administrativa y fiscal de tu empresa." />
       {isSimple && !cat && !q && !showAllSimple ? <>
         <div className="grid g3">
-          {essentials.map((r) => <Link key={r.key} to={r.to || `/reportes/${r.key}`} className="card card-pad" style={{ color: 'inherit', textDecoration: 'none' }}><b>{r.title}</b><div className="muted small" style={{ marginTop: 8 }}>{r.desc}</div><div className="small" style={{ marginTop: 12, color: 'var(--brand)', fontWeight: 600 }}>Consultar reporte →</div></Link>)}
+          {essentials.map((r) => <Link key={r.key} to={r.to || `/reportes/${r.key}`} className="card card-pad reports-index-essential"><b>{r.title}</b><div className="muted small reports-index-essential-desc">{r.desc}</div><div className="small reports-index-essential-action">Consultar reporte →</div></Link>)}
         </div>
-        <button className="btn" style={{ marginTop: 18 }} onClick={() => setShowAllSimple(true)}>Ver todos los reportes</button>
+        <button className="btn reports-index-show-all" onClick={() => setShowAllSimple(true)}>Ver todos los reportes</button>
       </> : null}
-      {isSimple && !cat && !q && showAllSimple && <button className="btn sm" style={{ marginBottom: 16 }} onClick={() => setShowAllSimple(false)}>← Reportes esenciales</button>}
+      {isSimple && !cat && !q && showAllSimple && <button className="btn sm reports-index-show-essential" onClick={() => setShowAllSimple(false)}>← Reportes esenciales</button>}
       {!cat && !q && (!isSimple || showAllSimple) && <ReportsExecutiveAnalytics />}
 
       {(!isSimple || showAllSimple || Boolean(cat) || Boolean(q)) && (
-        <div style={{ marginTop: 28, marginBottom: 20 }}>
+        <div className="reports-index-toolbar">
           {/* Main Title & Search Bar */}
-          <div data-tour="reports-center" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 18 }}>
+          <div className="reports-index-header" data-tour="reports-center">
             <div>
-              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 750, color: '#002d5d', letterSpacing: '-0.01em' }}>
+              <h3 className="reports-index-heading">
                 {cat && !q ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span className="reports-index-breadcrumb">
                     <button
                       type="button"
-                      className="btn sm"
-                      style={{
-                        background: '#f0f4f9',
-                        color: '#002d5d',
-                        border: '1px solid #d0dbe7',
-                        fontWeight: 650,
-                        padding: '4px 10px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        cursor: 'pointer',
-                      }}
+                      className="btn sm reports-index-back"
                       onClick={() => setCat(null)}>
                       ← Todos los reportes
                     </button>
-                    <span className="muted" style={{ opacity: 0.5 }}>/</span>
+                    <span className="muted reports-index-separator">/</span>
                     <span>{activeCategory?.title || cat}</span>
                   </span>
                 ) : q ? (
@@ -825,19 +814,18 @@ export function ReportsIndex() {
                   'Catálogo Ejecutivo de Reportes'
                 )}
               </h3>
-              <p className="muted small" style={{ margin: '4px 0 0', lineHeight: 1.4 }}>
+              <p className="muted small reports-index-subtitle">
                 {cat && !q && activeCategory
                   ? activeCategory.desc
-                  : 'Directorio centralizado de informes fiscales DGII, estados financieros bajo NIIF y analítica operativa.'}
+                  : 'Directorio centralizado de informes fiscales DGII, estados financieros y analítica operativa.'}
               </p>
             </div>
 
             {/* Search Input with Icon */}
-            <div style={{ position: 'relative', width: 320, maxWidth: '100%' }}>
-              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#64748b', pointerEvents: 'none' }} />
+            <div className="reports-index-search">
+              <Search className="reports-index-search-icon" size={16} />
               <input
-                className="input"
-                style={{ width: '100%', paddingLeft: 36, paddingRight: q ? 32 : 12, height: 38, borderRadius: 8 }}
+                className={q ? "input reports-index-search-input reports-index-search-input-filled" : "input reports-index-search-input"}
                 placeholder="Buscar reporte por nombre o concepto…"
                 aria-label="Buscar reporte"
                 data-tour="reports-search"
@@ -845,13 +833,9 @@ export function ReportsIndex() {
                 onChange={(e) => setQ(e.target.value)}
               />
               {q && (
-                <button
+                <button className="reports-index-clear"
                   type="button"
                   onClick={() => setQ('')}
-                  style={{
-                    position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-                    background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4, display: 'grid', placeItems: 'center',
-                  }}
                   aria-label="Limpiar búsqueda">
                   <X size={14} />
                 </button>
@@ -861,22 +845,10 @@ export function ReportsIndex() {
 
           {/* Category Filter Pills */}
           {!q && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingBottom: 6 }}>
+            <div className="reports-index-filters">
               <button
                 type="button"
-                className="btn sm"
-                style={{
-                  borderRadius: 20,
-                  padding: '6px 14px',
-                  fontSize: 13,
-                  fontWeight: 650,
-                  background: cat === null ? '#002d5d' : 'var(--card)',
-                  color: cat === null ? '#ffffff' : '#002d5d',
-                  border: cat === null ? '1px solid #002d5d' : '1px solid var(--line)',
-                  cursor: 'pointer',
-                  boxShadow: cat === null ? '0 2px 6px rgba(0, 45, 93, 0.2)' : 'none',
-                  transition: 'all 0.15s ease',
-                }}
+                className={cat === null ? "btn sm reports-index-filter reports-index-filter-selected" : "btn sm reports-index-filter"}
                 onClick={() => setCat(null)}>
                 Todos ({visible.length})
               </button>
@@ -889,32 +861,10 @@ export function ReportsIndex() {
                     key={c.key}
                     type="button"
                     data-tour={c.key === 'Fiscales' ? 'reports-fiscal' : undefined}
-                    className="btn sm"
-                    style={{
-                      borderRadius: 20,
-                      padding: '6px 14px',
-                      fontSize: 13,
-                      fontWeight: 650,
-                      background: isSelected ? '#002d5d' : 'var(--card)',
-                      color: isSelected ? '#ffffff' : '#002d5d',
-                      border: isSelected ? '1px solid #002d5d' : '1px solid var(--line)',
-                      cursor: 'pointer',
-                      boxShadow: isSelected ? '0 2px 6px rgba(0, 45, 93, 0.2)' : 'none',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      transition: 'all 0.15s ease',
-                    }}
+                    className={isSelected ? "btn sm reports-index-filter reports-index-filter-selected" : "btn sm reports-index-filter"}
                     onClick={() => setCat(c.key)}>
                     <span>{c.title}</span>
-                    <span style={{
-                      fontSize: 11,
-                      padding: '1px 6px',
-                      borderRadius: 10,
-                      background: isSelected ? 'rgba(255, 255, 255, 0.25)' : 'var(--side-hover-bg, #f0f4f9)',
-                      color: isSelected ? '#ffffff' : '#002d5d',
-                      fontWeight: 700,
-                    }}>
+                    <span className="reports-index-count">
                       {count}
                     </span>
                   </button>
@@ -926,101 +876,56 @@ export function ReportsIndex() {
       )}
 
       {!cat && !q && (!isSimple || showAllSimple) ? (
-        <div className="grid g3" style={{ gap: 20 }}>
+        <div className="grid g3 reports-index-categories">
           {CATEGORIES.map((c) => {
             const categoryReports = visible.filter((r) => r.group === c.key);
             return (
               <div
                 key={c.key}
-                className="card card-pad"
-                style={{
-                  borderRadius: 'var(--radius-lg, 12px)',
-                  border: '1px solid var(--line)',
-                  background: 'var(--card)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-                  position: 'relative',
-                  padding: '22px',
-                }}>
+                className="card card-pad reports-index-category">
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-                    <div style={{
-                      width: 42, height: 42, borderRadius: 10, display: 'grid', placeItems: 'center',
-                      background: '#f0f4f9', color: '#002d5d',
-                    }}>
+                  <div className="reports-index-category-top">
+                    <div className="reports-index-category-icon">
                       {c.icon}
                     </div>
-                    <span className="badge sm" style={{
-                      background: 'rgba(0, 45, 93, 0.07)',
-                      color: '#002d5d',
-                      fontWeight: 650,
-                      fontSize: 11,
-                      border: 'none',
-                    }}>
+                    <span className="badge sm reports-index-category-badge">
                       {c.badge}
                     </span>
                   </div>
 
-                  <div style={{ fontSize: 16.5, fontWeight: 750, color: '#002d5d', marginBottom: 6 }}>
+                  <div className="reports-index-category-title">
                     {c.title}
                   </div>
-                  <div className="muted small" style={{ lineHeight: 1.5, marginBottom: 16, minHeight: 38 }}>
+                  <div className="muted small reports-index-category-desc">
                     {c.desc}
                   </div>
 
                   {/* Direct access to top 3 reports */}
-                  <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, marginBottom: 14 }}>
-                    <div className="muted small" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 700, marginBottom: 8, color: '#64748b' }}>
+                  <div className="reports-index-previews">
+                    <div className="muted small reports-index-previews-label">
                       Reportes principales:
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="reports-index-preview-list">
                       {categoryReports.slice(0, 3).map((r) => (
                         <Link
                           key={r.key}
                           to={r.to || `/reportes/${r.key}`}
-                          style={{
-                            fontSize: 13,
-                            color: 'var(--ink)',
-                            textDecoration: 'none',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '2px 0',
-                          }}
-                          className="hover-underline">
-                          <span style={{ color: '#002d5d', opacity: 0.5 }}>•</span>
-                          <span style={{ fontWeight: 550 }}>{r.title}</span>
+                          className="hover-underline reports-index-preview-link">
+                          <span className="reports-index-bullet">•</span>
+                          <span className="reports-index-preview-title">{r.title}</span>
                         </Link>
                       ))}
                     </div>
                   </div>
                 </div>
 
-                <div style={{
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                  paddingTop: 12, borderTop: '1px solid var(--line)', marginTop: 8,
-                }}>
-                  <span className="muted small" style={{ fontWeight: 550, color: '#64748b' }}>
+                <div className="reports-index-category-footer">
+                  <span className="muted small reports-index-total">
                     {categoryReports.length} {categoryReports.length === 1 ? 'reporte' : 'reportes'}
                   </span>
                   <button
                     type="button"
-                    className="btn sm"
-                    style={{
-                      background: '#f0f4f9',
-                      color: '#002d5d',
-                      border: '1px solid #d0dbe7',
-                      fontWeight: 650,
-                      fontSize: 12.5,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      cursor: 'pointer',
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                    }}
+                    className="btn sm reports-index-view-all"
                     onClick={() => setCat(c.key)}>
                     Ver todos ({categoryReports.length}) →
                   </button>
@@ -1030,72 +935,44 @@ export function ReportsIndex() {
           })}
         </div>
       ) : (!cat && !q ? null : (
-        <div className="grid g3" style={{ gap: 18 }}>
+        <div className="grid g3 reports-index-results">
           {list.map((r) => {
             const parentCat = CATEGORIES.find((c) => c.key === r.group);
             return (
               <Link
                 key={r.key}
                 to={r.to || `/reportes/${r.key}`}
-                className="card card-pad"
-                style={{
-                  color: 'inherit',
-                  textDecoration: 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  borderRadius: 'var(--radius-lg, 12px)',
-                  border: '1px solid var(--line)',
-                  background: 'var(--card)',
-                  transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
-                  padding: '20px',
-                }}>
+                className="card card-pad reports-index-result">
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div style={{
-                      width: 36, height: 36, borderRadius: 8, display: 'grid', placeItems: 'center',
-                      background: '#f0f4f9', color: '#002d5d', flexShrink: 0,
-                    }}>
+                  <div className="reports-index-result-top">
+                    <div className="reports-index-result-icon">
                       {parentCat?.icon || <FileSpreadsheet size={18} />}
                     </div>
-                    <span className="badge sm" style={{
-                      background: 'rgba(0, 45, 93, 0.06)',
-                      color: '#002d5d',
-                      fontWeight: 600,
-                      fontSize: 11,
-                      border: 'none',
-                    }}>
+                    <span className="badge sm reports-index-result-badge">
                       {parentCat?.title || r.group}
                     </span>
                   </div>
-                  <b style={{ fontSize: 15, color: '#002d5d', display: 'block', marginBottom: 6 }}>
+                  <b className="reports-index-result-title">
                     {r.title}
                   </b>
-                  <div className="muted small" style={{ lineHeight: 1.5 }}>
+                  <div className="muted small reports-index-result-desc">
                     {r.desc}
                   </div>
                 </div>
 
-                <div style={{
-                  marginTop: 18,
-                  paddingTop: 12,
-                  borderTop: '1px solid var(--line)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}>
-                  <span style={{ color: '#002d5d', fontSize: 13, fontWeight: 650, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <div className="reports-index-result-footer">
+                  <span className="reports-index-generate">
                     Generar reporte <ChevronRight size={14} />
                   </span>
-                  <span className="muted small" style={{ fontSize: 11 }}>En línea</span>
+                  <span className="muted small reports-index-online">En línea</span>
                 </div>
               </Link>
             );
           })}
           {!list.length && (
-            <div className="empty" style={{ gridColumn: '1 / -1', padding: '40px 20px', textAlign: 'center' }}>
-              <p style={{ margin: 0, fontSize: 15, color: 'var(--ink)' }}>No se encontraron reportes que coincidan con la búsqueda.</p>
-              <button className="btn sm" style={{ marginTop: 12 }} onClick={() => { setQ(''); setCat(null); }}>
+            <div className="empty reports-index-empty">
+              <p className="reports-index-empty-message">No se encontraron reportes que coincidan con la búsqueda.</p>
+              <button className="btn sm reports-index-reset" onClick={() => { setQ(''); setCat(null); }}>
                 Restablecer catálogo
               </button>
             </div>
@@ -1257,14 +1134,14 @@ function ItbisSummary() {
               <div className="doc-kpi-value mono" style={{ color: 'var(--brand)' }}>{money(d.itbis_charged)}</div>
               <div className="doc-kpi-sub muted">Base imponible: <span className="mono">{money(d.sales_base)}</span></div>
             </div>
-            <div className="card doc-kpi-card" style={{ borderLeftColor: '#0284C7' }}>
+            <div className="card doc-kpi-card" style={{ borderLeftColor: 'var(--kpi-cyan)' }}>
               <div className="doc-kpi-label">ITBIS Pagado en Compras</div>
               <div className="doc-kpi-value mono">{money(d.itbis_paid)}</div>
               <div className="doc-kpi-sub muted">Base: <span className="mono">{money(d.purchases_base)}</span> · Retenido: <span className="mono">{money(d.itbis_withheld)}</span></div>
             </div>
-            <div className="card doc-kpi-card" style={{ borderLeftColor: d.itbis_payable >= 0 ? '#DC2626' : '#10B981' }}>
+            <div className="card doc-kpi-card" style={{ borderLeftColor: d.itbis_payable >= 0 ? 'var(--kpi-red)' : 'var(--kpi-green)' }}>
               <div className="doc-kpi-label">{d.itbis_payable >= 0 ? 'ITBIS Neto a Pagar' : 'Saldo a Favor'}</div>
-              <div className="doc-kpi-value mono" style={{ color: d.itbis_payable >= 0 ? '#DC2626' : '#047857' }}>
+              <div className="doc-kpi-value mono" style={{ color: d.itbis_payable >= 0 ? 'var(--kpi-red)' : 'var(--kpi-green)' }}>
                 {money(Math.abs(d.itbis_payable))}
               </div>
               <div className="doc-kpi-sub muted">Estimado preliminar para formulario IT-1</div>
@@ -1283,18 +1160,18 @@ function ItbisSummary() {
                 <BarChart
                   data={[
                     { concepto: 'ITBIS Cobrado (Ventas)', monto: d.itbis_charged, fill: 'var(--brand)' },
-                    { concepto: 'ITBIS Pagado (Compras)', monto: d.itbis_paid, fill: '#0284C7' },
-                    { concepto: d.itbis_payable >= 0 ? 'ITBIS a Pagar' : 'Saldo a Favor', monto: Math.abs(d.itbis_payable), fill: d.itbis_payable >= 0 ? '#DC2626' : '#10B981' },
+                    { concepto: 'ITBIS Pagado (Compras)', monto: d.itbis_paid, fill: 'var(--kpi-cyan)' },
+                    { concepto: d.itbis_payable >= 0 ? 'ITBIS a Pagar' : 'Saldo a Favor', monto: Math.abs(d.itbis_payable), fill: d.itbis_payable >= 0 ? 'var(--kpi-red)' : 'var(--kpi-green)' },
                   ]}
                   margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                  <XAxis dataKey="concepto" tickLine={false} axisLine={false} fontSize={12} stroke="#64748B" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
+                  <XAxis dataKey="concepto" tickLine={false} axisLine={false} fontSize={12} stroke="var(--muted)" />
                   <YAxis
                     tickLine={false}
                     axisLine={false}
                     fontSize={12}
-                    stroke="#64748B"
+                    stroke="var(--muted)"
                     tickFormatter={(v) => (v >= 1000 ? `${round2(v / 1000)}k` : v)}
                     width={46}
                   />
@@ -1311,8 +1188,8 @@ function ItbisSummary() {
                   />
                   <Bar dataKey="monto" radius={[4, 4, 0, 0]} maxBarSize={52}>
                     <Cell fill="var(--brand)" />
-                    <Cell fill="#0284C7" />
-                    <Cell fill={d.itbis_payable >= 0 ? '#DC2626' : '#10B981'} />
+                    <Cell fill="var(--kpi-cyan)" />
+                    <Cell fill={d.itbis_payable >= 0 ? 'var(--kpi-red)' : 'var(--kpi-green)'} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
