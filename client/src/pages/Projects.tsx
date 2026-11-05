@@ -282,6 +282,8 @@ type Line = { line_key?: string; code: string; description: string; unit: string
 const toChapters = (v: any): Chapter[] => v.chapters.map((c: any) => ({ code: c.code, name: c.name, open: true, lines: c.lines.map((l: any) => ({ line_key: l.line_key, code: l.code, description: l.description, unit: l.unit, quantity: l.quantity, unit_cost: l.unit_cost, unit_price: l.unit_price,
   apu_version_id: l.apu_version_id ?? null, apu_code: l.apu_code, apu_version_no: l.apu_version_no, apu_current_version_id: l.apu_current_version_id ?? null })) }));
 type Chapter = { code: string; name: string; lines: Line[]; open?: boolean };
+const blankLine = (chapterCode: string, n: number): Line => ({ code: `${chapterCode}.${n}`, description: '', unit: 'ud', quantity: 1, unit_cost: 0, unit_price: 0 });
+const newChapter = (n: number): Chapter => { const code = String(n).padStart(2, '0'); return { code, name: n === 1 ? 'Obra' : 'Nuevo capítulo', open: true, lines: [blankLine(code, 1)] }; };
 const lineCost = (l: Line) => round2(Number(l.quantity || 0) * Number(l.unit_cost || 0));
 const linePrice = (l: Line) => round2(Number(l.quantity || 0) * Number(l.unit_price || 0));
 
@@ -330,6 +332,8 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
     downloadText(`presupuesto-${project.code}-v${version.version_no}.csv`, '﻿' + toCSV(rows, [['chapter', 'Capítulo'], ['code', 'Código'], ['description', 'Descripción'], ['unit', 'Unidad'], ['quantity', 'Cantidad'], ['unit_cost', 'Costo unitario'], ['total_cost', 'Costo total'], ['unit_price', 'Precio unitario'], ['total_price', 'Precio total']].map(([key, label]) => ({ key, label }))), 'text/csv');
   };
   const hasDraft = versions.some((v) => v.status === 'draft');
+  const lineCount = chapters.reduce((n, c) => n + c.lines.filter((l) => Number(l.quantity) > 0 && String(l.description).trim()).length, 0);
+  const approveHint = lineCount ? '' : 'Agrega al menos una partida con descripción y cantidad para aprobar.';
   return (
     <div className="stack">
       {error && <div role="alert"><ErrorBox error={error} /></div>}
@@ -343,12 +347,13 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
         <div><div className="small muted">Precio total</div><strong>{money(totalPrice)}</strong></div>
         <div><div className="small muted">Margen</div><strong>{money(totalPrice - totalCost)} · {totalPrice ? pct(((totalPrice - totalCost) / totalPrice) * 100) : '—'}</strong></div>
         <div className="row wrap">
-          {editable && <><button className="btn" disabled={busy} onClick={save}>Guardar borrador</button><button className="btn primary" disabled={busy} onClick={approve}>Aprobar</button></>}
+          {editable && <><button className="btn" disabled={busy} onClick={save}>Guardar borrador</button><button className="btn primary" disabled={busy || !lineCount} title={approveHint || undefined} aria-describedby={approveHint ? 'budget-approve-hint' : undefined} onClick={approve}>Aprobar</button></>}
           {writable && !hasDraft && version.status !== 'draft' && <button className="btn" disabled={busy} onClick={newVersion}>Nueva versión</button>}
           {!isSimple && versions.length > 1 && <button className="btn" onClick={() => setComparing(true)}>Comparar versiones</button>}
           <button className="btn" onClick={exportCsv}><Download size={15} /> Exportar (CSV)</button>
         </div>
       </div>
+      {editable && approveHint && chapters.length > 0 && <p id="budget-approve-hint" className="small muted">{approveHint}</p>}
       {totalPrice < totalCost && <div className="alert warning" role="status"><AlertTriangle size={15} aria-hidden /> El precio total es menor que el costo: el margen es negativo.</div>}
       {version.reason && <p className="small muted">Motivo de esta versión: {version.reason}</p>}
       <datalist id="project-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
@@ -364,7 +369,7 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
             {editable && <button className="btn ghost sm" aria-label={`Quitar capítulo ${c.code}`} onClick={() => update((cs) => cs.filter((_, i) => i !== ci))}><Trash2 size={15} /></button>}
           </header>
           {c.open && <div className="table-wrap"><table className="table project-lines">
-            <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th className="num">Cantidad</th><th className="num">Costo unit.</th><th className="num">Costo total</th><th className="num">Precio unit.</th><th className="num">Precio total</th><th className="num">Margen</th>{editable && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
+            <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th className="num">Cantidad</th><th className="num" title="Lo que te cuesta una unidad">Costo unit.</th><th className="num">Costo total</th><th className="num" title="Lo que cobras al cliente por una unidad">Precio unit.</th><th className="num">Precio total</th><th className="num">Margen</th>{editable && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
             <tbody>{c.lines.map((l, li) => {
               const cost = lineCost(l), price = linePrice(l);
               const linked = !!l.apu_version_id;
@@ -392,11 +397,22 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
               );
             })}</tbody>
           </table></div>}
-          {c.open && editable && <div className="card-pad"><button className="btn sm" onClick={() => update((cs) => cs.map((x, i) => i !== ci ? x : { ...x, lines: [...x.lines, { code: `${x.code}.${x.lines.length + 1}`, description: '', unit: 'ud', quantity: 1, unit_cost: 0, unit_price: 0 }] }))}><Plus size={14} /> Agregar partida</button></div>}
+          {c.open && editable && <div className="card-pad"><button className="btn sm" onClick={() => update((cs) => cs.map((x, i) => i !== ci ? x : { ...x, lines: [...x.lines, blankLine(x.code, x.lines.length + 1)] }))}><Plus size={14} /> Agregar partida</button></div>}
         </section>
       ))}
-      {editable && <button className="btn" onClick={() => update((cs) => [...cs, { code: String(cs.length + 1).padStart(2, '0'), name: 'Nuevo capítulo', open: true, lines: [] }])}><Plus size={15} /> Agregar capítulo</button>}
+      {editable && chapters.length > 0 && <button className="btn" onClick={() => update((cs) => [...cs, newChapter(cs.length + 1)])}><Plus size={15} /> Agregar capítulo</button>}
       {!chapters.length && !editable && <p className="muted">Esta versión no tiene partidas.</p>}
+      {!chapters.length && editable && (
+        <div className="card card-pad stack project-budget-empty">
+          <h2>Arma el presupuesto</h2>
+          <ol className="small">
+            <li>El presupuesto se organiza en <strong>capítulos</strong> (por ejemplo «Obra gris», «Terminaciones»).</li>
+            <li>Cada capítulo tiene <strong>partidas</strong>: ahí van la descripción, la unidad, la <strong>cantidad</strong>, el <strong>costo unitario</strong> (lo que te cuesta) y el <strong>precio unitario</strong> (lo que cobras).</li>
+            <li>Guarda el borrador y, cuando esté listo, apruébalo.</li>
+          </ol>
+          <div><button className="btn primary" onClick={() => update(() => [newChapter(1)])}><Plus size={15} /> Empezar presupuesto</button></div>
+        </div>
+      )}
       {comparing && <CompareModal project={project} versions={versions} onClose={() => setComparing(false)} />}
       {pickApu && <ApuPicker onClose={() => setPickApu(null)} onPick={(a) => { const { ci, li } = pickApu; setPickApu(null);
         const l = chapters[ci].lines[li]; setApu(ci, li, { apu_version_id: a.current_version_id, unit: a.unit, description: l.description || a.name }); }} />}
