@@ -2,11 +2,12 @@ import { get, tx } from './db.js';
 import { HttpError, round2 } from './lib.js';
 
 // Límites compartidos por los módulos añadidos; se validan antes de redondear.
-export function boundedNumber(value, label, { min = 0, max = 1e9, integer = false } = {}) {
+// decimals: precisión con la que se normaliza (2 para dinero y cantidades; 4 para rendimientos y costos por unidad base del APU).
+export function boundedNumber(value, label, { min = 0, max = 1e9, integer = false, decimals = 2 } = {}) {
   const n = Number(value);
   if (value === null || value === '' || typeof value === 'boolean' || !Number.isFinite(n) || n < min || n > max || (integer && !Number.isInteger(n)))
     throw new HttpError(400, `${label}: valor inválido (de ${min} a ${max}).`);
-  const rounded = round2(n);
+  const f = 10 ** decimals, rounded = Math.round((n + Number.EPSILON) * f) / f;
   if (rounded < min) throw new HttpError(400, `${label}: cantidad demasiado pequeña.`);
   return rounded;
 }

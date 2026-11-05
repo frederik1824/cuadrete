@@ -78,6 +78,7 @@ function validate(cid, b) {
     check('source_reference', () => {
       const reference = String(raw?.source_reference ?? '').trim();
       if (!reference) throw new HttpError(400, 'La referencia de origen es obligatoria.');
+      if (reference.length > 100) throw new HttpError(400, 'La referencia de origen admite hasta 100 caracteres.');
       const key = JSON.stringify([row.contact_id, reference]);
       if (seen.has(key)) errors.push({ line: index + 1, field: 'source_reference', message: 'Referencia duplicada dentro del lote.' });
       seen.add(key);
@@ -100,8 +101,8 @@ function validate(cid, b) {
       if (balance > row.original_amount) throw new HttpError(400, 'El saldo no puede superar el importe original.');
       return balance;
     });
-    row.source_doc_type = String(raw?.source_doc_type || 'otro').trim();
-    row.source_currency = raw?.source_currency ? String(raw.source_currency).trim() : null;
+    row.source_doc_type = String(raw?.source_doc_type || 'otro').trim().slice(0, 40);
+    row.source_currency = raw?.source_currency ? String(raw.source_currency).trim().slice(0, 10) : null;
     for (const field of ['source_exchange_rate', 'source_amount'])
       check(field, () => raw?.[field] == null || raw[field] === '' ? null : boundedNumber(raw[field], field, { min: 0.01 }));
     normalized.push(row);

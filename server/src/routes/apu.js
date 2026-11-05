@@ -70,12 +70,12 @@ function normalizeResources(cid, list) {
       quantity: null, unit_cost: null, waste_pct: 0, daily_cost: null, yield_per_day: null, sort: i,
     };
     if (BY_QUANTITY.has(r.type)) {
-      row.quantity = boundedNumber(r.quantity, `${where}: cantidad`, { min: 0, max: 1e9 });
-      row.unit_cost = boundedNumber(r.unit_cost, `${where}: costo unitario`, { min: 0, max: 1e9 });
-      row.waste_pct = boundedNumber(r.waste_pct ?? 0, `${where}: desperdicio (%)`, { min: 0, max: 99.99 });
+      row.quantity = boundedNumber(r.quantity, `${where}: cantidad`, { min: 0, max: 1e9, decimals: 4 });
+      row.unit_cost = boundedNumber(r.unit_cost, `${where}: costo unitario`, { min: 0, max: 1e9, decimals: 4 });
+      row.waste_pct = boundedNumber(r.waste_pct ?? 0, `${where}: desperdicio (%)`, { min: 0, max: 99.99, decimals: 4 });
     } else {
-      row.daily_cost = boundedNumber(r.daily_cost, `${where}: costo diario`, { min: 0, max: 1e9 });
-      row.yield_per_day = boundedNumber(r.yield_per_day, `${where}: rendimiento por día`, { min: 0.0001, max: 1e9 });
+      row.daily_cost = boundedNumber(r.daily_cost, `${where}: costo diario`, { min: 0, max: 1e9, decimals: 4 });
+      row.yield_per_day = boundedNumber(r.yield_per_day, `${where}: rendimiento por día`, { min: 0.0001, max: 1e9, decimals: 4 });
     }
     return row;
   });
