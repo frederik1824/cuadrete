@@ -683,10 +683,10 @@ export function useConfirm() {
 
 /** Selector con búsqueda (clientes, ítems…). */
 export function Combo<T extends { id: number }>({
-  items, value, onChange, label, meta, placeholder, ariaLabel, onCreate, onCreateDetail, createLabel, className, search,
+  items, value, onChange, label, meta, placeholder, ariaLabel, ariaDescribedBy, invalid, onCreate, onCreateDetail, createLabel, className, search,
 }: {
   items: T[]; value: number | null | undefined; onChange: (item: T | null) => void; label: (i: T) => string;
-  meta?: (i: T) => string; placeholder?: string; ariaLabel?: string;
+  meta?: (i: T) => string; placeholder?: string; ariaLabel?: string; ariaDescribedBy?: string; invalid?: boolean;
   onCreate?: (text: string) => void;
   onCreateDetail?: (text: string) => void;
   createLabel?: string;
@@ -748,6 +748,8 @@ export function Combo<T extends { id: number }>({
         className="input"
         placeholder={placeholder || 'Buscar…'}
         aria-label={ariaLabel || placeholder || 'Buscar'}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid}
         value={open ? text : selected ? label(selected) : ''}
         onFocus={() => { setOpen(true); setText(''); setHl(0); }}
         onChange={(e) => { setText(e.target.value); setOpen(true); setHl(0); }}

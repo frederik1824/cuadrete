@@ -138,7 +138,7 @@ sales.get('/:type', h((req, res) => {
   if (q) { where += ' AND (d.number LIKE ? OR c.name LIKE ? OR c.identification LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const fromSql = 'sales_docs d JOIN contacts c ON c.id=d.contact_id';
   const whereSql = where;
-  const select = `SELECT d.id, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.subtotal, d.contact_id,
+  const select = `SELECT d.id, d.opening_batch_id, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.subtotal, d.contact_id,
       c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance,
       (SELECT COALESCE(SUM(n.total),0) FROM sales_docs n WHERE n.company_id=d.company_id AND n.related_id=d.id AND n.doc_type='credit_note' AND n.status<>'void') credit_total`;
   const page = parsePaging(req.query, { sortWhitelist: SORTS, defaultOrder: 'd.date DESC, d.id DESC' });

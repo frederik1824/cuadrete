@@ -365,7 +365,8 @@ export function DocList({ type }: { type: string }) {
     {
       key: 'number', label: 'Número', className: 'nowrap', sortable: true,
       render: (d) => <>
-        <div className="mono font-semibold doc-number">{d.ncf || d.number || 'Borrador'}</div>
+        <div className="mono font-semibold doc-number">{d.ncf || d.number || 'Borrador'} {d.opening_batch_id && <span className="badge gray">Saldo inicial</span>}</div>
+        {d.opening_batch_id && <Link onClick={e => e.stopPropagation()} to={`/contabilidad/saldos-iniciales/${d.opening_batch_id}`}>Ver lote de apertura</Link>}
         {d.ncf && d.number && d.number !== d.ncf && <div className="muted small mono">Int. {d.number}</div>}
       </>,
     },
@@ -844,7 +845,7 @@ export function DocView({ type }: { type: string }) {
       <div className="page-head no-print">
         <div>
           <div className="small"><Link to={label.path}>{label.many}</Link></div>
-          <h1 className="row">{label.one} {d.number || '(borrador)'} <StatusBadge status={d.status} due={d.due_date} type={type} credited={d.credit_total} total={d.total} /></h1>
+          <h1 className="row">{label.one} {d.number || '(borrador)'} {d.opening_batch_id && <span className="badge gray">Saldo inicial</span>} <StatusBadge status={d.status} due={d.due_date} type={type} credited={d.credit_total} total={d.total} /></h1>
         </div>
         <div className="row wrap doc-detail-actions">
           {kind === 'sales' && d.status !== 'draft' ? (
@@ -879,22 +880,22 @@ export function DocView({ type }: { type: string }) {
                     <Link2 size={15} /> Copiar enlace
                   </button>
                 )}
-                {writable && editable && d.status !== 'closed' && (
+                {writable && !d.opening_batch_id && editable && d.status !== 'closed' && (
                   <button role="menuitem" onClick={() => { setMoreOpen(false); nav(`${label.path}/${d.id}/editar`); }}>
                     <Pencil size={15} /> Editar
                   </button>
                 )}
-                {writable && type === 'invoice' && isOpen && (
+                {writable && !d.opening_batch_id && type === 'invoice' && isOpen && (
                   <button role="menuitem" onClick={() => { setMoreOpen(false); nav(`/ingresos/notas-credito/nueva?from=invoice:${d.id}`); }}>
                     <Copy size={15} /> Nota de crédito
                   </button>
                 )}
-                {writable && type === 'invoice' && (d.status === 'open' || d.status === 'closed') && (
+                {writable && !d.opening_batch_id && type === 'invoice' && (d.status === 'open' || d.status === 'closed') && (
                   <button role="menuitem" onClick={() => { setMoreOpen(false); nav(`/ingresos/notas-debito/nueva?from=invoice:${d.id}`); }}>
                     <Copy size={15} /> Nota de débito
                   </button>
                 )}
-                {writable && type === 'bill' && isOpen && (
+                {writable && !d.opening_batch_id && type === 'bill' && isOpen && (
                   <button role="menuitem" onClick={() => { setMoreOpen(false); nav(`/gastos/notas-debito/nueva?from=bill:${d.id}`); }}>
                     <Copy size={15} /> Nota débito
                   </button>
@@ -909,17 +910,17 @@ export function DocView({ type }: { type: string }) {
                   />
                 )}
                 <div className="menu-sep" />
-                {writable && d.status !== 'void' && type !== 'credit_note' && type !== 'debit_note' && d.status !== 'draft' && (
+                {writable && !d.opening_batch_id && d.status !== 'void' && type !== 'credit_note' && type !== 'debit_note' && d.status !== 'draft' && (
                   <button role="menuitem" className="danger" onClick={() => { setMoreOpen(false); setVoiding(true); }}>
                     <Ban size={15} /> Anular documento
                   </button>
                 )}
-                {writable && (type === 'credit_note' || type === 'debit_note') && d.status !== 'void' && (
+                {writable && !d.opening_batch_id && (type === 'credit_note' || type === 'debit_note') && d.status !== 'void' && (
                   <button role="menuitem" className="danger" onClick={() => { setMoreOpen(false); setVoiding(true); }}>
                     <Ban size={15} /> Anular documento
                   </button>
                 )}
-                {writable && (d.status === 'draft' || ((type === 'quote' || type === 'order' || type === 'purchase_order') && d.status !== 'closed')) && (
+                {writable && !d.opening_batch_id && (d.status === 'draft' || ((type === 'quote' || type === 'order' || type === 'purchase_order') && d.status !== 'closed')) && (
                   <button role="menuitem" className="danger" onClick={() => { setMoreOpen(false); del(); }}>
                     <Trash2 size={15} /> Eliminar
                   </button>
@@ -928,6 +929,7 @@ export function DocView({ type }: { type: string }) {
             )}
           </div>
 
+          {d.opening_batch_id && <Link className="btn" to={`/contabilidad/saldos-iniciales/${d.opening_batch_id}`}>Ver lote de apertura</Link>}
           {writable && isOpen && (
             <>
               {type === 'quote' && (
@@ -970,12 +972,12 @@ export function DocView({ type }: { type: string }) {
               <Wallet size={15} /> {type === 'bill' ? 'Registrar pago' : 'Registrar cobro'}
             </button>
           )}
-          {writable && type === 'invoice' && (d.status === 'open' || d.status === 'closed') && (
+          {writable && !d.opening_batch_id && type === 'invoice' && (d.status === 'open' || d.status === 'closed') && (
             <button className="btn" data-tour="doc-return" onClick={() => setReturning(true)}>
               <Undo2 size={15} /> Devolución
             </button>
           )}
-          {writable && d.status === 'draft' && (
+          {writable && !d.opening_batch_id && d.status === 'draft' && (
             <button className="btn primary" onClick={() => nav(`${label.path}/${d.id}/editar`)}>
               Emitir factura
             </button>

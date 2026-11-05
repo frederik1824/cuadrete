@@ -37,5 +37,5 @@ export function isDashboardAccessible(user: ReturnType<typeof useAuth>['user']) 
 }
 
 export function adminOnlyPath(path: string) {
-  return /^\/(?:inventario\/promociones|promociones|reportes\/(?:comisiones|liquidacion-comisiones))(?:\/|$)/.test(path);
+  return /^\/(?:contabilidad\/saldos-iniciales|inventario\/promociones|promociones|reportes\/(?:comisiones|liquidacion-comisiones))(?:\/|$)/.test(path);
 }

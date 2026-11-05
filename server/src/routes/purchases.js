@@ -85,7 +85,7 @@ purchases.get('/:type', h((req, res) => {
   if (q) { where += ' AND (d.number LIKE ? OR d.ncf LIKE ? OR c.name LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const fromSql = 'purchase_docs d JOIN contacts c ON c.id=d.contact_id';
   const whereSql = where;
-  const select = `SELECT d.id, d.number, d.ncf, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.contact_id,
+  const select = `SELECT d.id, d.opening_batch_id, d.number, d.ncf, d.date, d.due_date, d.status, d.total, d.paid, d.tax, d.contact_id,
       c.name contact_name, c.identification contact_identification, ROUND(d.total-d.paid,2) balance`;
   const page = parsePaging(req.query, { sortWhitelist: SORTS, defaultOrder: 'd.date DESC, d.id DESC' });
   const count = get(`SELECT COUNT(*) count FROM ${fromSql} WHERE ${whereSql}`, ...p).count;

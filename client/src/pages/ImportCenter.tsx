@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from 'react-router-dom';
 import { useState, useEffect, type DragEvent } from 'react';
 import {
   Upload, FileText, CheckCircle2, AlertTriangle, ArrowRight, Download, RefreshCw, FileSpreadsheet,
@@ -53,7 +54,7 @@ const ALEGRA_STEPS: AlegraStepMeta[] = [
     id: 'step-receivables',
     kind: 'opening_receivables',
     title: '3. Facturas por Cobrar (Saldos Iniciales)',
-    subtitle: 'Facturas de clientes pendientes de pago para emitir recibos de caja',
+    subtitle: 'Crea un borrador de saldos iniciales; no registra ventas ni compras',
     icon: Receipt,
     alegraMenuPath: ['Ingresos', 'Facturas de venta / Transacciones', 'Filtro: Por cobrar', 'Exportar'],
     alegraTip: 'En Alegra ve a "Ingresos" > "Facturas de venta" con filtro "Por cobrar", o exporta tus "Transacciones" con NCF asociado. Mapea "RNC o Cédula", "Cliente", "Número", "Fecha" y "Valor".',
@@ -63,7 +64,7 @@ const ALEGRA_STEPS: AlegraStepMeta[] = [
     id: 'step-payables',
     kind: 'opening_payables',
     title: '4. Cuentas por Pagar (Facturas de Suplidores)',
-    subtitle: 'Deudas con proveedores para registrar pagos futuros',
+    subtitle: 'Crea un borrador de saldos iniciales; no registra ventas ni compras',
     icon: Wallet,
     alegraMenuPath: ['Gastos', 'Facturas de proveedores', 'Filtro: Por pagar', 'Exportar'],
     alegraTip: 'En Alegra ve a "Gastos" > "Facturas de proveedores", filtra por "Por pagar" y exporta a Excel. Permite registrar las facturas pendientes de suplidores.',
@@ -84,8 +85,8 @@ const ALEGRA_STEPS: AlegraStepMeta[] = [
 const KINDS_MANUAL: [string, string, string][] = [
   ['contacts', 'Clientes y proveedores', 'Importa tu cartera de clientes o catálogo de suplidores con RNC, correo y teléfonos.'],
   ['products', 'Productos y servicios', 'Carga masiva de ítems, precios de venta, costos, referencias y tipos de inventario.'],
-  ['opening_receivables', 'Saldos iniciales por cobrar', 'Facturas pendientes por cobrar para iniciar operaciones contables.'],
-  ['opening_payables', 'Saldos iniciales por pagar', 'Cuentas por pagar a suplidores previas al inicio en el sistema.'],
+  ['opening_receivables', 'Saldos iniciales por cobrar', 'Crea un borrador de saldos iniciales; no registra ventas ni compras'],
+  ['opening_payables', 'Saldos iniciales por pagar', 'Crea un borrador de saldos iniciales; no registra ventas ni compras'],
   ['stock', 'Existencias por almacén', 'Cantidades físicas iniciales por cada almacén o sucursal.'],
   ['banks', 'Saldos de bancos', 'Saldos de apertura para cuentas bancarias y cajas chicas.'],
 ];
@@ -113,9 +114,12 @@ const FIELD_LABELS: Record<string, string> = {
 const fieldLabel = (key: string) => FIELD_LABELS[key] || key;
 
 export default function ImportCenter() {
-  const [activeTab, setActiveTab] = useState<'alegra' | 'manual'>('alegra');
+  const [searchParams] = useSearchParams();
+  const initialKind = ['opening_receivables', 'opening_payables'].includes(searchParams.get('tipo') || '') ? searchParams.get('tipo')! : 'contacts';
+  const [openingBatch, setOpeningBatch] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'alegra' | 'manual'>(initialKind === 'contacts' ? 'alegra' : 'manual');
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
-  const [kind, setKind] = useState('contacts');
+  const [kind, setKind] = useState(initialKind);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [preview, setPreview] = useState<any>(null);
@@ -213,7 +217,8 @@ export default function ImportCenter() {
     try {
       const result = await api.post('/import-center/confirm', await payload());
       setLastBatch(result.rows_skipped > 0 ? result.id : null);
-      setMessage(
+      setOpeningBatch(result.opening_batch_id || null);
+      setMessage(result.opening_batch_id ? 'Se creó un borrador de lote.' :
         `¡Lote #${result.id} importado exitosamente! Se registraron ${result.rows_ok} fila(s) en tu empresa.${
           result.rows_skipped > 0 ? ` (${result.rows_skipped} omitidas con errores).` : ''
         }`
@@ -224,7 +229,7 @@ export default function ImportCenter() {
       loadSummaryAndBatches();
 
       // In Alegra mode, suggest advancing to next step if there is one
-      if (activeTab === 'alegra' && currentStepIdx < ALEGRA_STEPS.length - 1) {
+      if (!result.opening_batch_id && activeTab === 'alegra' && currentStepIdx < ALEGRA_STEPS.length - 1) {
         setTimeout(() => {
           if (confirmAdvance(currentStepIdx + 1)) {
             handleSelectAlegraStep(currentStepIdx + 1);
@@ -499,7 +504,7 @@ export default function ImportCenter() {
             {messageType === 'error' && <AlertTriangle size={18} />}
             {messageType === 'success' && <CheckCircle2 size={18} />}
             {messageType === 'info' && <Info size={18} />}
-            <div>{message}</div>
+            <div>{message} {openingBatch && messageType === 'success' && <Link to={`/contabilidad/saldos-iniciales/${openingBatch}`}><strong>Revísalo y confírmalo</strong></Link>}</div>
           </div>
         </div>
       )}

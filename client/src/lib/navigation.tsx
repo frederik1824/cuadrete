@@ -30,13 +30,14 @@ export const ADVANCED_NAV: NavSection[] = [
   ] },
   { domain: 'Finanzas & Contabilidad', items: [
     { to: '/bancos', label: 'Tesorería y Bancos', icon: <Landmark size={17} /> },
-    { to: '/contabilidad', label: 'Contabilidad General', icon: <BookOpen size={17} />, children: [ { to: '/contabilidad/catalogo', label: 'Catálogo de cuentas' }, { to: '/contabilidad/entradas', label: 'Entradas de diario' }, { to: '/contabilidad/libro-diario', label: 'Libro diario' }, { to: '/contabilidad/periodos', label: 'Períodos contables' }, { to: '/contabilidad/activos-fijos', label: 'Activos fijos' } ] },
+    { to: '/contabilidad', label: 'Contabilidad General', icon: <BookOpen size={17} />, children: [ { to: '/contabilidad/saldos-iniciales', label: 'Saldos iniciales' }, { to: '/contabilidad/catalogo', label: 'Catálogo de cuentas' }, { to: '/contabilidad/entradas', label: 'Entradas de diario' }, { to: '/contabilidad/libro-diario', label: 'Libro diario' }, { to: '/contabilidad/periodos', label: 'Períodos contables' }, { to: '/contabilidad/activos-fijos', label: 'Activos fijos' } ] },
     { to: '/reportes', label: 'Centro de Reportes', icon: <BarChart3 size={17} /> },
   ] },
   { domain: 'Sistema', items: [ { to: '/configuracion', label: 'Configuración Global', icon: <Settings size={17} /> }, { to: '/habilitacion-facturacion-electronica', label: 'Habilitación e-CF (Beta)', icon: <FileText size={17} /> } ] },
 ];
 
 export const SIMPLE_NAV: NavSection[] = [{ domain: 'Menú', items: [
+  { to: '/contabilidad', label: 'Contabilidad General', icon: <BookOpen size={17} />, children: [{ to: '/contabilidad/saldos-iniciales', label: 'Saldos iniciales' }] },
   { to: '/', label: 'Inicio', icon: <Home size={17} /> },
   { to: '/ingresos/facturas', label: 'Ventas', icon: <CircleDollarSign size={17} /> },
   { to: '/ingresos/pagos', label: 'Cobros', icon: <CircleDollarSign size={17} /> },
