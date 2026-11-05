@@ -1,6 +1,6 @@
 import { boundedAuditPayload, docSnapshot, derivedSnapshot, paymentSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
-import { assertCostCenterOpen } from './projects.js';
+import { assertCostCenterOpen, projectLineKeysFor } from './projects.js';
 import { all, get, insert, run, tx } from '../db.js';
 import { auditLog } from '../audit-log.js';
 import {
@@ -137,6 +137,8 @@ function validate(cid, type, b, previousCostCenterId = null) {
   for (const [t, k, label] of [['warehouses', 'warehouse_id', 'Almacén'], ['cost_centers', 'cost_center_id', 'Centro de costo']])
     if (b[k] && !get(`SELECT 1 FROM ${t} WHERE id=? AND company_id=?`, b[k], cid)) throw new HttpError(400, `${label} inválido.`);
   assertCostCenterOpen(cid, b.cost_center_id, previousCostCenterId);
+  // NM5: imputación opcional de cada línea a una partida del proyecto del centro de costo.
+  projectLineKeysFor(cid, b.cost_center_id, b.lines).forEach((key, i) => { if (calc.lines[i]) calc.lines[i].project_line_key = key; });
   let related = null;
   if (type === 'debit_note') {
     related = get(`SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type='bill'`, b.related_id, cid);

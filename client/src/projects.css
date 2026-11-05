@@ -47,3 +47,5 @@
   .project-lines td:nth-child(2) .input { min-width: 0; }
   .project-chapter-head { flex-wrap: wrap; }
 }
+.project-apu-tag { gap: 6px; margin-top: 4px; align-items: center; }
+.project-apu-link { margin-top: 4px; }

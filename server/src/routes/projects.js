@@ -6,6 +6,7 @@ import { boundedNumber, isoDate } from '../module-validation.js';
 import { auditLog } from '../audit-log.js';
 import { NOT_OPENING } from '../lib/opening.js';
 import { listHardCap, setPageHeaders } from '../pagination.js';
+import { companyModules } from '../modules.js';
 
 // NM3: el proyecto no genera asientos ni documentos. Sus cifras se leen del libro y de los
 // documentos existentes a través de su centro de costo propio.
@@ -174,6 +175,14 @@ projects.post('/', h((req, res) => {
   res.status(201).json(loadProject(req.cid, id));
 }));
 
+// Partidas del presupuesto vigente de un centro de costo de proyecto (formulario de compras).
+projects.get('/cost-center/:ccId/lines', h((req, res) => {
+  const p = get('SELECT id, code, name, status, current_version_id FROM projects WHERE company_id=? AND cost_center_id=?', req.cid, idOf(req.params.ccId, 'Centro de costo'));
+  if (!p) throw new HttpError(404, 'El centro de costo no pertenece a un proyecto.');
+  res.json({ project: { id: p.id, code: p.code, name: p.name, status: p.status },
+    lines: all('SELECT line_key, code, description, unit FROM project_budget_lines WHERE company_id=? AND version_id=? ORDER BY sort, id', req.cid, p.current_version_id || 0) });
+}));
+
 projects.get('/:id', h((req, res) => {
   const p = loadProject(req.cid, req.params.id);
   const versions = all('SELECT * FROM project_budget_versions WHERE company_id=? AND project_id=? ORDER BY version_no DESC', req.cid, p.id);
@@ -232,10 +241,36 @@ projects.get('/:id/summary', h((req, res) => {
   res.json(figures(req.cid, p, { from, to, detail: req.query.detail === '1' }));
 }));
 
+// Presupuesto frente a real por partida (NM5). El real por partida es la base imponible de las líneas de compra
+// imputadas; la diferencia con el costo real del libro (impuestos no acreditables, compras sin partida, etc.) va a «Sin partida».
+projects.get('/:id/lines-report', h((req, res) => {
+  const p = loadProject(req.cid, req.params.id);
+  const lines = p.current_version_id ? all(`SELECT l.line_key, l.code, l.description, l.unit, l.quantity, l.total_cost, l.total_price, c.code chapter_code, c.name chapter_name
+    FROM project_budget_lines l JOIN project_budget_chapters c ON c.id=l.chapter_id AND c.company_id=l.company_id
+    WHERE l.company_id=? AND l.version_id=? ORDER BY c.sort, c.id, l.sort, l.id`, req.cid, p.current_version_id) : [];
+  const actual = new Map(all(`SELECT pl.project_line_key k, ROUND(SUM(CASE WHEN d.doc_type='debit_note' THEN -pl.subtotal ELSE pl.subtotal END), 2) amount
+    FROM purchase_doc_lines pl JOIN purchase_docs d ON d.id=pl.doc_id
+    WHERE d.company_id=? AND d.cost_center_id=? AND d.status<>'void' AND d.doc_type IN ('bill','minor_expense','debit_note') AND pl.project_line_key IS NOT NULL
+    GROUP BY pl.project_line_key`, req.cid, p.cost_center_id).map((r) => [r.k, r.amount]));
+  const progress = new Map(all(`SELECT g.line_key, g.physical_pct FROM project_progress g WHERE g.company_id=? AND g.project_id=?
+    AND g.id=(SELECT x.id FROM project_progress x WHERE x.company_id=g.company_id AND x.project_id=g.project_id AND x.line_key=g.line_key ORDER BY x.date DESC, x.id DESC LIMIT 1)`,
+  req.cid, p.id).map((r) => [r.line_key, r.physical_pct]));
+  const rows = lines.map((l) => {
+    const real = actual.get(l.line_key) || 0;
+    return { ...l, actual_cost: real, variance: round2(real - l.total_cost), consumed_pct: l.total_cost ? round2((real / l.total_cost) * 100) : null, physical_pct: progress.get(l.line_key) ?? 0 };
+  });
+  const assigned = round2(rows.reduce((s, r) => s + r.actual_cost, 0));
+  const total = figures(req.cid, p).actual_cost;
+  res.json({ rows, assigned, unassigned: round2(total - assigned), actual_cost: total });
+}));
+
 // ---------- Presupuesto ----------
 function versionContent(cid, versionId) {
   const chapters = all('SELECT * FROM project_budget_chapters WHERE company_id=? AND version_id=? ORDER BY sort, id', cid, versionId);
-  const lines = all('SELECT * FROM project_budget_lines WHERE company_id=? AND version_id=? ORDER BY sort, id', cid, versionId);
+  const lines = all(`SELECT l.*, a.id apu_analysis_id, a.code apu_code, a.name apu_name, av.version_no apu_version_no, a.current_version_id apu_current_version_id
+    FROM project_budget_lines l LEFT JOIN apu_versions av ON av.id=l.apu_version_id AND av.company_id=l.company_id
+    LEFT JOIN apu_analyses a ON a.id=av.analysis_id AND a.company_id=l.company_id
+    WHERE l.company_id=? AND l.version_id=? ORDER BY l.sort, l.id`, cid, versionId);
   return chapters.map((c) => ({ ...c, lines: lines.filter((l) => l.chapter_id === c.id) }));
 }
 function writeContent(cid, versionId, chapters) {
@@ -251,6 +286,38 @@ function writeContent(cid, versionId, chapters) {
   }
   run('UPDATE project_budget_versions SET total_cost=?, total_price=? WHERE id=? AND company_id=?', round2(cost), round2(price), versionId, cid);
 }
+// NM5 (D-024): una partida con APU copia costo = directo + indirectos + administración y precio = precio unitario
+// de una versión aprobada (o reemplazada) del APU. Las versiones del APU no cambian, así que el vínculo es estable.
+function applyApu(cid, chapters) {
+  if (!chapters.some((c) => c.lines.some((l) => l.apu_version_id))) return chapters;
+  if (!companyModules(cid).apu) throw new HttpError(403, 'Módulo no contratado: Análisis de precios unitarios (APU).');
+  const cache = new Map();
+  const apuOf = (id) => {
+    if (!cache.has(id)) cache.set(id, get(`SELECT v.direct_cost, v.indirect_cost, v.admin_cost, v.unit_price, v.status FROM apu_versions v
+      WHERE v.id=? AND v.company_id=?`, id, cid));
+    return cache.get(id);
+  };
+  return chapters.map((c) => ({ ...c, lines: c.lines.map((l) => {
+    if (!l.apu_version_id) return l;
+    const v = apuOf(l.apu_version_id);
+    if (!v) throw new HttpError(404, `Partida ${l.code}: APU no encontrado.`);
+    if (v.status === 'draft') throw new HttpError(400, `Partida ${l.code}: solo se vinculan versiones aprobadas del APU.`);
+    const unitCost = round2(v.direct_cost + v.indirect_cost + v.admin_cost), unitPrice = v.unit_price;
+    return { ...l, unit_cost: unitCost, unit_price: unitPrice, total_cost: round2(l.quantity * unitCost), total_price: round2(l.quantity * unitPrice) };
+  }) }));
+}
+
+/** Claves de partida por línea de compra (NM5). Valida que existan en el presupuesto vigente del proyecto del centro de costo. */
+export function projectLineKeysFor(cid, costCenterId, rawLines) {
+  const keys = (rawLines || []).map((l) => (l?.project_line_key == null || l.project_line_key === '' ? null : String(l.project_line_key)));
+  if (!keys.some(Boolean)) return keys;
+  const p = costCenterId ? get('SELECT id, current_version_id FROM projects WHERE company_id=? AND cost_center_id=?', cid, Number(costCenterId)) : null;
+  if (!p) throw new HttpError(400, 'Para imputar a una partida, elige el centro de costo de un proyecto.');
+  const valid = new Set(all('SELECT line_key FROM project_budget_lines WHERE company_id=? AND version_id=?', cid, p.current_version_id || 0).map((r) => r.line_key));
+  keys.forEach((k, i) => { if (k && !valid.has(k)) throw new HttpError(400, `Línea ${i + 1}: la partida no existe en el presupuesto vigente del proyecto.`); });
+  return keys;
+}
+
 function normalizeContent(body) {
   const chapters = body?.chapters;
   if (!Array.isArray(chapters) || chapters.length > 500) throw new HttpError(400, 'El presupuesto admite hasta 500 capítulos.');
@@ -279,6 +346,7 @@ function normalizeContent(body) {
           quantity, unit_cost: unitCost, unit_price: unitPrice,
           total_cost: round2(quantity * unitCost), total_price: round2(quantity * unitPrice),
           sort: Number.isSafeInteger(Number(l?.sort)) ? Number(l.sort) : li,
+          apu_version_id: l?.apu_version_id == null || l.apu_version_id === '' ? null : idOf(l.apu_version_id, `${where}: APU`),
         };
       }),
     };
@@ -315,7 +383,7 @@ projects.put('/:id/versions/:vid', h((req, res) => {
     const v = loadVersion(req.cid, p, req.params.vid);
     if (v.status !== 'draft') throw new HttpError(409, 'Solo se puede editar la versión en borrador.');
     if (FINAL.has(p.status)) throw new HttpError(409, 'El proyecto está cerrado.');
-    writeContent(req.cid, v.id, chapters);
+    writeContent(req.cid, v.id, applyApu(req.cid, chapters));
     if (Object.hasOwn(req.body, 'label')) run('UPDATE project_budget_versions SET label=? WHERE id=? AND company_id=?', text(req.body.label, 'La etiqueta', 100), v.id, req.cid);
   });
   const p = loadProject(req.cid, req.params.id);
@@ -334,8 +402,8 @@ projects.post('/:id/versions', h((req, res) => {
     const vid = insert('project_budget_versions', { company_id: req.cid, project_id: p.id, version_no: max + 1, status: 'draft', created_by: req.user.id });
     writeContent(req.cid, vid, versionContent(req.cid, p.current_version_id).map((c) => ({
       code: c.code, name: c.name, sort: c.sort,
-      lines: c.lines.map(({ line_key, code, description, unit, quantity, unit_cost, unit_price, total_cost, total_price, sort }) =>
-        ({ line_key, code, description, unit, quantity, unit_cost, unit_price, total_cost, total_price, sort })),
+      lines: c.lines.map(({ line_key, code, description, unit, quantity, unit_cost, unit_price, total_cost, total_price, sort, apu_version_id }) =>
+        ({ line_key, code, description, unit, quantity, unit_cost, unit_price, total_cost, total_price, sort, apu_version_id })),
     })));
     log(req, 'project.version_created', p.id, null, { version_no: max + 1 });
     return vid;

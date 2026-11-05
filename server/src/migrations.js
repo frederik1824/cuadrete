@@ -535,6 +535,15 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       waste_pct REAL NOT NULL DEFAULT 0 CHECK(waste_pct >= 0 AND waste_pct < 100), line_cost REAL NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_apu_resources ON apu_resources(company_id, version_id);`);
   } },
+  { id: 16, name: 'project-apu-lines', up(db) {
+    const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_budget_lines'").get() && !has('project_budget_lines', 'apu_version_id'))
+      db.exec('ALTER TABLE project_budget_lines ADD COLUMN apu_version_id INTEGER REFERENCES apu_versions(id)');
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='purchase_doc_lines'").get() && !has('purchase_doc_lines', 'project_line_key')) {
+      db.exec('ALTER TABLE purchase_doc_lines ADD COLUMN project_line_key TEXT');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_purchase_lines_project_key ON purchase_doc_lines(project_line_key) WHERE project_line_key IS NOT NULL');
+    }
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

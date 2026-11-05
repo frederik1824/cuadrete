@@ -187,7 +187,7 @@ function ProjectView() {
   const can = useCan(); const writable = can('projects', 'write');
   const toast = useToast();
   const [project, setProject] = useState<any>(null), [error, setError] = useState('');
-  const [tab, setTab] = useState<'summary' | 'budget' | 'progress'>('summary'), [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<'summary' | 'budget' | 'lines' | 'progress'>('summary'), [editing, setEditing] = useState(false);
   const load = () => api.get(`/projects/${id}`).then(setProject).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]);
   if (error && !project) return <ErrorBox error={error} />;
@@ -210,12 +210,13 @@ function ProjectView() {
           <button className="btn" onClick={() => setEditing(true)}>Editar</button>
         </div> : undefined} />
       <div className="tabs" role="tablist">
-        {([['summary', 'Resumen'], ['budget', 'Presupuesto'], ['progress', 'Avance']] as const).map(([key, label]) => (
+        {([['summary', 'Resumen'], ['budget', 'Presupuesto'], ['lines', 'Por partida'], ['progress', 'Avance']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
       {tab === 'summary' && <SummaryTab project={project} />}
       {tab === 'budget' && <BudgetTab project={project} writable={writable && !closed} onChanged={load} />}
+      {tab === 'lines' && <LinesReportTab project={project} />}
       {tab === 'progress' && <ProgressTab project={project} writable={writable} />}
       {editing && <ProjectForm project={project} onClose={() => setEditing(false)} onSaved={() => load()} />}
     </div>
@@ -276,7 +277,10 @@ function SummaryTab({ project }: { project: any }) {
 }
 
 // ---------- Presupuesto ----------
-type Line = { line_key?: string; code: string; description: string; unit: string; quantity: number | string; unit_cost: number | string; unit_price: number | string };
+type Line = { line_key?: string; code: string; description: string; unit: string; quantity: number | string; unit_cost: number | string; unit_price: number | string;
+  apu_version_id?: number | null; apu_code?: string; apu_version_no?: number; apu_current_version_id?: number | null };
+const toChapters = (v: any): Chapter[] => v.chapters.map((c: any) => ({ code: c.code, name: c.name, open: true, lines: c.lines.map((l: any) => ({ line_key: l.line_key, code: l.code, description: l.description, unit: l.unit, quantity: l.quantity, unit_cost: l.unit_cost, unit_price: l.unit_price,
+  apu_version_id: l.apu_version_id ?? null, apu_code: l.apu_code, apu_version_no: l.apu_version_no, apu_current_version_id: l.apu_current_version_id ?? null })) }));
 type Chapter = { code: string; name: string; lines: Line[]; open?: boolean };
 const lineCost = (l: Line) => round2(Number(l.quantity || 0) * Number(l.unit_cost || 0));
 const linePrice = (l: Line) => round2(Number(l.quantity || 0) * Number(l.unit_price || 0));
@@ -289,12 +293,14 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
   const [version, setVersion] = useState<any>(null), [chapters, setChapters] = useState<Chapter[]>([]);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [comparing, setComparing] = useState(false);
   const [reload, setReload] = useState(0);
+  const apuEnabled = useModule('apu');
+  const [pickApu, setPickApu] = useState<{ ci: number; li: number } | null>(null);
   useEffect(() => {
     if (!vid) return;
     setVersion(null);
     api.get(`/projects/${project.id}/versions/${vid}`).then((v) => {
       setVersion(v); setDirty(false);
-      setChapters(v.chapters.map((c: any) => ({ code: c.code, name: c.name, open: true, lines: c.lines.map((l: any) => ({ line_key: l.line_key, code: l.code, description: l.description, unit: l.unit, quantity: l.quantity, unit_cost: l.unit_cost, unit_price: l.unit_price })) })));
+      setChapters(toChapters(v));
     }).catch((e) => setError(e.message));
   }, [vid, project.id, reload]);
   if (!vid) return <p className="muted">Sin versiones.</p>;
@@ -304,9 +310,12 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
   const totalCost = round2(totals.reduce((s, t) => s + t.cost, 0)), totalPrice = round2(totals.reduce((s, t) => s + t.price, 0));
   const update = (fn: (cs: Chapter[]) => Chapter[]) => { setChapters(fn); setDirty(true); };
   const setLine = (ci: number, li: number, k: keyof Line, v: string) => update((cs) => cs.map((c, i) => i !== ci ? c : { ...c, lines: c.lines.map((l, j) => j !== li ? l : { ...l, [k]: v }) }));
-  const payload = () => ({ chapters: chapters.map((c, ci) => ({ code: c.code, name: c.name, sort: ci, lines: c.lines.map((l, li) => ({ ...l, quantity: Number(l.quantity), unit_cost: Number(l.unit_cost), unit_price: Number(l.unit_price), sort: li })) })) });
+  const payload = (cs: Chapter[] = chapters) => ({ chapters: cs.map((c, ci) => ({ code: c.code, name: c.name, sort: ci, lines: c.lines.map((l, li) => ({ line_key: l.line_key, code: l.code, description: l.description, unit: l.unit, apu_version_id: l.apu_version_id ?? null, quantity: Number(l.quantity), unit_cost: Number(l.unit_cost), unit_price: Number(l.unit_price), sort: li })) })) });
+  // Vincular, actualizar o desvincular un APU guarda al momento: el servidor calcula costo y precio (D-024).
+  const saveWith = (cs: Chapter[]) => run(async () => { const v = await api.put(`/projects/${project.id}/versions/${vid}`, payload(cs)); setVersion(v); setChapters(toChapters(v)); setDirty(false); });
+  const setApu = (ci: number, li: number, patch: Partial<Line>) => saveWith(chapters.map((c, i) => i !== ci ? c : { ...c, lines: c.lines.map((l, j) => j !== li ? l : { ...l, ...patch }) }));
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  const save = () => run(async () => { const v = await api.put(`/projects/${project.id}/versions/${vid}`, payload()); setVersion(v); setDirty(false); toast('Borrador guardado'); });
+  const save = () => run(async () => { const v = await api.put(`/projects/${project.id}/versions/${vid}`, payload()); setVersion(v); setChapters(toChapters(v)); setDirty(false); toast('Borrador guardado'); });
   const approve = () => run(async () => {
     if (dirty) { await api.put(`/projects/${project.id}/versions/${vid}`, payload()); setDirty(false); }
     let reason: string | null = null;
@@ -358,14 +367,19 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
             <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th className="num">Cantidad</th><th className="num">Costo unit.</th><th className="num">Costo total</th><th className="num">Precio unit.</th><th className="num">Precio total</th><th className="num">Margen</th>{editable && <th><span className="sr-only">Acciones</span></th>}</tr></thead>
             <tbody>{c.lines.map((l, li) => {
               const cost = lineCost(l), price = linePrice(l);
-              const cell = (k: keyof Line, type = 'text', label = '') => editable
+              const linked = !!l.apu_version_id;
+              const cell = (k: keyof Line, type = 'text', label = '') => editable && !(linked && (k === 'unit_cost' || k === 'unit_price'))
                 ? <input className={`input${type === 'number' ? ' num' : ''}`} type={type} aria-label={`${label} ${l.code || li + 1}`} step={type === 'number' ? 'any' : undefined} min={type === 'number' ? 0 : undefined}
                   list={k === 'unit' ? 'project-units' : undefined} value={l[k] ?? ''} onChange={(e) => setLine(ci, li, k, e.target.value)} />
                 : <>{type === 'number' && k !== 'quantity' ? money(Number(l[k])) : String(l[k] ?? '')}</>;
               return (
                 <tr key={l.line_key || `n${li}`}>
                   <td data-label="Código">{cell('code', 'text', 'Código')}</td>
-                  <td data-label="Descripción">{cell('description', 'text', 'Descripción')}</td>
+                  <td data-label="Descripción">{cell('description', 'text', 'Descripción')}
+                    {linked && <div className="small row wrap project-apu-tag"><span className="badge blue">APU {l.apu_code} v{l.apu_version_no}</span>
+                      {editable && l.apu_current_version_id && l.apu_current_version_id !== l.apu_version_id && <button className="btn ghost sm" onClick={() => setApu(ci, li, { apu_version_id: l.apu_current_version_id })}>Actualizar a la vigente</button>}
+                      {editable && <button className="btn ghost sm" onClick={() => setApu(ci, li, { apu_version_id: null })}>Desvincular</button>}</div>}
+                    {!linked && editable && apuEnabled && <button className="btn ghost sm project-apu-link" onClick={() => setPickApu({ ci, li })}>Usar APU</button>}</td>
                   <td data-label="Unidad">{cell('unit', 'text', 'Unidad')}</td>
                   <td data-label="Cantidad" className="num">{cell('quantity', 'number', 'Cantidad')}</td>
                   <td data-label="Costo unit." className="num">{cell('unit_cost', 'number', 'Costo unitario')}</td>
@@ -384,6 +398,8 @@ function BudgetTab({ project, writable, onChanged }: { project: any; writable: b
       {editable && <button className="btn" onClick={() => update((cs) => [...cs, { code: String(cs.length + 1).padStart(2, '0'), name: 'Nuevo capítulo', open: true, lines: [] }])}><Plus size={15} /> Agregar capítulo</button>}
       {!chapters.length && !editable && <p className="muted">Esta versión no tiene partidas.</p>}
       {comparing && <CompareModal project={project} versions={versions} onClose={() => setComparing(false)} />}
+      {pickApu && <ApuPicker onClose={() => setPickApu(null)} onPick={(a) => { const { ci, li } = pickApu; setPickApu(null);
+        const l = chapters[ci].lines[li]; setApu(ci, li, { apu_version_id: a.current_version_id, unit: a.unit, description: l.description || a.name }); }} />}
     </div>
   );
 }
@@ -461,6 +477,51 @@ function ProgressTab({ project, writable }: { project: any; writable: boolean })
         <thead><tr><th>Fecha</th><th>Partida</th><th className="num">Avance</th><th>Nota</th></tr></thead>
         <tbody>{history.map((h) => <tr key={h.id}><td>{fdate(h.date)}</td><td>{lines.find((l) => l.line_key === h.line_key)?.code || '—'}</td><td className="num">{pct(h.physical_pct)}</td><td>{h.note || ''}</td></tr>)}</tbody>
       </table></div></div>}
+    </div>
+  );
+}
+
+// ---------- APU (NM5) ----------
+function ApuPicker({ onClose, onPick }: { onClose: () => void; onPick: (a: any) => void }) {
+  const [q, setQ] = useState(''), [rows, setRows] = useState<any[] | null>(null), [error, setError] = useState('');
+  useEffect(() => { api.get<any[]>(`/apu${qs({ q })}`).then((r) => setRows(r.filter((a) => a.current_version_id))).catch((e) => setError(e.message)); }, [q]);
+  return (
+    <Modal title="Usar un APU aprobado" size="lg" onClose={onClose}>
+      <div className="stack">
+        <SearchInput value={q} onChange={setQ} placeholder="Buscar APU por código o nombre" aria-label="Buscar APU" />
+        {error && <ErrorBox error={error} />}
+        <p className="small muted">La partida tomará el costo (directo + indirectos + administración) y el precio unitario de la versión vigente del APU.</p>
+        {!rows ? <Loading /> : !rows.length ? <p className="muted">No hay APU aprobados.</p> : <div className="table-wrap"><table className="table">
+          <thead><tr><th>Código</th><th>Nombre</th><th>Unidad</th><th className="num">Precio unitario</th><th /></tr></thead>
+          <tbody>{rows.map((a) => <tr key={a.id}><td className="mono">{a.code}</td><td>{a.name}</td><td>{a.unit}</td><td className="num">{money(a.unit_price)}</td>
+            <td><button className="btn sm primary" onClick={() => onPick(a)}>Usar v{a.version_no}</button></td></tr>)}</tbody>
+        </table></div>}
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Presupuesto frente a real por partida (NM5) ----------
+function LinesReportTab({ project }: { project: any }) {
+  const [r, setR] = useState<any>(null), [error, setError] = useState('');
+  useEffect(() => { api.get(`/projects/${project.id}/lines-report`).then(setR).catch((e) => setError(e.message)); }, [project.id]);
+  if (error) return <ErrorBox error={error} />;
+  if (!r) return <Loading />;
+  if (!r.rows.length) return <p className="muted">Aprueba un presupuesto para ver el control por partida.</p>;
+  const tone = (p: number | null) => (p == null ? '' : p > 100 ? 'danger' : p >= 95 ? 'warning' : 'success');
+  return (
+    <div className="stack">
+      <div className="card"><div className="table-wrap"><table className="table">
+        <thead><tr><th>Partida</th><th className="num">Presupuesto (costo)</th><th className="num">Costo real</th><th className="num">Desvío</th><th className="num">Consumido</th><th className="num">Avance físico</th></tr></thead>
+        <tbody>
+          {r.rows.map((x: any) => (
+            <tr key={x.line_key}><td><span className="muted small">{x.chapter_code}</span> {x.code} · {x.description}</td><td className="num">{money(x.total_cost)}</td><td className="num">{money(x.actual_cost)}</td>
+              <td className="num">{money(x.variance)}</td><td className="num"><span className={`badge ${tone(x.consumed_pct)}`}>{pct(x.consumed_pct)}</span></td><td className="num">{pct(x.physical_pct)}</td></tr>))}
+          <tr><td><em>Sin partida</em></td><td className="num">—</td><td className="num">{money(r.unassigned)}</td><td /><td /><td /></tr>
+        </tbody>
+        <tfoot><tr><th>Total</th><th className="num">{money(r.rows.reduce((s: number, x: any) => s + x.total_cost, 0))}</th><th className="num">{money(r.actual_cost)}</th><th /><th /><th /></tr></tfoot>
+      </table></div></div>
+      <p className="small muted">El costo real por partida es la base imponible de las líneas de compra imputadas a cada partida. «Sin partida» incluye compras sin partida e impuestos no acreditables; el total coincide con el costo real del proyecto.</p>
     </div>
   );
 }

@@ -60,6 +60,18 @@ export default function DocForm({ type }: { type: string }) {
 
   const [f, setF] = useState<any>({ date: today(), payment_method: 'credit', income_type: '01', expense_type: '02' });
   const [lines, setLines] = useState<Line[]>([newLine()]);
+  // NM5: si el centro de costo es de un proyecto, cada línea de compra puede imputarse a una partida.
+  const [projectLines, setProjectLines] = useState<{ project: any; lines: any[] } | null>(null);
+  useEffect(() => {
+    if (isSales || !f.cost_center_id) { setProjectLines(null); return; }
+    let active = true;
+    api.get(`/projects/cost-center/${f.cost_center_id}/lines`).then((r) => { if (active) setProjectLines(r); }).catch(() => { if (active) setProjectLines(null); });
+    return () => { active = false; };
+  }, [f.cost_center_id, isSales]);
+  useEffect(() => {
+    const keys = new Set((projectLines?.lines || []).map((x) => x.line_key));
+    setLines((ls) => (ls.some((l) => l.project_line_key && !keys.has(l.project_line_key)) ? ls.map((l) => (l.project_line_key && !keys.has(l.project_line_key) ? { ...l, project_line_key: null } : l)) : ls));
+  }, [projectLines]);
   const [cashAccount, setCashAccount] = useState<number | null>(null);
   // Pago registrado junto con la factura (cobro o pago a proveedor)
   const [pay, setPay] = useState<{ on: boolean; amount: string; method: string; date: string }>({ on: false, amount: '', method: 'cash', date: today() });
@@ -211,7 +223,7 @@ export default function DocForm({ type }: { type: string }) {
     d.lines.map((l: any) => newLine({
       item_id: l.item_id, category_id: l.category_id, description: l.description, quantity: l.quantity,
       price: l.price, discount_pct: l.discount_pct, tax_id: l.tax_id, tax_ids: taxIdsOf(l),
-      remission_line_id: l.remission_line_id || null,
+      remission_line_id: l.remission_line_id || null, project_line_key: l.project_line_key || null,
     }));
 
   // Al elegir la factura afectada en una nota de crédito se cargan sus líneas (editables) para acreditarla completa
@@ -891,6 +903,12 @@ export default function DocForm({ type }: { type: string }) {
                             {(categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                           </select>
                         )}
+                        {projectLines && projectLines.lines.length > 0 && (
+                          <select className="input sm" style={{ marginTop: 6 }} aria-label={`Partida del proyecto, línea ${idx + 1}`} value={l.project_line_key || ''} onChange={(e) => updLine(l.key, { project_line_key: e.target.value || null })}>
+                            <option value="">Sin partida ({projectLines.project.code})</option>
+                            {projectLines.lines.map((x) => <option key={x.line_key} value={x.line_key}>{x.code} · {x.description}</option>)}
+                          </select>
+                        )}
                       </td>
                       <td>
                         <input className="input sm" value={l.description} placeholder="Descripción" aria-label={`Descripción, línea ${idx + 1}`} onChange={(e) => updLine(l.key, { description: e.target.value })} />
@@ -960,6 +978,12 @@ export default function DocForm({ type }: { type: string }) {
                       <select className="input sm" style={{ marginTop: 6 }} aria-label={`Categoría de gasto, línea ${idx + 1}`} value="" onChange={(e) => updLine(l.key, { category_id: Number(e.target.value) || null })}>
                         <option value="">o elige categoría de gasto…</option>
                         {(categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    )}
+                    {projectLines && projectLines.lines.length > 0 && (
+                      <select className="input sm" style={{ marginTop: 6 }} aria-label={`Partida del proyecto, línea ${idx + 1}`} value={l.project_line_key || ''} onChange={(e) => updLine(l.key, { project_line_key: e.target.value || null })}>
+                        <option value="">Sin partida ({projectLines.project.code})</option>
+                        {projectLines.lines.map((x) => <option key={x.line_key} value={x.line_key}>{x.code} · {x.description}</option>)}
                       </select>
                     )}
                   </div>

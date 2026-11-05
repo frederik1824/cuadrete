@@ -22,6 +22,7 @@ export type Line = {
   key: number;
   item_id?: number | null;
   category_id?: number | null;
+  project_line_key?: string | null; // NM5: partida del proyecto (solo compras)
   description: string;
   quantity: number;
   price: number;
