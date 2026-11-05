@@ -223,7 +223,7 @@ function kitAvailable(kitId) {
   return counts.length ? Math.min(...counts) : 9999;
 }
 
-function itemRow(cid, it) {
+export function itemRow(cid, it) {
   let ids = [];
   try { ids = JSON.parse(it.tax_ids || '[]'); } catch { /* formato inválido */ }
   if (!ids.length && it.tax_id) ids = [it.tax_id];
@@ -284,8 +284,8 @@ pos.post('/contacts', h((req, res) => {
 
 // ---------- Ventas ----------
 
-pos.post('/sales', idempotent(), h((req, res) => {
-  const b = req.body || {};
+/** Cobro de una venta del POS. Lo usan /pos/sales y el cobro de cuentas de hostelería (NM6). */
+export function createPosSale(req, b) {
   if (['loyalty_points', 'redeem_points', 'points_discount'].some((key) => b[key] != null))
     throw new HttpError(400, 'El canje de puntos en POS no está habilitado; no se aplicó ningún descuento.');
   const s = openShift(req, b.shift_id);
@@ -343,8 +343,9 @@ pos.post('/sales', idempotent(), h((req, res) => {
     return docId;
   });
   const d = get('SELECT number, total, paid FROM sales_docs WHERE id=?', id);
-  res.status(201).json({ invoice_id: id, number: d.number, total: d.total, balance: round2(d.total - d.paid), change: tendered == null ? 0 : round2(Math.max(0, tendered - cashApplied)) });
-}));
+  return { invoice_id: id, number: d.number, total: d.total, balance: round2(d.total - d.paid), change: tendered == null ? 0 : round2(Math.max(0, tendered - cashApplied)) };
+}
+pos.post('/sales', idempotent(), h((req, res) => res.status(201).json(createPosSale(req, req.body || {}))));
 
 pos.get('/shifts/:id/sales', h((req, res) => {
   const s = loadShift(req.cid, req.params.id);

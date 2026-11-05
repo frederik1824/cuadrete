@@ -544,6 +544,42 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       db.exec('CREATE INDEX IF NOT EXISTS idx_purchase_lines_project_key ON purchase_doc_lines(project_line_key) WHERE project_line_key IS NOT NULL');
     }
   } },
+  { id: 17, name: 'hospitality', up(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS hosp_settings (
+      company_id INTEGER PRIMARY KEY REFERENCES companies(id), legal_tip INTEGER NOT NULL DEFAULT 0 CHECK(legal_tip IN (0,1)), updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS hosp_areas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), name TEXT NOT NULL,
+      sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS idx_hosp_areas ON hosp_areas(company_id, active);
+    CREATE TABLE IF NOT EXISTS hosp_tables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), area_id INTEGER NOT NULL REFERENCES hosp_areas(id),
+      name TEXT NOT NULL, seats INTEGER NOT NULL DEFAULT 4, active INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS idx_hosp_tables ON hosp_tables(company_id, area_id);
+    CREATE TABLE IF NOT EXISTS hosp_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), shift_id INTEGER NOT NULL REFERENCES pos_shifts(id),
+      kind TEXT NOT NULL CHECK(kind IN ('restaurant','bar')), table_id INTEGER REFERENCES hosp_tables(id), tab_name TEXT,
+      contact_id INTEGER REFERENCES contacts(id), waiter_user_id INTEGER REFERENCES users(id), guests INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed','void')), version INTEGER NOT NULL DEFAULT 0,
+      opened_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT, void_reason TEXT);
+    CREATE INDEX IF NOT EXISTS idx_hosp_orders ON hosp_orders(company_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_hosp_one_open_per_table ON hosp_orders(company_id, table_id) WHERE status='open' AND table_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS hosp_order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), order_id INTEGER NOT NULL REFERENCES hosp_orders(id),
+      item_id INTEGER NOT NULL REFERENCES items(id), description TEXT NOT NULL, quantity REAL NOT NULL CHECK(quantity > 0), note TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sent','void')), ticket_id INTEGER, bill_id INTEGER,
+      void_reason TEXT, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_hosp_lines ON hosp_order_lines(company_id, order_id);
+    CREATE TABLE IF NOT EXISTS hosp_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), order_id INTEGER NOT NULL REFERENCES hosp_orders(id),
+      kind TEXT NOT NULL CHECK(kind IN ('new','void')), lines_json TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_hosp_tickets ON hosp_tickets(company_id, order_id);
+    CREATE TABLE IF NOT EXISTS hosp_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id), order_id INTEGER NOT NULL REFERENCES hosp_orders(id),
+      sales_doc_id INTEGER NOT NULL REFERENCES sales_docs(id), legal_tip_waived INTEGER NOT NULL DEFAULT 0, waiver_reason TEXT,
+      created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_hosp_bills ON hosp_bills(company_id, order_id);`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

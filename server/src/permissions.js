@@ -104,7 +104,7 @@ export const ROUTE_MODULES = [
   ['/api/payment-reports', 'sales'],
   ['/api/payments/in', 'sales'], ['/api/payments/out', 'purchases'], ['/api/payments', 'sales'],
   ['/api/advances/in', 'sales'], ['/api/advances/out', 'purchases'], ['/api/bank-accounts', 'banks'], ['/api/bank-transactions', 'banks'], ['/api/bank-reconciliation', 'banks'],
-  ['/api/opening-balances', 'accounting'], ['/api/projects', 'projects'], ['/api/apu', 'apu'], ['/api/accounting', 'accounting'], ['/api/reports/summary', 'dashboard'], ['/api/reports/dashboard', 'dashboard'], ['/api/reports', 'reports'],
+  ['/api/opening-balances', 'accounting'], ['/api/projects', 'projects'], ['/api/apu', 'apu'], ['/api/hospitality', 'hospitality'], ['/api/accounting', 'accounting'], ['/api/reports/summary', 'dashboard'], ['/api/reports/dashboard', 'dashboard'], ['/api/reports', 'reports'],
   ['/api/recurring', 'sales'],
   ['/api/delivery', 'settings'], ['/api/mail-settings', 'settings'], ['/api/company/ui-skin', 'settings'],
   ['/api/backups', 'settings'],
@@ -142,8 +142,10 @@ const sharedLookupPaths = ['/api/items', '/api/item-categories', '/api/variant-a
 function canUseSharedLookup(path, permissions) {
   if (!sharedLookupPaths.some((prefix) => isPrefix(path, prefix))) return false;
   const enabled = MODULES.filter((key) => permissions[key] !== 'none');
-  return enabled.length > 0 && !(enabled.length === 1 && enabled[0] === 'pos');
+  return enabled.length > 0 && !enabled.every((key) => POS_LIKE.has(key));
 }
+// El cajero y el mesero (hostelería) solo operan en caja: no heredan los listados compartidos.
+const POS_LIKE = new Set(['pos', 'hospitality']);
 export function requirePermission(req, res, next) {
   if (req.path.startsWith('/legal/') || req.path.startsWith('/account/')) return next();
   if (req.path === '/tours' || req.path.startsWith('/tours/')) return next();
@@ -169,7 +171,7 @@ export function requirePermission(req, res, next) {
   }
   if (match[1] === 'search') {
     const enabled = MODULES.filter((key) => permissions[key] !== 'none');
-    if (level === 'read' && enabled.length > 0 && !(enabled.length === 1 && enabled[0] === 'pos')) return next();
+    if (level === 'read' && enabled.length > 0 && !enabled.every((key) => POS_LIKE.has(key))) return next();
     return res.status(403).json({ error: 'No tienes permiso para esta sección.' });
   }
   let module = path === '/api/promotions/active-list' ? 'pos' : match[1];

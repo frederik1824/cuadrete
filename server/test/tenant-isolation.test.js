@@ -89,7 +89,8 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // NM3: 11 rutas /projects/:id… exigen requireModule('projects') + permiso y filtran por company_id; aislamiento A/B en projects.test.js.
   // NM4: 10 rutas /apu/:id… y /apu/crews/:id exigen requireModule('apu') + permiso y filtran por company_id; aislamiento A/B en apu.test.js.
   // NM5: /projects/:id/lines-report y /projects/cost-center/:ccId/lines filtran por company_id; A/B en project-apu-lines.test.js.
-  assert.equal(withId.length, 223, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  // NM6: 11 rutas /hospitality/orders/:id… y mesas/salones exigen requireModule + permiso 'hospitality' y filtran por company_id; A/B en hospitality.test.js.
+  assert.equal(withId.length, 234, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');
