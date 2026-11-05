@@ -581,10 +581,13 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
     CREATE INDEX IF NOT EXISTS idx_hosp_bills ON hosp_bills(company_id, order_id);`);
   } },
   { id: 18, name: 'purchase-units', up(db) {
+    // Las migraciones corren también sobre bases vacías o parciales (pruebas, bases nuevas): solo se altera lo que existe.
+    const exists = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
     const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
-    if (!has('items', 'purchase_unit')) db.exec('ALTER TABLE items ADD COLUMN purchase_unit TEXT');
-    if (!has('items', 'purchase_factor')) db.exec('ALTER TABLE items ADD COLUMN purchase_factor REAL');
-    if (!has('purchase_doc_lines', 'unit_factor')) db.exec('ALTER TABLE purchase_doc_lines ADD COLUMN unit_factor REAL');
+    const add = (t, c, def) => { if (exists(t) && !has(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+    add('items', 'purchase_unit', 'TEXT');
+    add('items', 'purchase_factor', 'REAL');
+    add('purchase_doc_lines', 'unit_factor', 'REAL');
   } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
