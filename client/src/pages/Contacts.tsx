@@ -42,8 +42,21 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
   const fillLookupName = useCallback((name: string) => {
     setF((current: any) => String(current.name || '').trim() ? current : { ...current, name });
   }, []);
-  const { lookupBusy, lookupResult, setLookupResult, lastLookup, lookupIdentification } =
+  const { enrichment, lookupBusy, lookupResult, setLookupResult, lastLookup, lookupIdentification } =
     useDgiiLookup(f.identification, f.id_type, fillLookupName);
+  const normalizePlace = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const suggestedProvince = enrichment && (PROVINCES.find((p) => normalizePlace(p) === normalizePlace(enrichment.state))
+    || PROVINCES.find((p) => normalizePlace(p) === normalizePlace(enrichment.city))) || '';
+  const suggestedAddress = enrichment ? [enrichment.address,
+    enrichment.city && normalizePlace(enrichment.city) !== normalizePlace(suggestedProvince || enrichment.state) ? enrichment.city : ''].filter(Boolean).join(', ') : '';
+  useEffect(() => {
+    if (!enrichment) return;
+    setF((current: any) => ({ ...current,
+      address: String(current.address || '').trim() ? current.address : suggestedAddress,
+      city: String(current.city || '').trim() ? current.city : suggestedProvince }));
+  }, [enrichment, suggestedAddress, suggestedProvince]);
+  const addressConflict = enrichment && ((suggestedAddress && String(f.address || '').trim() && f.address !== suggestedAddress)
+    || (suggestedProvince && String(f.city || '').trim() && f.city !== suggestedProvince));
   useEffect(() => {
     if (focusField !== 'identification') return;
     // Modal aplica su foco predeterminado a los 30 ms; luego enfocamos el campo solicitado.
@@ -99,6 +112,12 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`} style={{ fontSize: 11, fontWeight: 600 }}>
                   {lookupResult.text}
                 </span>
+                {enrichment && <div className="small muted">Dirección completada con datos de DevsDesign</div>}
+                {addressConflict && <div className="small row wrap">
+                  <span>Dirección sugerida: {[suggestedAddress, suggestedProvince].filter(Boolean).join(', ')}</span>
+                  <button type="button" className="btn sm" onClick={() => setF((current: any) => ({ ...current,
+                    address: suggestedAddress || current.address, city: suggestedProvince || current.city }))}>Usar</button>
+                </div>}
                 {lookupResult.dgiiName && lookupResult.dgiiName !== String(f.name || '').trim() && <button type="button" className="btn sm" onClick={() => set('name', lookupResult.dgiiName)}>Usar nombre de la DGII</button>}
               </div>
             )}

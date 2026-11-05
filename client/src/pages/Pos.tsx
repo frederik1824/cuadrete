@@ -1442,6 +1442,7 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               {create.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(create)} onClick={() => lookupIdentification(create.identification.replace(/\D/g, ''), create.id_type)}>Volver a consultar</button>}
               {lookupResult && <div className="small" aria-live="polite">
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`}>{lookupResult.text}</span>
+                {lookupResult.enrichment && <div className="small muted">Dirección completada con datos de DevsDesign</div>}
               </div>}
             </Field>
           </div>

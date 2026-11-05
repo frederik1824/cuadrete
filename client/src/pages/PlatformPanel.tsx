@@ -71,6 +71,7 @@ function PlatformNav() {
 }
 
 type RegistryStatus = {
+  odoo?: { enabled: boolean; breaker_open: boolean; last_ok_at: string | null; last_error_at: string | null; failures: number };
   available: boolean; rows: number; source_name: string | null; imported_at: string | null;
   skipped: Record<string, number>;
   job: { state: 'running' | 'ok' | 'error'; rows_done: number; message: string } | null;
@@ -166,6 +167,9 @@ function RncRegistryCard() {
       <span className={`badge ${badge[0]}`}>{badge[1]}</span>
     </div>
     <p className="muted">Autocompleta la razón social al escribir un RNC en el registro, Configuración y Contactos.</p>
+    {status?.odoo && <div className="small muted">{!status.odoo.enabled ? 'Odoo: apagado (sin configurar)'
+      : status.odoo.breaker_open ? 'Odoo: en pausa por fallos'
+      : `Odoo: activo · última consulta correcta ${status.odoo.last_ok_at ? new Date(status.odoo.last_ok_at).toLocaleString('es-DO') : 'pendiente'}`}</div>}
     {status?.available && <div className="rnc-registry-kpis">
       <div className="kpi"><span className="muted">Registros</span><strong>{format(status.rows)}</strong></div>
       <div className="kpi"><span className="muted">Archivo</span><strong className="rnc-registry-filename" title={status.source_name || undefined}>{status.source_name || '—'}</strong></div>

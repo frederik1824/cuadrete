@@ -1,3 +1,4 @@
+import { odooStatus } from '../odoo-lookup.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -14,7 +15,7 @@ export const platform = Router();
 export const support = Router();
 platform.use(requirePlatformAdmin);
 
-platform.get('/rnc-registry', h((_req, res) => res.json({ ...registryStatus(), job: registryJob() })));
+platform.get('/rnc-registry', h((_req, res) => res.json({ ...registryStatus(), job: registryJob(), odoo: odooStatus() })));
 platform.post('/rnc-registry/import', h(async (req, res) => {
   if (!req.is('application/octet-stream')) throw new HttpError(415, 'Sube el CSV como application/octet-stream.');
   reserveImport();
