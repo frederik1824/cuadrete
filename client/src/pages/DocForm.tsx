@@ -8,7 +8,7 @@ import TaxPicker from '../components/TaxPicker';
 import { Combo, ErrorBox, Field, Loading, PageHeader, useConfirm, useFetch, useToast } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { useCan } from '../lib/permissions';
-import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
+import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer, splitSearchForContact } from '../lib/fiscal-buyer';
 import { ContactFormModal } from './Contacts';
 import { ItemFormModal } from './Items';
 import MoreOptions from '../components/MoreOptions';
@@ -121,6 +121,10 @@ export default function DocForm({ type }: { type: string }) {
   }, [type, id]);
 
   const quickCreateContact = async (name: string) => {
+    if (splitSearchForContact(name).identification) {
+      setContactDrawer(name);
+      return;
+    }
     const trimmed = name.trim();
     if (!trimmed) return;
     try {
@@ -1143,7 +1147,7 @@ export default function DocForm({ type }: { type: string }) {
       {contactDrawer !== null && (
         <ContactFormModal
           asDrawer
-          defaults={{ name: contactDrawer, is_client: isSales ? 1 : 0, is_provider: isSales ? 0 : 1 }}
+          defaults={{ ...splitSearchForContact(contactDrawer), is_client: isSales ? 1 : 0, is_provider: isSales ? 0 : 1 }}
           onClose={() => setContactDrawer(null)}
           onSaved={(c) => {
             setContacts([...(contacts || []).filter((x) => x.id !== c.id), c]);

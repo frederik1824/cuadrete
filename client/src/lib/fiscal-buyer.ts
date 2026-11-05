@@ -1,6 +1,13 @@
 // Mantener en paridad con server/src/dgii.js.
 export const FISCAL_BUYER_PREFIXES = new Set(['B01', 'B14', 'B15', 'E31', 'E44', 'E45']);
 
+export function splitSearchForContact(text: string): { identification: string; id_type: 'RNC' | 'Cédula'; name: string } {
+  const identification = text.replace(/[\s-]/g, '');
+  if (/^\d{9}$/.test(identification)) return { identification, id_type: 'RNC', name: '' };
+  if (/^\d{11}$/.test(identification)) return { identification, id_type: 'Cédula', name: '' };
+  return { name: text.trim(), identification: '', id_type: 'RNC' };
+}
+
 export function requiresFiscalBuyer(template?: { prefix?: string } | null): boolean {
   return FISCAL_BUYER_PREFIXES.has((template?.prefix || '').slice(0, 3));
 }

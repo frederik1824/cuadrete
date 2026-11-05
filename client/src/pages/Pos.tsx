@@ -1,7 +1,8 @@
+import { useDgiiLookup } from '../lib/useDgiiLookup';
 import { ContactFormModal } from './Contacts';
 import { useCan } from '../lib/permissions';
-import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer, splitSearchForContact } from '../lib/fiscal-buyer';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDownCircle, ArrowLeft, ArrowUpCircle, Banknote, Check, CheckCircle2, ChevronDown, ChevronUp, FileBarChart,
@@ -1407,6 +1408,12 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<any[]>([]);
   const [create, setCreate] = useState<null | { name: string; identification: string; id_type: string }>(null);
+  const fillLookupName = useCallback((name: string) => {
+    setCreate((current) => !current || current.name.trim() ? current : { ...current, name });
+  }, []);
+  const { lookupBusy, lookupResult, setLookupResult, lastLookup, lookupIdentification } =
+    useDgiiLookup(create?.identification, create?.id_type, fillLookupName, true);
+
   useEffect(() => {
     const t = setTimeout(() => api.get(`/pos/contacts?q=${encodeURIComponent(q)}`).then(setRows).catch(() => setRows([])), 200);
     return () => clearTimeout(t);
@@ -1422,15 +1429,23 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
       </> : <button type="button" className="btn" onClick={onClose}>Cerrar</button>}>
       {create ? (
         <div className="stack">
-          <Field label="Nombre o razón social"><input className="input" autoFocus value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
           <div className="grid g2">
             <Field label="Tipo de documento">
-              <select className="input" value={create.id_type} onChange={(e) => setCreate({ ...create, id_type: e.target.value })}>
-                <option value="RNC">RNC</option><option value="Cedula">Cédula</option><option value="Pasaporte">Pasaporte</option>
+              <select className="input" value={create.id_type} onChange={(e) => { setCreate({ ...create, id_type: e.target.value }); setLookupResult(null); }}>
+                <option value="RNC">RNC</option><option value="Cédula">Cédula</option><option value="Pasaporte">Pasaporte</option>
               </select>
             </Field>
-            <Field label="Número de identificación"><input className="input" value={create.identification} onChange={(e) => setCreate({ ...create, identification: e.target.value })} /></Field>
+            <Field label="Número de identificación">
+              <input className="input" autoFocus value={create.identification} onChange={(e) => { setCreate({ ...create, identification: e.target.value }); setLookupResult(null); }} />
+              {create.id_type !== 'Pasaporte' && <div className="small muted">Escribe el RNC o la cédula y completamos los datos de la DGII.</div>}
+              <span className="small muted" aria-live="polite">{lookupBusy ? 'Buscando en la DGII…' : ''}</span>
+              {create.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(create)} onClick={() => lookupIdentification(create.identification.replace(/\D/g, ''), create.id_type)}>Volver a consultar</button>}
+              {lookupResult && <div className="small" aria-live="polite">
+                <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`}>{lookupResult.text}</span>
+              </div>}
+            </Field>
           </div>
+          <Field label="Nombre o razón social"><input className="input" value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} /></Field>
         </div>
       ) : (
         <div className="stack">
@@ -1467,7 +1482,7 @@ function ClientModal({ onClose, onPick }: { onClose: () => void; onPick: (c: any
               </button>
             ))}
           </div>
-          <button type="button" className="btn ghost" onClick={() => setCreate({ name: q, identification: '', id_type: 'RNC' })}>
+          <button type="button" className="btn ghost" onClick={() => setCreate(splitSearchForContact(q))}>
             <Plus size={16} /> Crear nuevo cliente
           </button>
         </div>

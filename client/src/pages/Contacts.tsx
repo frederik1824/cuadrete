@@ -6,6 +6,7 @@ import {
   Pencil, Phone, Plus, Printer, Receipt, Search, Share2, Trash2, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { api, qs } from '../lib/api';
+import { useDgiiLookup } from '../lib/useDgiiLookup';
 import { isValidFiscalBuyer } from '../lib/fiscal-buyer';
 import { downloadText, fdate, formatRnc, money, num, today, toCSV, PAYMENT_METHODS } from '../lib/format';
 import { useAuth } from '../lib/auth';
@@ -26,7 +27,7 @@ const PROVINCES = [
   'San Juan', 'San Pedro de Macorís', 'Sánchez Ramírez', 'Santiago', 'Santiago Rodríguez', 'Santo Domingo', 'Valverde',
 ];
 
-export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer = false, focusField }: {
+export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer = false, focusField = contact ? undefined : 'identification' }: {
   contact?: any; defaults?: any; onClose: () => void; onSaved: (c: any) => void; asDrawer?: boolean; focusField?: 'identification';
 }) {
   const toast = useToast();
@@ -34,43 +35,15 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
   const [f, setF] = useState<any>(contact || { is_client: 1, is_provider: 0, id_type: 'RNC', payment_term_days: 0, ...defaults });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [lookupBusy, setLookupBusy] = useState(false);
-  const [lookupResult, setLookupResult] = useState<{ valid: boolean; text: string; dgiiName?: string } | null>(null);
   const { data: templates } = useFetch<any[]>('/number-templates');
   const { data: priceLists } = useFetch<any[]>('/price-lists');
   const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
-  const lastLookup = useRef('');
-  const lookupRequest = useRef(0);
   const identificationInput = useRef<HTMLInputElement>(null);
-  const lookupIdentification = useCallback(async (identification: string, idType: string) => {
-    if (!isValidFiscalBuyer({ identification, id_type: idType })) return;
-    const request = ++lookupRequest.current;
-    lastLookup.current = identification;
-    setLookupBusy(true); setLookupResult(null);
-    try {
-      const result = await api.get<any>(`/dgii/rnc/${encodeURIComponent(identification)}`);
-      if (request !== lookupRequest.current) return;
-      const label = idType === 'RNC' ? 'RNC válido' : 'Cédula válida';
-      const name = result.commercial_name || result.name;
-      setLookupResult({ valid: result.source !== 'dgii' || result.status === 'ACTIVO', text: result.source === 'dgii' ? (result.status === 'ACTIVO' ? `${label} · DGII: ACTIVO` : `La DGII reporta esta identificación como ${result.status}`) : result.name ? `${label} · ${result.status}` : `${label} · sin coincidencia local`, dgiiName: result.source === 'dgii' ? name : undefined });
-      if (name) setF((current: any) => String(current.name || '').trim() ? current : { ...current, name });
-    } catch (e: any) {
-      if (request === lookupRequest.current) setLookupResult({ valid: false, text: e.message || 'No se pudo validar la identificación.' });
-    } finally {
-      if (request === lookupRequest.current) setLookupBusy(false);
-    }
+  const fillLookupName = useCallback((name: string) => {
+    setF((current: any) => String(current.name || '').trim() ? current : { ...current, name });
   }, []);
-  useEffect(() => {
-    setLookupResult(null);
-    setLookupBusy(false);
-    const identification = String(f.identification || '').replace(/\D/g, '');
-    const timer = isValidFiscalBuyer(f) && identification !== lastLookup.current
-      ? setTimeout(() => {
-        if (identification !== lastLookup.current) void lookupIdentification(identification, f.id_type);
-      }, 500)
-      : undefined;
-    return () => { clearTimeout(timer); ++lookupRequest.current; };
-  }, [f.identification, f.id_type, lookupIdentification]);
+  const { lookupBusy, lookupResult, setLookupResult, lastLookup, lookupIdentification } =
+    useDgiiLookup(f.identification, f.id_type, fillLookupName);
   useEffect(() => {
     if (focusField !== 'identification') return;
     // Modal aplica su foco predeterminado a los 30 ms; luego enfocamos el campo solicitado.
@@ -108,19 +81,19 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
           <label className="check"><input type="checkbox" checked={!!f.is_provider} onChange={(e) => set('is_provider', e.target.checked ? 1 : 0)} /> Proveedor</label>
         </div>
         <div className="grid g3">
-          <Field label="Nombre o razón social *" className="span2"><input className="input" required value={f.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Tipo de identificación">
             <select className="input" value={f.id_type || 'RNC'} onChange={(e) => { set('id_type', e.target.value); setLookupResult(null); }}>
               <option>RNC</option><option>Cédula</option><option>Pasaporte</option>
             </select>
           </Field>
-          <Field label="Número de identificación">
+          <Field label="Número de identificación" className="span2">
             <div className="row wrap">
               <input ref={identificationInput} className="input grow" data-tour="contact-identification" value={f.identification || ''} onChange={(e) => { set('identification', e.target.value); setLookupResult(null); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
               <span className="small muted" aria-live="polite">{lookupBusy ? 'Buscando en la DGII…' : ''}</span>
               {f.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(f)} onClick={() => lookupIdentification(String(f.identification || '').replace(/\D/g, ''), f.id_type)}>Volver a consultar</button>}
             </div>
+            {f.id_type !== 'Pasaporte' && <div className="small muted">Escribe el RNC o la cédula y completamos los datos de la DGII.</div>}
             {lookupResult && (
               <div className="small" style={{ marginTop: 5 }}>
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`} style={{ fontSize: 11, fontWeight: 600 }}>
@@ -130,6 +103,9 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
               </div>
             )}
           </Field>
+        </div>
+        <div className="grid g3">
+          <Field label="Nombre o razón social *" className="span2"><input className="input" required value={f.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
           <Field label="Correo"><input className="input" type="email" value={f.email || ''} onChange={(e) => set('email', e.target.value)} /></Field>
           <Field label="Teléfono"><input className="input" value={f.phone || ''} onChange={(e) => set('phone', e.target.value)} /></Field>
           <Field label="Teléfono 2"><input className="input" value={f.phone2 || ''} onChange={(e) => set('phone2', e.target.value)} /></Field>
