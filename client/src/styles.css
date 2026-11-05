@@ -14983,3 +14983,39 @@ html.skin-switching::after {
   :root:not([data-skin])[data-theme="light"] .auth-credit img { filter: none !important; opacity: 1 !important; }
   :root:not([data-skin])[data-theme="light"] .auth-form h1, :root:not([data-skin])[data-theme="light"] .auth-form h2 { color: var(--auth-ink); }
 }
+
+/* RNC registry administration */
+.rnc-registry-card { min-width: 0; }
+.rnc-registry-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.rnc-registry-header h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.rnc-registry-header svg, .rnc-registry-selected > svg, .rnc-registry-result svg { flex-shrink: 0; }
+.rnc-registry-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rnc-registry-kpis .kpi { display: grid; align-content: start; gap: 8px; min-width: 0; background: var(--surface-2); border-radius: 12px; }
+.rnc-registry-kpis strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.rnc-registry-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rnc-registry-dropzone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); text-align: center; cursor: pointer; }
+.rnc-registry-dropzone:hover, .rnc-registry-dragging { border-color: var(--focus-outline); background: var(--surface-2); }
+.rnc-registry-dropzone:focus-within, .rnc-registry-help summary:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 4px; }
+.rnc-registry-dropzone[aria-disabled="true"] { cursor: not-allowed; opacity: 0.65; }
+.rnc-registry-selected { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rnc-registry-selected > div { flex: 1; min-width: 0; }
+.rnc-registry-selected .btn { flex-shrink: 0; }
+.rnc-registry-actions { display: flex; justify-content: flex-end; }
+.rnc-registry-actions .btn { width: auto; }
+.rnc-registry-progress:empty { display: none; }
+.rnc-registry-progress progress { display: block; width: 100%; height: 10px; accent-color: var(--ui-accent); }
+.rnc-registry-result { display: flex; align-items: center; gap: 8px; }
+.rnc-registry-help { border-top: 1px solid var(--line); padding-top: 16px; }
+.rnc-registry-help summary { cursor: pointer; font-weight: 600; }
+.rnc-registry-help li + li { margin-top: 6px; }
+@media (max-width: 639px) {
+  .rnc-registry-kpis { grid-template-columns: 1fr; }
+}
+
+/* Resumen compacto del cliente en ventas y POS */
+.client-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+.client-summary > span { overflow-wrap: anywhere; }
+.client-summary .btn, .client-summary .badge { width: auto; flex-shrink: 0; }
+.client-summary button.badge { font: inherit; cursor: pointer; }
+.client-summary button:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 2px; }
+.client-summary button:disabled { cursor: not-allowed; opacity: 0.65; }

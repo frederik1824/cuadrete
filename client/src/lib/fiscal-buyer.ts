@@ -25,3 +25,10 @@ export function isValidFiscalBuyer(contact?: { identification?: string | null; i
   }
   return (10 - (sum % 10)) % 10 === Number(digits[10]);
 }
+
+export function formatFiscalIdentification(identification: string): string {
+  const digits = identification.replace(/\D/g, '');
+  if (digits.length === 9) return digits.replace(/^(\d{3})(\d{5})(\d)$/, '$1-$2-$3');
+  if (digits.length === 11) return digits.replace(/^(\d{3})(\d{7})(\d)$/, '$1-$2-$3');
+  return identification;
+}

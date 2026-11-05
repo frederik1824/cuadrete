@@ -60,7 +60,7 @@ export function LegalPage() {
       .then((data) => (data && typeof data.body === 'string' ? setDoc(data) : setError('No se pudo cargar el documento.')))
       .catch((e) => setError(e.message));
   }, [slug]);
-  return <main className="legal-page"><article className="card card-pad"><Link to="/login">← Volver</Link>{error && <div className="alert error">{error}</div>}{!doc && !error && <p role="status">Cargando documento…</p>}{doc && <><h1>{doc.title}</h1><p className="muted">Versión {doc.version}</p>{doc.draft && <div className="alert info" role="status">Borrador pendiente de revisión legal</div>}<Markdown source={doc.body} /></>}</article><LegalFooter /></main>;
+  return <main className="legal-page"><article className="card card-pad"><a href="/login">← Volver</a>{error && <div className="alert error">{error}</div>}{!doc && !error && <p role="status">Cargando documento…</p>}{doc && <><h1>{doc.title}</h1><p className="muted">Versión {doc.version}</p>{doc.draft && <div className="alert info" role="status">Borrador pendiente de revisión legal</div>}<Markdown source={doc.body} /></>}</article><LegalFooter /></main>;
 }
 
 export function LegalAcceptanceModal() {

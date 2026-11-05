@@ -225,11 +225,11 @@ export default function Landing() {
             <a href="#para-quien" onClick={closeMenu}>Para quién</a>
             <a href="#precios" onClick={closeMenu}>Planes</a>
             <a href="#preguntas" onClick={closeMenu}>Preguntas</a>
-            <Link className="lp-btn lp-btn-quiet lp-only-mobile" to="/login" onClick={closeMenu}>Iniciar sesión</Link>
+            <a className="lp-btn lp-btn-quiet lp-only-mobile" href="/login" onClick={closeMenu}>Iniciar sesión</a>
           </nav>
           <div className="lp-nav-actions">
-            <Link className="lp-btn lp-btn-quiet lp-hide-mobile" to="/login">Iniciar sesión</Link>
-            <Link className="lp-btn lp-btn-solid" to="/registro">Crear cuenta gratis</Link>
+            <a className="lp-btn lp-btn-quiet lp-hide-mobile" href="/login">Iniciar sesión</a>
+            <a className="lp-btn lp-btn-solid" href="/registro">Crear cuenta gratis</a>
             <button type="button" className="lp-menu-btn" aria-expanded={menuOpen} aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenuOpen((v) => !v)}>
               {menuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -244,9 +244,9 @@ export default function Landing() {
             Facturación con NCF, inventario multialmacén, punto de venta y contabilidad conectados. Hecho para pymes dominicanas y los contadores que las acompañan.
           </p>
           <div className="lp-actions">
-            <Link className="lp-btn lp-btn-solid lp-btn-lg" to="/registro">
+            <a className="lp-btn lp-btn-solid lp-btn-lg" href="/registro">
               Crear cuenta gratis <ArrowRight size={17} />
-            </Link>
+            </a>
             <a className="lp-btn lp-btn-outline lp-btn-lg" href="#producto">Ver el sistema</a>
           </div>
           <p className="lp-fine">Sin tarjeta de crédito · Configuración en minutos · Asistente e-CF (beta)</p>
@@ -398,9 +398,9 @@ export default function Landing() {
                     <ul className="lp-plan-feats">
                       {features.map((feat) => <li key={feat}><Check size={15} aria-hidden="true" /><span>{feat}</span></li>)}
                     </ul>
-                    <Link className={`lp-btn ${featured ? 'lp-btn-solid' : 'lp-btn-outline'}`} to="/registro">
+                    <a className={`lp-btn ${featured ? 'lp-btn-solid' : 'lp-btn-outline'}`} href="/registro">
                       {!plan.price_usd ? 'Empezar gratis' : 'Elegir este plan'}
-                    </Link>
+                    </a>
                   </article>
                 );
               })}
@@ -440,7 +440,7 @@ export default function Landing() {
           <h2 id="final-title">Ordena tu empresa hoy, sin tarjeta y en minutos.</h2>
           <p>Facturación, inventario, POS y contabilidad en un solo lugar.</p>
           <div className="lp-actions">
-            <Link className="lp-btn lp-btn-light lp-btn-lg" to="/registro">Crear cuenta gratis <ArrowRight size={17} /></Link>
+            <a className="lp-btn lp-btn-light lp-btn-lg" href="/registro">Crear cuenta gratis <ArrowRight size={17} /></a>
             <a className="lp-btn lp-btn-ghost lp-btn-lg" href={SALES_MAIL}>Hablar con un asesor</a>
           </div>
         </div>
@@ -462,11 +462,11 @@ export default function Landing() {
           <nav aria-label="Acceso y legal">
             <h4>Acceso y legal</h4>
             <ul>
-              <li><Link to="/login">Iniciar sesión</Link></li>
-              <li><Link to="/registro">Crear cuenta gratis</Link></li>
-              <li><Link to="/terminos">Términos de servicio</Link></li>
-              <li><Link to="/privacidad">Política de privacidad</Link></li>
-              <li><Link to="/seguridad">Seguridad de datos</Link></li>
+              <li><a href="/login">Iniciar sesión</a></li>
+              <li><a href="/registro">Crear cuenta gratis</a></li>
+              <li><a href="/terminos">Términos de servicio</a></li>
+              <li><a href="/privacidad">Política de privacidad</a></li>
+              <li><a href="/seguridad">Seguridad de datos</a></li>
             </ul>
           </nav>
         </div>

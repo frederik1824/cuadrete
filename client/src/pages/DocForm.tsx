@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
-import { Plus, Trash2, Sparkles } from 'lucide-react';
+import { Pencil, Plus, Trash2, Sparkles } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { DOC_LABELS, EXPENSE_TYPES, INCOME_TYPES, fdate, money, orderedEntries, PAYMENT_METHODS, round2, today } from '../lib/format';
 import { apiBase, calcTotals, kindOf, Line, newLine, taxIdsOf } from '../lib/docs';
@@ -8,7 +8,7 @@ import TaxPicker from '../components/TaxPicker';
 import { Combo, ErrorBox, Field, Loading, PageHeader, useConfirm, useFetch, useToast } from '../components/ui';
 import { AnimatedMoney } from '../components/AnimatedMoney';
 import { useCan } from '../lib/permissions';
-import { isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
+import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
 import { ContactFormModal } from './Contacts';
 import { ItemFormModal } from './Items';
 import MoreOptions from '../components/MoreOptions';
@@ -34,6 +34,7 @@ export default function DocForm({ type }: { type: string }) {
   const toast = useToast();
   const can = useCan();
   const [editingContact, setEditingContact] = useState<any>(null);
+  const [contactFocusField, setContactFocusField] = useState<'identification' | undefined>();
   const [loadingContact, setLoadingContact] = useState(false);
   const [fiscalBuyerError, setFiscalBuyerError] = useState(false);
   const [creditRefresh, setCreditRefresh] = useState(0);
@@ -298,8 +299,9 @@ export default function DocForm({ type }: { type: string }) {
   const fiscalTemplate = templates?.find((t) => t.id === f.template_id);
   const needsFiscalBuyer = type === 'invoice' && ((requiresFiscalBuyer(fiscalTemplate) && !isValidFiscalBuyer(contact)) || fiscalBuyerError);
   useEffect(() => { setFiscalBuyerError(false); }, [f.contact_id, f.template_id]);
-  const openContact = async () => {
+  const openContact = async (focusField?: 'identification') => {
     if (!can('contacts', 'write') || !f.contact_id || loadingContact) return;
+    setContactFocusField(focusField);
     setLoadingContact(true);
     try { setEditingContact(await api.get(`/contacts/${f.contact_id}`)); }
     catch (err: any) { toast(err.message, 'error'); }
@@ -622,11 +624,17 @@ export default function DocForm({ type }: { type: string }) {
                 placeholder={`Buscar ${isSales ? 'cliente' : 'proveedor'}…`}
                 onCreate={(t) => quickCreateContact(t)}
                 onCreateDetail={(t) => setContactDrawer(t)} />
-              {isSales && contact && can('contacts', 'write') &&
-                <button type="button" className="btn sm" disabled={loadingContact} onClick={openContact}>Ver / completar datos</button>}
+              {isSales && contact && <div className="client-summary">
+                {isValidFiscalBuyer(contact)
+                  ? <span>{contact.id_type === 'RNC' ? 'RNC' : 'Cédula'} {formatFiscalIdentification(contact.identification)}{contact.phone ? ` · Tel. ${contact.phone}` : ''}</span>
+                  : can('contacts', 'write')
+                    ? <button type="button" className="badge warning" disabled={loadingContact} onClick={() => openContact('identification')}>Sin RNC · Completar</button>
+                    : <span className="badge warning">Sin RNC</span>}
+                {can('contacts', 'write') && <button type="button" className="btn ghost sm" aria-label="Editar datos del cliente" disabled={loadingContact} onClick={() => openContact()}><Pencil size={14} aria-hidden="true" />Editar</button>}
+              </div>}
               {needsFiscalBuyer && <div className="alert warning" role="alert">
                 <span>Este comprobante requiere un cliente con RNC o cédula.</span>
-                {can('contacts', 'write') && <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={openContact}>Completar datos del cliente</button>}
+                {can('contacts', 'write') && <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={() => openContact('identification')}>Completar datos del cliente</button>}
                 {!can('contacts', 'write') && <span>Pide a un administrador que complete el RNC del cliente</span>}
               </div>}
             </Field>
@@ -1124,7 +1132,7 @@ export default function DocForm({ type }: { type: string }) {
       </div>
 
       {editingContact && can('contacts', 'write') && <ContactFormModal
-        contact={editingContact} asDrawer={false} onClose={() => setEditingContact(null)}
+        contact={editingContact} focusField={contactFocusField} asDrawer={false} onClose={() => setEditingContact(null)}
         onSaved={(c) => {
           setContacts((old) => [...(old || []).filter((x) => x.id !== c.id), c]);
           setCreditRefresh((n) => n + 1);

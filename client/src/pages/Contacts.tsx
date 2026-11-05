@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, Building2, Check, CheckCircle2, ChevronRight, Clock,
@@ -6,6 +6,7 @@ import {
   Pencil, Phone, Plus, Printer, Receipt, Search, Share2, Trash2, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { api, qs } from '../lib/api';
+import { isValidFiscalBuyer } from '../lib/fiscal-buyer';
 import { downloadText, fdate, formatRnc, money, num, today, toCSV, PAYMENT_METHODS } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import { useCan } from '../lib/permissions';
@@ -25,8 +26,8 @@ const PROVINCES = [
   'San Juan', 'San Pedro de Macorís', 'Sánchez Ramírez', 'Santiago', 'Santiago Rodríguez', 'Santo Domingo', 'Valverde',
 ];
 
-export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer = false }: {
-  contact?: any; defaults?: any; onClose: () => void; onSaved: (c: any) => void; asDrawer?: boolean;
+export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer = false, focusField }: {
+  contact?: any; defaults?: any; onClose: () => void; onSaved: (c: any) => void; asDrawer?: boolean; focusField?: 'identification';
 }) {
   const toast = useToast();
   const { isSimple } = useUiMode();
@@ -34,24 +35,48 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
-  const [lookupResult, setLookupResult] = useState<{ valid: boolean; text: string } | null>(null);
+  const [lookupResult, setLookupResult] = useState<{ valid: boolean; text: string; dgiiName?: string } | null>(null);
   const { data: templates } = useFetch<any[]>('/number-templates');
   const { data: priceLists } = useFetch<any[]>('/price-lists');
   const set = (k: string, v: unknown) => setF((p: any) => ({ ...p, [k]: v }));
-  const lookupIdentification = async (force = false) => {
-    const identification = String(f.identification || '').trim();
-    if (!identification || lookupBusy || (!force && String(f.name || '').trim())) return;
+  const lastLookup = useRef('');
+  const lookupRequest = useRef(0);
+  const identificationInput = useRef<HTMLInputElement>(null);
+  const lookupIdentification = useCallback(async (identification: string, idType: string) => {
+    if (!isValidFiscalBuyer({ identification, id_type: idType })) return;
+    const request = ++lookupRequest.current;
+    lastLookup.current = identification;
     setLookupBusy(true); setLookupResult(null);
     try {
       const result = await api.get<any>(`/dgii/rnc/${encodeURIComponent(identification)}`);
-      const label = f.id_type === 'Cédula' ? 'Cédula válida' : 'RNC válido';
-      setLookupResult({ valid: result.source !== 'dgii' || result.status === 'ACTIVO', text: result.source === 'dgii' ? (result.status === 'ACTIVO' ? `${label} · DGII: ACTIVO` : `La DGII reporta esta identificación como ${result.status}`) : result.name ? `${label} · ${result.status}` : `${label} · sin coincidencia local` });
+      if (request !== lookupRequest.current) return;
+      const label = idType === 'RNC' ? 'RNC válido' : 'Cédula válida';
       const name = result.commercial_name || result.name;
-      if (name && (force || !String(f.name || '').trim())) set('name', name);
+      setLookupResult({ valid: result.source !== 'dgii' || result.status === 'ACTIVO', text: result.source === 'dgii' ? (result.status === 'ACTIVO' ? `${label} · DGII: ACTIVO` : `La DGII reporta esta identificación como ${result.status}`) : result.name ? `${label} · ${result.status}` : `${label} · sin coincidencia local`, dgiiName: result.source === 'dgii' ? name : undefined });
+      if (name) setF((current: any) => String(current.name || '').trim() ? current : { ...current, name });
     } catch (e: any) {
-      setLookupResult({ valid: false, text: e.message || 'No se pudo validar la identificación.' });
-    } finally { setLookupBusy(false); }
-  };
+      if (request === lookupRequest.current) setLookupResult({ valid: false, text: e.message || 'No se pudo validar la identificación.' });
+    } finally {
+      if (request === lookupRequest.current) setLookupBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    setLookupResult(null);
+    setLookupBusy(false);
+    const identification = String(f.identification || '').replace(/\D/g, '');
+    const timer = isValidFiscalBuyer(f) && identification !== lastLookup.current
+      ? setTimeout(() => {
+        if (identification !== lastLookup.current) void lookupIdentification(identification, f.id_type);
+      }, 500)
+      : undefined;
+    return () => { clearTimeout(timer); ++lookupRequest.current; };
+  }, [f.identification, f.id_type, lookupIdentification]);
+  useEffect(() => {
+    if (focusField !== 'identification') return;
+    // Modal aplica su foco predeterminado a los 30 ms; luego enfocamos el campo solicitado.
+    const timer = setTimeout(() => identificationInput.current?.focus(), 40);
+    return () => clearTimeout(timer);
+  }, [focusField]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -91,15 +116,17 @@ export function ContactFormModal({ contact, defaults, onClose, onSaved, asDrawer
           </Field>
           <Field label="Número de identificación">
             <div className="row wrap">
-              <input className="input grow" data-tour="contact-identification" value={f.identification || ''} onChange={(e) => { set('identification', e.target.value); setLookupResult(null); }}
-                onBlur={() => lookupIdentification()} onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); lookupIdentification(); } }} />
-              {f.id_type !== 'Pasaporte' && <button className="btn sm" type="button" disabled={lookupBusy || !f.identification} onClick={() => lookupIdentification(true)}>{lookupBusy ? 'Consultando…' : 'Consultar'}</button>}
+              <input ref={identificationInput} className="input grow" data-tour="contact-identification" value={f.identification || ''} onChange={(e) => { set('identification', e.target.value); setLookupResult(null); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              <span className="small muted" aria-live="polite">{lookupBusy ? 'Buscando en la DGII…' : ''}</span>
+              {f.id_type !== 'Pasaporte' && lastLookup.current && <button className="btn sm" type="button" disabled={lookupBusy || !isValidFiscalBuyer(f)} onClick={() => lookupIdentification(String(f.identification || '').replace(/\D/g, ''), f.id_type)}>Volver a consultar</button>}
             </div>
             {lookupResult && (
               <div className="small" style={{ marginTop: 5 }}>
                 <span className={`badge ${lookupResult.valid ? 'success' : 'danger'}`} style={{ fontSize: 11, fontWeight: 600 }}>
                   {lookupResult.text}
                 </span>
+                {lookupResult.dgiiName && lookupResult.dgiiName !== String(f.name || '').trim() && <button type="button" className="btn sm" onClick={() => set('name', lookupResult.dgiiName)}>Usar nombre de la DGII</button>}
               </div>
             )}
           </Field>

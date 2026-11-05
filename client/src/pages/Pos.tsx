@@ -1,6 +1,6 @@
 import { ContactFormModal } from './Contacts';
 import { useCan } from '../lib/permissions';
-import { isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
+import { formatFiscalIdentification, isValidFiscalBuyer, requiresFiscalBuyer } from '../lib/fiscal-buyer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -330,9 +330,11 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
   const [contact, setContact] = useState<any>(null);
   const can = useCan();
   const [editingContact, setEditingContact] = useState<any>(null);
+  const [contactFocusField, setContactFocusField] = useState<'identification' | undefined>();
   const [loadingContact, setLoadingContact] = useState(false);
-  const openContact = async () => {
+  const openContact = async (focusField?: 'identification') => {
     if (!can('contacts', 'write') || !contact?.id || loadingContact) return;
+    setContactFocusField(focusField);
     setLoadingContact(true);
     try { setEditingContact(await api.get(`/contacts/${contact.id}`)); }
     catch (err: any) { toast(err.message, 'error'); }
@@ -786,6 +788,15 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
                 )}
               </div>
 
+              {contact && <div className="client-summary">
+                {isValidFiscalBuyer(contact)
+                  ? <span>{contact.id_type === 'RNC' ? 'RNC' : 'Cédula'} {formatFiscalIdentification(contact.identification)}{contact.phone ? ` · Tel. ${contact.phone}` : ''}</span>
+                  : can('contacts', 'write')
+                    ? <button type="button" className="badge warning" disabled={loadingContact} onClick={() => openContact('identification')}>Sin RNC · Completar</button>
+                    : <span className="badge warning">Sin RNC</span>}
+                {can('contacts', 'write') && <button type="button" className="btn ghost sm" aria-label="Editar datos del cliente" disabled={loadingContact} onClick={() => openContact()}><Pencil size={14} aria-hidden="true" />Editar</button>}
+              </div>}
+
               {/* Fila 2: Barra de Acciones Cuadrada (En espera, Recuperar, Descuento, Limpiar) */}
               <div className="pos-cart-actions-toolbar">
                 <button
@@ -867,7 +878,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
                 <div className="pos-cart-alert warning">
                   <span>Crédito fiscal requiere cliente con RNC.</span>
                   {can('contacts', 'write')
-                    ? <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={openContact}>Completar datos del cliente</button>
+                    ? <button type="button" className="btn sm" disabled={!contact || loadingContact} onClick={() => openContact('identification')}>Completar datos del cliente</button>
                     : <span>Pide a un administrador que complete el RNC del cliente</span>}
                   <button type="button" className="btn sm primary" onClick={() => setModal('client')}>
                     Asignar
@@ -1066,7 +1077,7 @@ function Register({ shift, reload }: { shift: any; reload: () => void }) {
         />
       )}
       {editingContact && can('contacts', 'write') && <ContactFormModal
-        contact={editingContact} asDrawer={false} onClose={() => setEditingContact(null)}
+        contact={editingContact} focusField={contactFocusField} asDrawer={false} onClose={() => setEditingContact(null)}
         onSaved={(c) => { setContact(c); setEditingContact(null); }} />}
       {modal === 'client' && (
         <ClientModal onClose={() => setModal(null)} onPick={(c) => {

@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Database, FileText, UploadCloud, X } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DataColumn, DataTable } from '../components/DataTable';
@@ -78,48 +79,127 @@ function RncRegistryCard() {
   const [status, setStatus] = useState<RegistryStatus | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(0);
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useRef<XMLHttpRequest | null>(null);
+  const running = uploading || status?.job?.state === 'running';
+
   useEffect(() => {
-    let active = true; let timer: ReturnType<typeof setTimeout>;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let polling = uploading || status?.job?.state === 'running';
     const load = async () => {
-      try { const data = await api.get<RegistryStatus>('/platform/rnc-registry'); if (active) { setStatus(data); setError(''); } }
-      catch (err: any) { if (active) setError(err.message); }
-      if (active) timer = setTimeout(load, 2000);
+      try {
+        const data = await api.get<RegistryStatus>('/platform/rnc-registry');
+        if (!active) return;
+        setStatus(data); setLoadError('');
+        polling = uploading || data.job?.state === 'running';
+      } catch (err: any) { if (active) setLoadError(err.message); }
+      if (active && polling) timer = setTimeout(load, 2000);
     };
     void load();
     return () => { active = false; clearTimeout(timer); };
+  }, [uploading, refresh]);
+
+  useEffect(() => () => {
+    if (upload.current) {
+      upload.current.onload = null;
+      upload.current.onerror = null;
+      upload.current.upload.onprogress = null;
+      upload.current.abort();
+    }
   }, []);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault(); if (!file) return;
-    setUploading(true); setError('');
-    try {
-      const response = await fetch('/api/platform/rnc-registry/import', { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${getToken()}`, 'X-File-Name': encodeURIComponent(file.name) } });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'No se pudo importar el padrón.');
-      setStatus((current) => current ? { ...current, job: result } : current);
-    } catch (err: any) { setError(err.message); }
-    finally { setUploading(false); }
+
+  const chooseFile = (chosen: File | null) => {
+    if (running) return;
+    setError(''); setFile(null);
+    if (input.current) input.current.value = '';
+    if (!chosen) return;
+    if (!/\.csv$/i.test(chosen.name)) { setError('Elige un archivo con extensión .csv.'); return; }
+    if (chosen.size > 300 * 1024 * 1024) { setError('El archivo supera los 300 MB. Elige un CSV de hasta 300 MB.'); return; }
+    setFile(chosen);
   };
-  const running = uploading || status?.job?.state === 'running';
-  return <section className="card card-pad stack">
-    <h2>Padrón de RNC (DGII)</h2>
-    <p className="muted">Descarga el padrón en la web de la DGII (Consulta RNC → descargar archivo), descomprímelo y súbelo aquí. Recomendado una vez al mes.</p>
-    <div>{status ? status.available ? 'Disponible' : 'No disponible' : 'Consultando padrón…'}</div>
-    {status?.available && <dl>
-      <dt>Registros</dt><dd>{status.rows.toLocaleString('es-DO')}</dd>
-      <dt>Archivo</dt><dd style={{ overflowWrap: 'anywhere' }}>{status.source_name}</dd>
-      <dt>Fecha de importación</dt><dd>{date(status.imported_at)}</dd>
-    </dl>}
-    <form className="stack" onSubmit={submit}>
-      <label htmlFor="rnc-registry-file">Archivo CSV del padrón</label>
-      <input id="rnc-registry-file" className="input" type="file" accept=".csv" disabled={running} onChange={(event) => setFile(event.target.files?.[0] || null)} />
-      <button className="btn primary" disabled={!file || running || !status}>{uploading ? 'Subiendo…' : running ? 'Importando…' : 'Importar'}</button>
-    </form>
-    <ErrorMessage value={error} />
-    {status?.job && <div role="status" className={status.job.state === 'error' ? 'alert error' : 'muted'}>
-      {status.job.message} {status.job.state !== 'error' && `${status.job.rows_done.toLocaleString('es-DO')} filas.`}
-      {status.job.state === 'ok' && <p>Omitidas: {Object.entries(status.skipped).filter(([key]) => !['duplicates', 'invalid_date'].includes(key)).reduce((sum, [, count]) => sum + count, 0).toLocaleString('es-DO')}. Duplicadas: {status.skipped.duplicates || 0}. Fechas inválidas: {status.skipped.invalid_date || 0}.</p>}
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!file || running) return;
+    setUploading(true); setUploadPercent(0); setError(''); setDragging(false);
+    const xhr = new XMLHttpRequest();
+    upload.current = xhr;
+    xhr.open('POST', '/api/platform/rnc-registry/import');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.upload.onprogress = (event) => setUploadPercent(event.lengthComputable ? Math.round(event.loaded / event.total * 100) : null);
+    const finish = () => { upload.current = null; setUploading(false); setRefresh((value) => value + 1); };
+    xhr.onload = () => {
+      try {
+        const result = JSON.parse(xhr.responseText);
+        if (xhr.status < 200 || xhr.status >= 300) throw new Error(result.error || 'No se pudo importar el padrón.');
+        setStatus((current) => ({ ...(current || { available: false, rows: 0, source_name: null, imported_at: null, skipped: {} }), job: result }));
+        setFile(null);
+        if (input.current) input.current.value = '';
+      } catch (err: any) { setError(err instanceof SyntaxError ? 'El servidor devolvió una respuesta inesperada. Consulta el estado antes de reintentar.' : err.message); }
+      finish();
+    };
+    xhr.onerror = () => { setError('No se pudo completar la subida. Revisa tu conexión y consulta el estado antes de reintentar.'); finish(); };
+    xhr.send(file);
+  };
+
+  const importedAt = status?.imported_at ? new Date(status.imported_at).getTime() : NaN;
+  const age = Number.isFinite(importedAt) ? Math.max(0, Date.now() - importedAt) : null;
+  const days = age === null ? null : Math.floor(age / 86400000);
+  const stale = age === null || age > 35 * 86400000;
+  const badge = running ? ['blue with-dot', 'Importando…'] : !status ? ['gray', 'Consultando…'] : !status.available ? ['gray', 'Sin padrón'] : stale ? ['warning', 'Conviene actualizar'] : ['green', 'Actualizado'];
+  const total = status?.rows || 800000;
+  const rowsDone = status?.job?.rows_done || 0;
+  const omitted = Object.entries(status?.skipped || {}).filter(([key]) => !['duplicates', 'invalid_date'].includes(key)).reduce((sum, [, count]) => sum + count, 0);
+  const format = (value: number) => value.toLocaleString('es-DO');
+
+  return <section className="card card-pad stack rnc-registry-card" aria-labelledby="rnc-registry-title">
+    <div className="rnc-registry-header">
+      <h2 id="rnc-registry-title"><Database size={22} aria-hidden="true" />Padrón de RNC (DGII)</h2>
+      <span className={`badge ${badge[0]}`}>{badge[1]}</span>
+    </div>
+    <p className="muted">Autocompleta la razón social al escribir un RNC en el registro, Configuración y Contactos.</p>
+    {status?.available && <div className="rnc-registry-kpis">
+      <div className="kpi"><span className="muted">Registros</span><strong>{format(status.rows)}</strong></div>
+      <div className="kpi"><span className="muted">Archivo</span><strong className="rnc-registry-filename" title={status.source_name || undefined}>{status.source_name || '—'}</strong></div>
+      <div className="kpi"><span className="muted">Última importación</span><strong>{date(status.imported_at)}</strong><span className="muted small">{days === null ? 'Fecha no disponible' : `hace ${days} días`}</span></div>
     </div>}
+    <form className="stack" onSubmit={submit}>
+      <label className={`rnc-registry-dropzone${dragging ? ' rnc-registry-dragging' : ''}`} aria-disabled={running}
+        onDragOver={(event) => { event.preventDefault(); if (!running) setDragging(true); }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length > 1) { if (!running) { chooseFile(null); setError('Elige un solo archivo CSV.'); } } else chooseFile(event.dataTransfer.files[0] || null); }}>
+        <input ref={input} id="rnc-registry-file" className="sr-only" type="file" accept=".csv" disabled={running} aria-describedby="rnc-registry-file-hint" onChange={(event) => chooseFile(event.target.files?.[0] || null)} />
+        <UploadCloud size={28} aria-hidden="true" />
+        <span>Arrastra aquí el CSV del padrón o haz clic para elegirlo</span>
+        <span id="rnc-registry-file-hint" className="muted small">Solo .csv · hasta 300 MB</span>
+      </label>
+      {file && <div className="rnc-registry-selected">
+        <FileText size={20} aria-hidden="true" />
+        <div><strong className="rnc-registry-filename" title={file.name}>{file.name}</strong><span className="muted small">{(file.size / 1024 / 1024).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB</span></div>
+        <button type="button" className="btn" disabled={running} onClick={() => chooseFile(null)}><X size={16} aria-hidden="true" />Quitar</button>
+      </div>}
+      <div className="rnc-registry-actions"><button className="btn primary" disabled={!file || running || !status}>Importar padrón</button></div>
+    </form>
+    <div className="rnc-registry-progress" aria-live="polite" aria-atomic="true">
+      {running && <><p>{uploading ? `Subiendo…${uploadPercent === null ? '' : ` ${uploadPercent} %`}` : `Importando… ${format(rowsDone)} de ~${format(total)} registros`}</p>
+        <progress aria-label={uploading ? 'Progreso de subida' : 'Progreso de importación'} max={uploading ? 100 : total} value={uploading ? uploadPercent ?? undefined : Math.min(rowsDone, total)} /></>}
+    </div>
+    <ErrorMessage value={error || loadError || (!running && status?.job?.state === 'error' ? status.job.message : '')} />
+    {!running && !error && status?.job?.state === 'ok' && <div className="alert success" role="status">
+      <div className="rnc-registry-result"><CheckCircle2 size={20} aria-hidden="true" /><strong>Importación completada · {format(rowsDone)} registros</strong></div>
+      <p className="muted small">{format(omitted)} identificaciones inválidas omitidas · {format(status.skipped.invalid_date || 0)} fechas inválidas guardadas sin fecha · {format(status.skipped.duplicates || 0)} duplicadas</p>
+    </div>}
+    <details className="rnc-registry-help"><summary>¿Cómo obtener el archivo?</summary><ol>
+      <li>En la web de la DGII, Consulta RNC → descargar el padrón.</li><li>Descomprimir el .zip.</li><li>Subir el .csv aquí.</li>
+    </ol><p className="muted small">Recomendado una vez al mes</p></details>
   </section>;
 }
 

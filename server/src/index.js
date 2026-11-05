@@ -62,6 +62,7 @@ import { securityEvent } from './security-log.js';
 import { defaultsFingerprint, runDefaultBootstrap } from './startup-defaults.js';
 import { startWalMaintenance } from './wal-maintenance.js';
 import { dbPath } from './db.js';
+import { siteHosts } from './site-hosts.js';
 
 assertProductionConfiguration();
 runMigrations({ db, backupDir: BACKUP_DIR });
@@ -94,6 +95,7 @@ app.use((req, res, next) => {
   if (process.env.NODE_ENV === 'production' && req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
+app.use(siteHosts());
 app.use(cors({ origin(origin, callback) {
   if (!origin || origins.includes(origin)) return callback(null, true);
   return callback(null, false);
