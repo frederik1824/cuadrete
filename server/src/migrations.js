@@ -463,6 +463,44 @@ CREATE INDEX IF NOT EXISTS idx_service_order_items ON service_order_items(order_
       PRIMARY KEY (company_id, module_key)
     );`);
   } },
+  { id: 14, name: 'projects', up(db) {
+    db.exec(`CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      code TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
+      contact_id INTEGER REFERENCES contacts(id), manager_user_id INTEGER REFERENCES users(id),
+      start_date TEXT, end_date TEXT, end_date_actual TEXT,
+      status TEXT NOT NULL DEFAULT 'planning' CHECK(status IN ('planning','active','on_hold','completed','canceled')),
+      cost_center_id INTEGER NOT NULL REFERENCES cost_centers(id),
+      current_version_id INTEGER, archived_at TEXT, created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(company_id, code), UNIQUE(cost_center_id));
+    CREATE INDEX IF NOT EXISTS idx_projects_company ON projects(company_id, status);
+    CREATE TABLE IF NOT EXISTS project_budget_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      project_id INTEGER NOT NULL REFERENCES projects(id), version_no INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','approved','superseded')),
+      label TEXT, reason TEXT, total_cost REAL NOT NULL DEFAULT 0, total_price REAL NOT NULL DEFAULT 0,
+      approved_by INTEGER REFERENCES users(id), approved_at TEXT, created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(project_id, version_no));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_one_draft ON project_budget_versions(project_id) WHERE status='draft';
+    CREATE INDEX IF NOT EXISTS idx_budget_versions_company ON project_budget_versions(company_id, project_id);
+    CREATE TABLE IF NOT EXISTS project_budget_chapters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      version_id INTEGER NOT NULL REFERENCES project_budget_versions(id), code TEXT NOT NULL, name TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS idx_budget_chapters ON project_budget_chapters(company_id, version_id);
+    CREATE TABLE IF NOT EXISTS project_budget_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      version_id INTEGER NOT NULL REFERENCES project_budget_versions(id), chapter_id INTEGER NOT NULL REFERENCES project_budget_chapters(id),
+      line_key TEXT NOT NULL, code TEXT NOT NULL, description TEXT NOT NULL, unit TEXT NOT NULL,
+      quantity REAL NOT NULL CHECK(quantity > 0), unit_cost REAL NOT NULL CHECK(unit_cost >= 0), unit_price REAL NOT NULL CHECK(unit_price >= 0),
+      total_cost REAL NOT NULL, total_price REAL NOT NULL, sort INTEGER NOT NULL DEFAULT 0, UNIQUE(version_id, line_key));
+    CREATE INDEX IF NOT EXISTS idx_budget_lines ON project_budget_lines(company_id, version_id);
+    CREATE TABLE IF NOT EXISTS project_progress (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL REFERENCES companies(id),
+      project_id INTEGER NOT NULL REFERENCES projects(id), line_key TEXT NOT NULL, date TEXT NOT NULL,
+      physical_pct REAL NOT NULL CHECK(physical_pct >= 0 AND physical_pct <= 100), note TEXT,
+      created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_project_progress ON project_progress(company_id, project_id, line_key, date);`);
+  } },
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.id ?? 0;
 

@@ -943,5 +943,10 @@
     "file": "routes/platform-retention.js",
     "sql": "UPDATE retention_tasks SET status=?, closed_at=?, note=COALESCE(NULLIF(?, ''), note) WHERE id=?",
     "reason": "plataforma/seguridad"
+  },
+  {
+    "file": "routes/catalog.js",
+    "sql": "SELECT 1 FROM projects WHERE cost_center_id=?",
+    "reason": "ayudante interno con id ya validado"
   }
 ]

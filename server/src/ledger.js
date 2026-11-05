@@ -100,6 +100,8 @@ CREATE INDEX IF NOT EXISTS idx_journal_lines_account_entry ON journal_lines(acco
 `);
 ensurePmD1JournalLineIndex();
 addColumn('journal_lines', 'cost_center_id', 'INTEGER');
+// Resumen de proyectos (NM3): costo real por centro de costo.
+db.exec('CREATE INDEX IF NOT EXISTS idx_journal_lines_cost_center ON journal_lines(cost_center_id) WHERE cost_center_id IS NOT NULL');
 
 // Columnas de enlace contable en tablas existentes (migración idempotente)
 for (const [table, col, def] of [

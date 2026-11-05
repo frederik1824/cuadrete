@@ -9,6 +9,7 @@ import {
 import { assertPeriodOpen, post } from '../ledger.js';
 import { listHardCap, parsePaging, setPageHeaders, setTruncatedHeaders } from '../pagination.js';
 import { idempotent } from '../idempotency.js';
+import { assertCostCenterOpen } from './projects.js';
 
 export const money = Router();
 
@@ -269,6 +270,7 @@ export function createPayment(cid, userId, dir, b) {
     total = round2(total);
     if (b.cost_center_id && !get('SELECT 1 FROM cost_centers WHERE id=? AND company_id=?', b.cost_center_id, cid))
       throw new HttpError(400, 'Centro de costo inválido.');
+    assertCostCenterOpen(cid, b.cost_center_id);
     const template = resolveTemplate(cid, dir === 'in' ? 'payment_in' : 'payment_out');
     const number = takeNumber(cid, template, date);
     const pid = insert('payments', {

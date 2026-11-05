@@ -2,6 +2,7 @@ import { boundedAuditPayload, docSnapshot, derivedSnapshot } from '../audit-snap
 import { syncInvoicePoints } from '../loyalty-ledger.js';
 import { reviewPaymentReport } from '../payment-report-review.js';
 import { Router } from 'express';
+import { assertCostCenterOpen } from './projects.js';
 import { recordActivity, touchActivity } from '../analytics/events.js';
 import { all, get, insert, run, tx } from '../db.js';
 import { auditLog } from '../audit-log.js';
@@ -196,7 +197,7 @@ function checkRef(cid, table, id, label) {
   return id || null;
 }
 
-function validateBody(cid, type, b) {
+function validateBody(cid, type, b, previousCostCenterId = null) {
   if (['credit_note', 'sales_debit_note'].includes(type) && b.related_id && get('SELECT opening_batch_id FROM sales_docs WHERE company_id=? AND id=?', cid, b.related_id)?.opening_batch_id)
     throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
   const contact = get('SELECT * FROM contacts WHERE id=? AND company_id=?', b.contact_id, cid);
@@ -226,6 +227,7 @@ function validateBody(cid, type, b) {
     price_list_id: checkRef(cid, 'price_lists', b.price_list_id, 'Lista de precios'),
     cost_center_id: checkRef(cid, 'cost_centers', b.cost_center_id, 'Centro de costo'),
   };
+  assertCostCenterOpen(cid, extra.cost_center_id, previousCostCenterId);
   return { contact, date, calc, related, extra, ret };
 }
 
@@ -353,7 +355,7 @@ sales.put('/:type/:id', h((req, res) => {
        UNION SELECT 1 FROM advance_applications WHERE sales_doc_id=?
        UNION SELECT 1 FROM sales_docs WHERE related_id=? AND doc_type IN ('credit_note','sales_debit_note') AND status<>'void'`, doc.id, doc.id, doc.id);
     if (hasPayments) throw new HttpError(400, 'El documento tiene pagos o notas de crédito asociadas; anúlalos antes de editar.');
-    const { contact, date, calc, related, extra, ret } = validateBody(req.cid, type, b);
+    const { contact, date, calc, related, extra, ret } = validateBody(req.cid, type, b, doc.cost_center_id);
     const existingRemissions = type === 'invoice' ? all('SELECT remission_id FROM sales_invoice_remissions WHERE invoice_id=?', doc.id).map((r) => r.remission_id) : [];
     const requestedIds = type === 'invoice' && Array.isArray(b.remission_ids) ? b.remission_ids.map(Number) : [];
     const newIds = [...new Set(requestedIds)].filter((x) => !existingRemissions.includes(x));

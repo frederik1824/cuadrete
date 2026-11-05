@@ -1234,6 +1234,7 @@ if (freshDatabase) {
   MIGRATIONS.find((m) => m.id === 11).up(db);
   MIGRATIONS.find((m) => m.id === 12).up(db);
   MIGRATIONS.find((m) => m.id === 13).up(db);
+  MIGRATIONS.find((m) => m.id === 14).up(db);
 }
 
 // Índices de rendimiento (PM-D1). Adicionales al conjunto histórico; todos son no únicos e idempotentes.

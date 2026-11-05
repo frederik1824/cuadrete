@@ -86,7 +86,8 @@ test('aislamiento entre empresas: rutas registradas y accesos por ID/clave forá
   // excluyen la empresa interna y escriben en la bitácora.
   // Incluye las cuatro rutas autenticadas de revisión de reportes de pago del cliente.
   // NM2: GET/PUT /platform/companies/:id/modules exigen requirePlatformAdmin y el PUT queda auditado.
-  assert.equal(withId.length, 200, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
+  // NM3: 11 rutas /projects/:id… exigen requireModule('projects') + permiso y filtran por company_id; aislamiento A/B en projects.test.js.
+  assert.equal(withId.length, 211, `Cambió el inventario de rutas con identificadores (${withId.length}); audítalas y actualiza la cobertura.`);
   assert.ok(ROUTE_EXEMPTIONS.size >= 8, 'Las rutas públicas sensibles tienen exención documentada arriba.');
 
   const a = await register('a');

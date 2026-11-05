@@ -51,6 +51,7 @@ const MODULE_DEFINITIONS: { key: ModuleKey; label: string; desc: string; icon: a
   { key: 'reports', label: 'Centro de Reportes', desc: 'Formatos fiscales DGII 606/607/608, estado de resultados y balances', icon: BarChart2Icon },
   { key: 'ecf', label: 'Facturación Electrónica', desc: 'Emisor electrónico DGII, certificados digitales y comprobantes e-CF', icon: Sparkles },
   { key: 'settings', label: 'Configuración del Sistema', desc: 'Parámetros de empresa, comprobantes NCF, usuarios y perfiles', icon: Shield },
+  { key: 'projects', label: 'Proyectos', desc: 'Proyectos, presupuestos y avance (si el módulo está contratado)', icon: Layers },
 ];
 
 function BarChart2Icon(props: any) {

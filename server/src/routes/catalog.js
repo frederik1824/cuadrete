@@ -1,5 +1,6 @@
 import { boundedAuditPayload, derivedSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
+import { costCenterHasProject } from './projects.js';
 import { all, get, insert, update, run, tx, TAX_TYPES } from '../db.js';
 import { auditLog } from '../audit-log.js';
 import { h, HttpError, pick, hashPassword, addMovement, today, round2, newToken, hashToken } from '../lib.js';
@@ -977,9 +978,13 @@ catalog.put('/price-lists/:id/prices', h((req, res) => {
 }));
 
 // Centros de costo
+const PROJECT_CC = 'Gestiona este centro de costo desde el proyecto.';
 crud('cost-centers', 'cost_centers', ['code', 'name', 'description', 'active'], {
-  inUse: used('SELECT 1 FROM sales_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM purchase_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM payments WHERE cost_center_id=?1',
-    'El centro de costo tiene documentos asociados. Puedes desactivarlo.'),
+  // El centro de costo de un proyecto (NM3) solo se cambia desde el proyecto.
+  beforeSave: (req, _data, id) => { if (costCenterHasProject(req.cid, id)) throw new HttpError(409, PROJECT_CC); },
+  inUse: (id) => (get('SELECT 1 FROM projects WHERE cost_center_id=?', id) ? PROJECT_CC
+    : used('SELECT 1 FROM sales_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM purchase_docs WHERE cost_center_id=?1 UNION SELECT 1 FROM payments WHERE cost_center_id=?1',
+      'El centro de costo tiene documentos asociados. Puedes desactivarlo.')(id)),
 });
 
 // Plantillas de impresión y logo

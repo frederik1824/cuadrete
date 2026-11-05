@@ -1,5 +1,6 @@
 import { boundedAuditPayload, docSnapshot, derivedSnapshot, paymentSnapshot } from '../audit-snapshot.js';
 import { Router } from 'express';
+import { assertCostCenterOpen } from './projects.js';
 import { all, get, insert, run, tx } from '../db.js';
 import { auditLog } from '../audit-log.js';
 import {
@@ -118,7 +119,7 @@ function applyInventory(cid, doc, lines) {
   }
 }
 
-function validate(cid, type, b) {
+function validate(cid, type, b, previousCostCenterId = null) {
   if (['debit_note'].includes(type) && b.related_id && get('SELECT opening_batch_id FROM purchase_docs WHERE company_id=? AND id=?', cid, b.related_id)?.opening_batch_id)
     throw new HttpError(409, 'Los saldos iniciales se corrigen desde Saldos iniciales');
   const contact = type === 'minor_expense' && !b.contact_id
@@ -135,6 +136,7 @@ function validate(cid, type, b) {
   const calc = computeLines(cid, b.lines);
   for (const [t, k, label] of [['warehouses', 'warehouse_id', 'Almacén'], ['cost_centers', 'cost_center_id', 'Centro de costo']])
     if (b[k] && !get(`SELECT 1 FROM ${t} WHERE id=? AND company_id=?`, b[k], cid)) throw new HttpError(400, `${label} inválido.`);
+  assertCostCenterOpen(cid, b.cost_center_id, previousCostCenterId);
   let related = null;
   if (type === 'debit_note') {
     related = get(`SELECT * FROM purchase_docs WHERE id=? AND company_id=? AND doc_type='bill'`, b.related_id, cid);
@@ -219,7 +221,7 @@ purchases.put('/:type/:id', h((req, res) => {
       `SELECT 1 FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.purchase_doc_id=? AND p.status<>'void'
        UNION SELECT 1 FROM purchase_docs WHERE related_id=? AND doc_type='debit_note' AND status<>'void'`, doc.id, doc.id);
     if (busy) throw new HttpError(400, 'El documento tiene pagos o notas débito asociadas; anúlalos antes de editar.');
-    const { contact, ncf, calc, date } = validate(req.cid, type, { ...b, related_id: b.related_id || doc.related_id });
+    const { contact, ncf, calc, date } = validate(req.cid, type, { ...b, related_id: b.related_id || doc.related_id }, doc.cost_center_id);
     if (type === 'minor_expense') throw new HttpError(400, 'Los gastos menores no se editan; anúlalo y regístralo de nuevo.');
     removeMovements(req.cid, type === 'debit_note' ? 'debit_note' : 'purchase', doc.id);
     run('DELETE FROM purchase_doc_lines WHERE doc_id=?', doc.id);

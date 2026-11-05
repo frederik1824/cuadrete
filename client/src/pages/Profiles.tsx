@@ -26,6 +26,7 @@ const MODULES_DEF: ModuleDef[] = [
   { key: 'pos', label: 'Punto de venta (POS)', description: 'Terminal de caja, apertura/cierre de turnos y tickets.', icon: Store },
   { key: 'fixed_assets', label: 'Activos fijos', description: 'Bienes de la empresa, depreciaciones y bajas.', icon: Building },
   { key: 'ecf', label: 'Facturación electrónica', description: 'Emisión y recepción de comprobantes e-CF ante DGII.', icon: FileCheck },
+  { key: 'projects', label: 'Proyectos', description: 'Proyectos, presupuestos y avance (si el módulo está contratado).', icon: Building },
 ];
 
 const empty = () => Object.fromEntries(MODULES_DEF.map((m) => [m.key, 'none']));
