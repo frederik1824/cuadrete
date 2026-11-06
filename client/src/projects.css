@@ -1,52 +1,347 @@
-/* NM3b: proyectos y presupuestos. Solo variables de tema. */
-.projects { min-width: 0; }
-.projects > *, .project-chapter, .project-chapter .table-wrap { min-width: 0; max-width: 100%; }
-.project-chapter .table-wrap { overflow-x: auto; }
-.projects h2 { margin: 0; }
-.project-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.project-kpis .value { font-size: 18px; overflow-wrap: anywhere; }
-.project-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-.project-filters > * { min-width: 200px; }
-.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-.project-card { min-width: 0; }
-.project-card-title { font-size: 16px; overflow-wrap: anywhere; }
-.project-bar { display: grid; gap: 4px; }
-.project-bar-track { height: 8px; border-radius: var(--radius-full); background: var(--line); overflow: hidden; }
-.project-bar-fill { height: 100%; border-radius: inherit; }
-.project-bar-fill.tone-brand { background: var(--brand); }
-.project-bar-fill.tone-success { background: var(--green); }
-.project-bar-fill.tone-warning { background: var(--amber); }
-.project-bar-fill.tone-danger { background: var(--red); }
-.project-alert { display: flex; gap: 6px; align-items: center; color: var(--amber); }
-.project-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.project-figures dt { font-size: 12px; color: var(--muted); }
-.project-figures dd { margin: 0; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
-.project-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.project-form-grid .span2 { grid-column: span 2; }
-.project-form-grid .span3 { grid-column: 1 / -1; }
-.project-budget-head { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(3, auto) minmax(0, 2fr); gap: 16px; align-items: end; }
-.project-chapter { overflow: hidden; }
-.project-chapter-head { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
-.project-chapter-code { width: 80px; }
-.project-lines .input { min-width: 70px; }
-.project-lines td:nth-child(2) .input { min-width: 220px; }
+/* NM3b: Proyectos y Presupuestos - Sistema de Estilos */
+.projects {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.projects > *,
+.project-chapter,
+.project-chapter .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-chapter .table-wrap {
+  overflow-x: auto;
+}
+
+.projects h2,
+.projects h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* KPIs de Proyectos */
+.project-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.project-kpis .card.kpi {
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.project-kpis .label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.project-kpis .value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Filtros y Tabs */
+.project-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.project-filters > * {
+  min-width: 180px;
+}
+
+/* Grid de Tarjetas de Proyectos */
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.project-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.project-card:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.project-card-title {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Barras de Progreso */
+.project-bar {
+  display: grid;
+  gap: 6px;
+}
+
+.project-bar-track {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--slate-100);
+  overflow: hidden;
+}
+
+.project-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+
+.project-bar-fill.tone-brand {
+  background: var(--primary);
+}
+
+.project-bar-fill.tone-success {
+  background: var(--green);
+}
+
+.project-bar-fill.tone-warning {
+  background: var(--amber);
+}
+
+.project-bar-fill.tone-danger {
+  background: var(--red);
+}
+
+.project-alert {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--amber);
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Cifras en Tarjetas */
+.project-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--slate-50);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.project-figures dt {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.project-figures dd {
+  margin: 2px 0 0;
+  font-weight: 750;
+  font-size: 13px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Formulario */
+.project-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.project-form-grid .span2 {
+  grid-column: span 2;
+}
+
+.project-form-grid .span3 {
+  grid-column: 1 / -1;
+}
+
+/* Presupuesto Head */
+.project-budget-head {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(3, auto) minmax(0, 2fr);
+  gap: 16px;
+  align-items: center;
+  border-left: 4px solid var(--primary);
+}
+
+/* Capítulos y Partidas */
+.project-chapter {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.project-chapter-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--slate-50);
+  border-bottom: 1px solid var(--line);
+}
+
+.project-chapter-code {
+  width: 80px;
+  height: 34px;
+}
+
+.project-lines {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.project-lines th {
+  padding: 10px 12px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--slate-50);
+  border-bottom: 1px solid var(--line);
+}
+
+.project-lines td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.project-lines .input {
+  min-width: 70px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.project-lines td:nth-child(2) .input {
+  min-width: 220px;
+}
+
+.project-apu-tag {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  align-items: center;
+}
+
+.project-apu-link {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--primary);
+}
+
+.project-budget-empty ol {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+/* Responsive */
 @media (max-width: 900px) {
-  .project-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .project-budget-head { grid-template-columns: 1fr 1fr; }
+  .project-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .project-budget-head {
+    grid-template-columns: 1fr 1fr;
+  }
 }
+
 @media (max-width: 600px) {
-  .project-kpis, .project-form-grid, .project-figures, .project-budget-head { grid-template-columns: 1fr; }
-  .project-form-grid .span2 { grid-column: auto; }
-  .project-filters > * { min-width: 0; width: 100%; }
-  /* La grilla de partidas pasa a tarjetas apiladas. */
-  .project-lines thead { display: none; }
-  .project-lines tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
-  .project-lines td { display: grid; gap: 2px; padding: 0; border: 0; text-align: left; }
-  .project-lines td::before { content: attr(data-label); font-size: 11px; color: var(--muted); }
-  .project-lines td:nth-child(2) { grid-column: 1 / -1; }
-  .project-lines td:nth-child(2) .input { min-width: 0; }
-  .project-chapter-head { flex-wrap: wrap; }
+  .project-kpis,
+  .project-form-grid,
+  .project-figures,
+  .project-budget-head {
+    grid-template-columns: 1fr;
+  }
+
+  .project-form-grid .span2 {
+    grid-column: auto;
+  }
+
+  .project-filters > * {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .project-lines thead {
+    display: none;
+  }
+
+  .project-lines tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .project-lines td {
+    display: grid;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    min-width: 0 !important;
+  }
+
+  .project-lines td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .project-lines td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .project-lines td:nth-child(2) .input {
+    min-width: 0;
+  }
+
+  .project-chapter-head {
+    flex-wrap: wrap;
+  }
 }
-.project-apu-tag { gap: 6px; margin-top: 4px; align-items: center; }
-.project-apu-link { margin-top: 4px; }
-.project-budget-empty ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
