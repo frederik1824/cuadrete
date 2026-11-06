@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChefHat, Martini, Minus, Plus, Settings2, Trash2, Utensils } from 'lucide-react';
+import { ChefHat, Clock3, Martini, Minus, Plus, Settings2, Trash2, Utensils } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { money, round2 } from '../lib/format';
 import { useCan } from '../lib/permissions';
@@ -12,6 +12,15 @@ import '../hospitality.css';
 // NM6b. El servidor es la fuente de verdad: precios, propina y totales salen de él (vista previa = cobro).
 const KIND_LABEL: Record<string, string> = { restaurant: 'Restaurante', bar: 'Bar' };
 const LINE_STATUS: Record<string, { label: string; badge: string }> = { pending: { label: 'Nueva', badge: 'gray' }, sent: { label: 'Enviada', badge: 'blue' }, void: { label: 'Anulada', badge: 'danger' } };
+
+// SQLite guarda UTC sin sufijo. No se muestra una duración si falta la fecha real.
+function Elapsed({ openedAt }: { openedAt?: string }) {
+  if (!openedAt) return null;
+  const start = Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(openedAt) ? openedAt : `${openedAt.replace(' ', 'T')}Z`);
+  if (!Number.isFinite(start)) return null;
+  const minutes = Math.max(0, Math.floor((Date.now() - start) / 60000));
+  return <span className="hosp-elapsed"><Clock3 size={14} aria-hidden />{minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}</span>;
+}
 
 function Gate({ children }: { children: React.ReactNode }) {
   if (!useModule('hospitality_restaurant', 'hospitality_bar')) return (
@@ -55,7 +64,7 @@ function Home() {
   ].filter(Boolean) as any[];
   return (
     <div className="stack hosp">
-      <PageHeader title="Punto de venta de hostelería" sub="Elige el punto de venta con el que vas a trabajar." />
+      <PageHeader title="Puntos de venta especializados" sub="Elige el punto de venta con el que vas a trabajar." />
       <div className="hosp-cards">
         {cards.map((c) => <Link key={c.to} to={c.to} className="card card-pad hosp-card">{c.icon}<strong>{c.title}</strong><span className="small muted">{c.text}</span></Link>)}
       </div>
@@ -71,10 +80,14 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
   const nav = useNavigate(); const toast = useToast();
   const shift = useShift();
   const [layout, setLayout] = useState<any>(null), [orders, setOrders] = useState<any[]>([]), [error, setError] = useState('');
+  const [selectedArea, setSelectedArea] = useState<number | null>(null);
   const [asking, setAsking] = useState<any>(null), [guests, setGuests] = useState('2'), [tab, setTab] = useState('');
   const load = useCallback(() => Promise.all([api.get('/hospitality/layout'), api.get<any[]>('/hospitality/orders?status=open')])
     .then(([l, o]) => { setLayout(l); setOrders(o.filter((x) => x.kind === kind)); }).catch((e) => setError(e.message)), [kind]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  const areas = (layout?.areas || []).filter((a: any) => a.active && a.tables.some((t: any) => t.active));
+  const tables = areas.flatMap((a: any) => a.tables.filter((t: any) => t.active));
+  const visibleArea = areas.some((a: any) => a.id === selectedArea) ? selectedArea : null;
   if (!hasKind(company, kind)) return <ErrorBox error={`El POS ${KIND_LABEL[kind]} no está contratado.`} />;
   if (shift === undefined) return <Loading />;
   if (!shift) return <NoShift />;
@@ -82,29 +95,45 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
     try { const o = await api.post('/hospitality/orders', { kind, shift_id: shift.id, ...body }); nav(`/hosteleria/cuenta/${o.id}`); } catch (e: any) { toast(e.message, 'error'); load(); }
   };
   return (
-    <div className="stack hosp">
+    <div className={`stack hosp hosp-workspace hosp-floor hosp-${kind}`}>
       <PageHeader title={`POS ${KIND_LABEL[kind]}`} sub={`Turno abierto · ${orders.length} ${orders.length === 1 ? 'cuenta abierta' : 'cuentas abiertas'}`} actions={<Link className="btn" to="/hosteleria">Cambiar de POS</Link>} />
       {error && <ErrorBox error={error} />}
-      {kind === 'bar' && <form className="card card-pad row wrap" onSubmit={(e) => { e.preventDefault(); if (tab.trim()) open({ tab_name: tab.trim() }); }}>
-        <input className="input grow" aria-label="Nombre de la cuenta" placeholder="Nombre de la cuenta (cliente o tarjeta)" value={tab} onChange={(e) => setTab(e.target.value)} maxLength={60} />
-        <button className="btn primary" disabled={!tab.trim()}><Plus size={15} /> Abrir cuenta</button>
+      <div className="hosp-summary" aria-label="Resumen del turno">
+        {kind === 'restaurant' && <><span>Mesas ocupadas <strong>{layout ? tables.filter((t: any) => t.status === 'occupied').length : '—'}</strong></span><span>Mesas libres <strong>{layout ? tables.filter((t: any) => t.status === 'free').length : '—'}</strong></span></>}
+        <span>Cuentas abiertas <strong>{layout ? orders.length : '—'}</strong></span>
+      </div>
+      {kind === 'bar' && <form className="card card-pad hosp-new-tab" onSubmit={(e) => { e.preventDefault(); if (tab.trim()) open({ tab_name: tab.trim() }); }}>
+        <label className="field grow"><span>Nueva cuenta de barra</span><input className="input" aria-label="Nombre de la cuenta" placeholder="Nombre del cliente o tarjeta" value={tab} onChange={(e) => setTab(e.target.value)} maxLength={60} /></label>
+        <button className="btn primary" disabled={!tab.trim()}><Plus size={18} aria-hidden /> Abrir cuenta</button>
       </form>}
-      {orders.length > 0 && <div className="card card-pad stack"><h2>Cuentas abiertas</h2>
+      {(orders.length > 0 || kind === 'bar') && <section className="card card-pad stack hosp-open-accounts"><h2>Cuentas abiertas</h2>
+        {!orders.length && layout && <p className="muted hosp-empty">No hay cuentas abiertas. Escribe un nombre para abrir la primera.</p>}
         <div className="hosp-tabs">{orders.map((o) => (
-          <Link key={o.id} to={`/hosteleria/cuenta/${o.id}`} className="hosp-tab"><strong>{o.table_name || o.tab_name}</strong><span className="small muted">{o.pending_lines} por cobrar · {o.waiter_name || ''}</span></Link>))}</div></div>}
-      {!layout ? <Loading /> : layout.areas.filter((a: any) => a.active && a.tables.some((t: any) => t.active)).map((a: any) => (
-        <section key={a.id} className="card card-pad stack"><h2>{a.name}</h2>
-          <div className="hosp-tables">{a.tables.filter((t: any) => t.active).map((t: any) => (
-            <button key={t.id} type="button" className={`hosp-table ${t.status}`} aria-label={`${t.name}, ${t.status === 'free' ? 'libre' : 'ocupada'}`}
-              onClick={() => (t.order ? nav(`/hosteleria/cuenta/${t.order.id}`) : (setGuests('2'), setAsking(t)))}>
-              <strong>{t.name}</strong><span className="small">{t.status === 'free' ? `${t.seats} asientos` : `${t.order.guests} comensales`}</span>
-              {t.order && <span className="small">{t.order.pending_lines} por cobrar</span>}
-            </button>))}</div></section>))}
-      {layout && !layout.areas.some((a: any) => a.tables.length) && kind === 'restaurant' && <p className="muted">No hay mesas configuradas. Un administrador puede crearlas en <Link to="/hosteleria/configuracion">Salones y mesas</Link>.</p>}
+          <Link key={o.id} to={`/hosteleria/cuenta/${o.id}`} className="hosp-tab">
+            <div className="row between wrap"><strong>{o.table_name || o.tab_name}</strong><span className="badge blue">Abierta</span></div>
+            {o.waiter_name && <span className="small muted">{o.waiter_name}</span>}
+            <div className="hosp-tab-detail"><Elapsed openedAt={o.opened_at} /><span>{o.pending_lines} líneas por cobrar</span></div>
+          </Link>))}</div></section>}
+      {!layout ? <Loading /> : <>
+        {areas.length > 0 && <div className="hosp-cats hosp-areas" role="group" aria-label="Salones">
+          <button className={`btn ${visibleArea === null ? 'primary' : ''}`} aria-pressed={visibleArea === null} onClick={() => setSelectedArea(null)}>Todos los salones</button>
+          {areas.map((a: any) => <button key={a.id} className={`btn ${visibleArea === a.id ? 'primary' : ''}`} aria-pressed={visibleArea === a.id} onClick={() => setSelectedArea(a.id)}>{a.name} <span className="small">{a.tables.filter((t: any) => t.active && t.status === 'occupied').length}/{a.tables.filter((t: any) => t.active).length} ocupadas</span></button>)}
+        </div>}
+        {areas.filter((a: any) => visibleArea === null || a.id === visibleArea).map((a: any) => (
+          <section key={a.id} className="card card-pad stack hosp-room"><h2>{a.name}</h2>
+            <div className="hosp-tables">{a.tables.filter((t: any) => t.active).map((t: any) => (
+              <button key={t.id} type="button" className={`hosp-table ${t.status}`} aria-label={`${t.name}, ${t.status === 'free' ? 'libre' : 'ocupada'}`}
+                onClick={() => (t.order ? nav(`/hosteleria/cuenta/${t.order.id}`) : (setGuests('2'), setAsking(t)))}>
+                <span className="hosp-table-state">{t.status === 'free' ? 'Libre' : 'Ocupada'}</span>
+                <strong>{t.name}</strong><span className="small">{t.status === 'free' ? `${t.seats} asientos` : `${t.order.guests} comensales`}</span>
+                {t.order && <><Elapsed openedAt={orders.find((o) => o.id === t.order.id)?.opened_at} /><span className="hosp-table-balance">{t.order.pending_lines} líneas por cobrar</span></>}
+              </button>))}</div></section>))}
+        {!areas.length && kind === 'restaurant' && <p className="muted hosp-empty">No hay mesas activas. Un administrador puede configurarlas en <Link to="/hosteleria/configuracion">Salones y mesas</Link>.</p>}
+      </>}
       {asking && <Modal title={`Abrir ${asking.name}`} onClose={() => setAsking(null)}>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); const t = asking; setAsking(null); open({ table_id: t.id, guests: Number(guests) || 1 }); }}>
+        <form className="stack hosp-dialog" onSubmit={(e) => { e.preventDefault(); const t = asking; setAsking(null); open({ table_id: t.id, guests: Number(guests) || 1 }); }}>
           <label className="field"><span>Comensales</span><input className="input num" type="number" min={1} max={200} autoFocus value={guests} onChange={(e) => setGuests(e.target.value)} /></label>
-          <div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={() => setAsking(null)}>Cancelar</button><button className="btn primary">Abrir mesa</button></div>
+          <div className="row wrap hosp-pay-actions"><button type="button" className="btn" onClick={() => setAsking(null)}>Cancelar</button><button className="btn primary">Abrir mesa</button></div>
         </form></Modal>}
     </div>
   );
@@ -136,22 +165,23 @@ function OrderScreen() {
   const v = order.version;
   const back = order.kind === 'bar' ? '/hosteleria/bar' : '/hosteleria/restaurante';
   return (
-    <div className="stack hosp">
+    <div className="stack hosp hosp-workspace">
       <PageHeader title={<span className="row wrap">Cuenta de {order.table_name || order.tab_name} <span className={`badge ${isOpen ? 'success' : 'gray'}`}>{isOpen ? 'Abierta' : order.status === 'closed' ? 'Cobrada' : 'Anulada'}</span></span>}
         sub={`${KIND_LABEL[order.kind]} · ${order.guests} ${order.guests === 1 ? 'comensal' : 'comensales'}`} actions={<Link className="btn" to={back}>Volver</Link>} />
       {error && <ErrorBox error={error} />}
-      <div className="hosp-order">
+      <div className={`hosp-order ${!editable ? 'hosp-order-readonly' : ''}`}>
         {editable && <section className="card card-pad stack hosp-menu" aria-label="Menú">
+          <h2>Catálogo</h2>
           <SearchInput value={q} onChange={setQ} placeholder="Buscar producto" aria-label="Buscar producto" />
-          <div className="hosp-cats" role="group" aria-label="Categorías"><button className={`btn sm ${!cat ? 'primary' : ''}`} onClick={() => setCat(null)}>Todos</button>
-            {catalog.categories.map((c: any) => <button key={c.id} className={`btn sm ${cat === c.id ? 'primary' : ''}`} onClick={() => setCat(c.id)}>{c.name}</button>)}</div>
+          <div className="hosp-cats" role="group" aria-label="Categorías"><button className={`btn sm ${!cat ? 'primary' : ''}`} aria-pressed={!cat} onClick={() => setCat(null)}>Todos</button>
+            {catalog.categories.map((c: any) => <button key={c.id} className={`btn sm ${cat === c.id ? 'primary' : ''}`} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.name}</button>)}</div>
           <div className="hosp-items">{items.map((i: any) => (
             <button key={i.id} type="button" className="hosp-item" disabled={busy} onClick={() => act(() => api.post(`/hospitality/orders/${order.id}/lines`, { item_id: i.id, quantity: 1, version: v }))}>
               <strong>{i.name}</strong><span className="small">{money(i.price)}</span></button>))}
             {!items.length && <p className="muted">Sin productos.</p>}</div>
         </section>}
         <section className="card card-pad stack hosp-lines" aria-label="Cuenta">
-          <h2>Pedido</h2>
+          <div className="hosp-order-heading"><h2>Pedido</h2><Elapsed openedAt={order.opened_at} /></div>
           {!order.lines.length ? <p className="muted">Toca un producto del menú para añadirlo.</p> : <ul className="hosp-line-list">{order.lines.map((l: any) => (
             <li key={l.id} className={`hosp-line ${l.status === 'void' ? 'void' : ''}`}>
               <div className="row between wrap"><strong>{l.description}</strong>
@@ -165,6 +195,7 @@ function OrderScreen() {
                 <button className="btn ghost sm" aria-label={`Quitar ${l.description}`} disabled={busy} onClick={() => act(() => api.del(`/hospitality/orders/${order.id}/lines/${l.id}?version=${v}`))}><Trash2 size={15} /></button></div>}
               {editable && !l.bill_id && l.status === 'sent' && <div><button className="btn ghost sm" disabled={busy} onClick={() => { const reason = prompt('Motivo de la anulación (se avisa a cocina)'); if (reason?.trim()) act(() => api.post(`/hospitality/orders/${order.id}/lines/${l.id}/void`, { reason, version: v })); }}>Anular</button></div>}
             </li>))}</ul>}
+          {editable && <p className="small muted hosp-payment-hint">El total, ITBIS y propina legal se muestran al cobrar. Puedes dividir la cuenta seleccionando las líneas.</p>}
           {editable && <div className="row wrap hosp-actions">
             <button className="btn" disabled={busy || !pendingNew} onClick={() => act(async () => { const r = await api.post(`/hospitality/orders/${order.id}/send`, { version: v }, { idempotencyKey: sendKey.current }); sendKey.current = newIdempotencyKey(); toast('Comanda enviada'); return r; })}>Enviar comanda{pendingNew ? ` (${pendingNew})` : ''}</button>
             <button className="btn primary" disabled={busy || !live.length} onClick={() => setPaying(true)}>Cobrar</button>
@@ -186,9 +217,9 @@ function MoveModal({ order, onClose, onDone }: { order: any; onClose: () => void
   const free = (layout?.areas || []).flatMap((a: any) => a.tables.filter((t: any) => t.active && t.status === 'free').map((t: any) => ({ ...t, area: a.name })));
   return (
     <Modal title="Pasar la cuenta a una mesa" onClose={onClose}>
-      {!layout ? <Loading /> : !free.length ? <p className="muted">No hay mesas libres.</p> : <div className="hosp-tables">{free.map((t: any) => (
+      {!layout ? <Loading /> : !free.length ? <p className="muted">No hay mesas libres.</p> : <div className="hosp-tables hosp-dialog">{free.map((t: any) => (
         <button key={t.id} className="hosp-table free" onClick={async () => { try { await api.post(`/hospitality/orders/${order.id}/transfer`, { table_id: t.id, version: order.version }); onDone(); } catch (e: any) { toast(e.message, 'error'); } }}>
-          <strong>{t.name}</strong><span className="small">{t.area}</span></button>))}</div>}
+          <strong>{t.name}</strong><span className="small">{t.area}</span><span className="small">Libre · {t.seats} asientos</span></button>))}</div>}
     </Modal>
   );
 }
@@ -217,9 +248,9 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
   const change = method === 'cash' && tendered && preview ? round2(Number(tendered) - preview.total) : null;
   return (
     <Modal title="Cobrar cuenta" onClose={onClose}>
-      <div className="stack">
+      <div className="stack hosp-dialog hosp-pay">
         {error && <div role="alert"><ErrorBox error={error} /></div>}
-        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}><legend className="small muted">Qué se cobra (divide la cuenta eligiendo líneas)</legend>
+        <fieldset className="stack hosp-pay-lines"><legend className="small muted">Qué se cobra (divide la cuenta eligiendo líneas)</legend>
           {lines.map((l: any) => <label key={l.id} className="row"><input type="checkbox" checked={picked.includes(l.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))} /> {l.description} ×{l.quantity}</label>)}
         </fieldset>
         {preview && <dl className="hosp-totals"><div><dt>Subtotal</dt><dd>{money(preview.subtotal)}</dd></div><div><dt>ITBIS</dt><dd>{money(preview.itbis)}</dd></div>
@@ -231,7 +262,7 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
           {method === 'cash' && <label className="field"><span>Efectivo recibido</span><input className="input num" type="number" min={0} step="any" value={tendered} onChange={(e) => setTendered(e.target.value)} /></label>}
           {change != null && change >= 0 && <div><div className="small muted">Cambio</div><strong>{money(change)}</strong></div>}
         </div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>Cancelar</button>
+        <div className="row wrap hosp-pay-actions"><button className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn primary" disabled={busy || !preview || !picked.length || (waive && !reason.trim())} onClick={pay}>{busy ? 'Cobrando…' : `Cobrar ${preview ? money(preview.total) : ''}`}</button></div>
       </div>
     </Modal>
@@ -249,7 +280,7 @@ function Kitchen() {
     return () => { active = false; clearInterval(t); };
   }, [kind]);
   return (
-    <div className="stack hosp">
+    <div className="stack hosp hosp-workspace hosp-kitchen">
       <PageHeader title="Cocina y barra" sub="Comandas de cuentas abiertas; se actualiza cada 5 segundos." actions={<Link className="btn" to="/hosteleria">Cambiar de POS</Link>} />
       <div className="tabs" role="tablist">{[['', 'Todas'], ['restaurant', 'Restaurante'], ['bar', 'Bar']].map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
       {error && <ErrorBox error={error} />}
@@ -275,7 +306,7 @@ function Setup() {
   const run = async (fn: () => Promise<any>, ok?: string) => { try { await fn(); if (ok) toast(ok); await load(); } catch (e: any) { toast(e.message, 'error'); } };
   if (!layout || !settings) return error ? <ErrorBox error={error} /> : <Loading />;
   return (
-    <div className="stack hosp">
+    <div className="stack hosp hosp-workspace hosp-setup">
       <PageHeader title="Salones y mesas" sub="Solo administradores." actions={<Link className="btn" to="/hosteleria">Volver</Link>} />
       <section className="card card-pad stack"><h2>Propina legal</h2>
         <label className="row"><input type="checkbox" checked={settings.legal_tip} onChange={(e) => run(() => api.put('/hospitality/settings', { legal_tip: e.target.checked }), 'Ajuste guardado')} />

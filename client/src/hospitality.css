@@ -7,7 +7,7 @@
 .hosp-card:hover, .hosp-card:focus-visible { border-color: var(--brand); }
 .hosp-tables, .hosp-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
 .hosp-table, .hosp-tab { display: grid; gap: 2px; align-content: center; justify-items: center; min-height: 84px; padding: 10px; border-radius: var(--radius-lg, 12px);
-  border: 2px solid var(--line); background: var(--surface, #fff); color: inherit; text-decoration: none; cursor: pointer; font: inherit; }
+  border: 2px solid var(--line); background: var(--surface); color: inherit; text-decoration: none; cursor: pointer; font: inherit; }
 .hosp-table.free { border-color: var(--green-border); background: var(--green-bg); color: var(--green); }
 .hosp-table.occupied { border-color: var(--amber-border); background: var(--amber-bg); color: var(--amber); }
 .hosp-table.off { opacity: 0.55; cursor: default; }
@@ -16,7 +16,7 @@
 .hosp-menu, .hosp-lines { min-width: 0; }
 .hosp-cats { display: flex; flex-wrap: wrap; gap: 6px; }
 .hosp-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
-.hosp-item { display: grid; gap: 2px; align-content: center; min-height: 64px; padding: 8px; border-radius: var(--radius-md, 10px); border: 1px solid var(--line); background: var(--surface, #fff); color: inherit; cursor: pointer; font: inherit; text-align: left; }
+.hosp-item { display: grid; gap: 2px; align-content: center; min-height: 64px; padding: 8px; border-radius: var(--radius-md, 10px); border: 1px solid var(--line); background: var(--surface); color: inherit; cursor: pointer; font: inherit; text-align: left; }
 .hosp-item:hover:not(:disabled) { border-color: var(--brand); }
 .hosp-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .hosp-line { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -30,3 +30,92 @@
 .hosp-ticket ul { margin: 0; padding-left: 18px; }
 .hosp-ticket.void { border-color: var(--red-border); background: var(--red-bg); }
 @media (max-width: 900px) { .hosp-order { grid-template-columns: 1fr; } }
+
+/* Superficies operativas: las tarjetas de inicio conservan su presentación. */
+.hosp-workspace { --hosp-free: var(--green); --hosp-occupied: var(--blue); --hosp-due: var(--amber); gap: 20px; }
+.hosp-workspace .page-head { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.hosp-workspace h2 { font-size: 18px; }
+.hosp-summary { display: flex; flex-wrap: wrap; gap: 16px 32px; padding: 20px 24px; border-radius: 12px; background: var(--primary); color: var(--on-brand); }
+.hosp-summary > span { display: flex; align-items: baseline; gap: 12px; }
+.hosp-summary strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.hosp-areas { padding: 6px; background: var(--surface-2); border-radius: 12px; }
+.hosp-areas .btn { white-space: normal; text-align: left; }
+.hosp-workspace .hosp-tables { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 16px; }
+.hosp-workspace .hosp-table { min-height: 176px; gap: 8px; padding: 20px; border-width: 1px; text-align: center; }
+.hosp-workspace .hosp-table > strong { font-size: 23px; line-height: 1.2; }
+.hosp-workspace .hosp-table.free { color: var(--hosp-free); }
+.hosp-workspace .hosp-table.occupied { color: var(--hosp-occupied); background: var(--blue-bg); border-color: var(--blue-border); }
+.hosp-table-state { font-size: 12px; font-weight: 650; }
+.hosp-table-balance { color: var(--hosp-due); background: var(--amber-bg); border: 1px solid var(--amber-border); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+.hosp-elapsed { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hosp-workspace .hosp-tabs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.hosp-workspace .hosp-tab { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 12px; padding: 16px; border-width: 1px; text-align: left; }
+.hosp-tab strong { font-size: 17px; }
+.hosp-tab-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px; color: var(--muted); }
+.hosp-new-tab { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.hosp-new-tab .field { min-width: min(100%, 220px); }
+.hosp-workspace .hosp-order { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 20px; }
+.hosp-workspace .hosp-order-readonly { grid-template-columns: 1fr; }
+.hosp-menu { gap: 18px; }
+.hosp-workspace .hosp-items { grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); gap: 12px; padding: 3px; }
+.hosp-workspace .hosp-item { min-height: 112px; padding: 16px; gap: 16px; align-content: space-between; }
+.hosp-item > span { color: var(--brand); font-weight: 650; font-variant-numeric: tabular-nums; }
+.hosp-lines { border-top: 3px solid var(--brand); }
+.hosp-order-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.hosp-workspace .hosp-line-list { gap: 16px; }
+.hosp-workspace .hosp-line { gap: 10px; padding-bottom: 16px; }
+.hosp-workspace .hosp-line .input { flex-basis: 140px; }
+.hosp-payment-hint { margin: 0; padding: 12px; border-radius: 8px; background: var(--surface-2); }
+.hosp-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hosp-actions .btn { white-space: normal; }
+.hosp-actions .btn:first-child { grid-column: 1 / -1; min-height: 52px; background: var(--primary); color: var(--on-brand); }
+.hosp-dialog { min-width: 0; overflow-wrap: anywhere; }
+.hosp-dialog.hosp-tables { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.hosp-dialog .hosp-table { min-height: 110px; gap: 8px; }
+.hosp-pay-lines { border: 0; padding: 0; margin: 0; gap: 0; }
+.hosp-pay-lines legend { padding-bottom: 12px; }
+.hosp-pay-lines label { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.hosp-pay .hosp-totals { gap: 12px; background: var(--surface-2); padding: 20px; border-radius: 12px; }
+.hosp-totals div { gap: 12px; flex-wrap: wrap; }
+.hosp-totals dd { font-variant-numeric: tabular-nums; }
+.hosp-pay .hosp-totals .total { font-size: 24px; padding-top: 16px; color: var(--brand); }
+.hosp-pay-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 16px; }
+.hosp-ticket { border-top: 3px solid var(--brand); }
+.hosp-ticket > .row { flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.hosp-ticket > .row > strong { font-size: 18px; }
+.hosp-ticket li { padding-block: 6px; }
+.hosp-ticket.void { border-top-color: var(--red); }
+.hosp-setup section { gap: 20px; }
+.hosp-setup .hosp-table { cursor: default; }
+.hosp-empty { padding: 24px 0; margin: 0; }
+.hosp-workspace, .hosp-dialog { overflow-wrap: anywhere; }
+.hosp-workspace :is(.btn, .input, .tabs button), .hosp-dialog :is(.btn, .input), .modal:has(.hosp-dialog) .modal-head .btn { min-height: 44px; }
+.hosp-workspace .btn, .hosp-dialog .btn { min-width: 44px; }
+.hosp-workspace label:has(input[type=checkbox]), .hosp-dialog label:has(input[type=checkbox]) { min-height: 44px; }
+.hosp-workspace input[type=checkbox], .hosp-dialog input[type=checkbox] { accent-color: var(--brand); flex-shrink: 0; }
+.hosp-workspace :is(input, select), .hosp-dialog :is(input, select) { min-width: 0; max-width: 100%; caret-color: var(--brand); }
+.hosp-workspace :is(button, a, input, select):focus-visible, .hosp-dialog :is(button, a, input, select):focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.hosp-workspace :is(.hosp-table, .hosp-tab, .hosp-item):hover:not(:disabled) { border-color: var(--brand); }
+.hosp-workspace button:disabled, .hosp-dialog button:disabled { cursor: not-allowed; opacity: 0.55; }
+.hosp-workspace .hosp-items { scrollbar-color: var(--line-2) var(--surface); }
+@media (max-width: 900px) {
+  .hosp-workspace .hosp-order { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .hosp-workspace .card-pad { padding: 16px; }
+  .hosp-summary { padding: 16px; gap: 12px; }
+  .hosp-summary > span { justify-content: space-between; width: 100%; }
+  .hosp-workspace .hosp-tables { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hosp-workspace .hosp-table { padding: 12px 8px; }
+  .hosp-workspace .hosp-table > strong { font-size: 19px; }
+  .hosp-new-tab > *, .hosp-setup form > *, .hosp-pay > .row > .field { width: 100%; }
+  .hosp-pay-actions .btn { flex: 1 1 100%; }
+  .hosp-areas .btn { width: 100%; justify-content: space-between; }
+  .hosp-workspace .hosp-tickets { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hosp-workspace *, .hosp-dialog * { animation: none !important; transition: none !important; }
+}
+
+.hosp-workspace .hosp-cats .btn { max-width: 100%; white-space: normal; }
+.hosp-dialog .field, .hosp-workspace .page-head > *, .hosp-workspace .row > * { min-width: 0; }
