@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, BadgeCheck, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Download,
   ExternalLink, FileCode2, FileText, KeyRound, Loader2, ShieldCheck,
-  TrendingUp, Upload, X, Zap, ArrowLeft, ArrowRight, RefreshCw, HelpCircle, Building2,
+  Upload, X, Zap, ArrowLeft, ArrowRight, RefreshCw, HelpCircle, Building2,
   Compass, BookOpen, Clock, Lightbulb, CheckCircle2, Info, ArrowUpRight
 } from 'lucide-react';
 import { api, getToken } from '../lib/api';
@@ -179,7 +179,7 @@ const SUBSTEP_GUIDES: Record<string, StepGuideInfo> = {
       'Una vez confirmado el estado "Aceptado", marca la casilla de confirmación abajo para desbloquear las pruebas de simulación.'
     ],
     cuadrateAction: 'Al confirmar la aceptación, CUÁDRATE desbloquea la generación de comprobantes para las pruebas de simulación.',
-    tip: 'El tiempo promedio de validación automática es de 5 a 15 minutos en días y horas hábiles.',
+    tip: 'La DGII puede tardar en reflejar el estado; si aún no aparece, espera y vuelve a consultar.',
     links: [
       { label: 'Consultar Estado en Portal DGII', url: PORTAL_URL, isPrimary: true, hint: 'Revisa que figure con estado Aceptado' }
     ]
@@ -295,7 +295,7 @@ const SUBSTEP_GUIDES: Record<string, StepGuideInfo> = {
       'Copia la **URL de aprobación comercial** y pégala en su casilla correspondiente.',
       'Guarda los cambios en el formulario de la DGII y presiona **Continuar al Siguiente Paso** en CUÁDRATE.'
     ],
-    cuadrateAction: 'Garantiza la recepción de comprobantes electrónicos de tus proveedores y las aprobaciones comerciales de tus clientes.',
+    cuadrateAction: 'Registra las direcciones donde recibirás comprobantes electrónicos de tus proveedores y las aprobaciones comerciales de tus clientes.',
     tip: 'Asegúrate de copiar cada dirección de extremo a extremo sin dejar espacios en blanco.',
     links: [
       { label: 'Configurar URLs en Portal DGII', url: PORTAL_URL, isPrimary: true, hint: 'Paso 12 del portal de certificación' }
@@ -356,7 +356,7 @@ const SUBSTEP_GUIDES: Record<string, StepGuideInfo> = {
       'Cada colaborador debe iniciar sesión con su propia cuenta de OFV para aceptar los roles delegados.',
       'Al completar las asignaciones en la DGII, marca la casilla de confirmación abajo para pasar a la solicitud de NCFs.'
     ],
-    cuadrateAction: 'Garantiza la debida gobernanza y segregación de funciones exigida por la normativa tributaria.',
+    cuadrateAction: 'Esta delegación de roles se hace en la DGII; CUÁDRATE solo te guía en el proceso.',
     tip: 'Ten a mano la tarjeta de códigos o token de seguridad de la OFV para autorizar las delegaciones.',
     links: [
       { label: 'Abrir Oficina Virtual DGII (OFV)', url: 'https://dgii.gov.do/ofv', isPrimary: true, hint: 'Ingresa con la cuenta del Representante Legal' },
@@ -1502,13 +1502,13 @@ function Presentation({ onStart }: { onStart: () => void }) {
           display: 'inline-block',
           marginBottom: 12
         }}>
-          Cumplimiento Ley 32-23 · República Dominicana
+          Facturación electrónica · República Dominicana
         </span>
         <h1 style={{ fontSize: 32, fontWeight: 900, color: '#002d5d', margin: 0, letterSpacing: '-0.02em' }}>
           Habilitación de Facturación Electrónica (e-CF)
         </h1>
         <p style={{ fontSize: 15, color: '#475569', maxWidth: 640, margin: '10px auto 0', lineHeight: 1.5 }}>
-          Te guiamos paso a paso en el proceso de certificación ante la DGII para comenzar a emitir comprobantes fiscales electrónicos de forma ágil, automatizada y con apego al marco de la Ley 32-23.
+          Te guiamos paso a paso en el proceso de certificación ante la DGII para comenzar a emitir comprobantes fiscales electrónicos.
         </p>
       </div>
 
@@ -1563,21 +1563,11 @@ function Presentation({ onStart }: { onStart: () => void }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-            <TrendingUp size={22} color="#10b981" style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <b style={{ fontSize: 14, color: '#1e293b' }}>Incentivos y Deducciones Fiscales</b>
-              <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b', lineHeight: 1.4 }}>
-                Aprovecha los créditos fiscales establecidos en la Ley 32-23 para emisores electrónicos certificados.
-              </p>
-            </div>
-          </div>
-
-          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
             <Zap size={22} color="#0284c7" style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
-              <b style={{ fontSize: 14, color: '#1e293b' }}>Emisión Instantánea y Conexión DGII</b>
+              <b style={{ fontSize: 14, color: '#1e293b' }}>Datos listos para la DGII</b>
               <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b', lineHeight: 1.4 }}>
-                Envío automático de XML, firma digital transparente y generación de código QR en tus facturas.
+                El asistente te entrega las direcciones y los archivos que la DGII solicita en cada etapa.
               </p>
             </div>
           </div>
