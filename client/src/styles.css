@@ -15754,3 +15754,10 @@ html.skin-switching::after {
 
 /* L10: campo bloqueado (p. ej. nombre según la DGII). */
 .input.locked { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+
+/* Asistente e-CF: encabezado compacto en móvil */
+@media (max-width: 768px) {
+  .wz-hdr { padding: 0 12px !important; gap: 8px; }
+  .wz-hdr-rnc, .wz-hdr-portal { display: none !important; }
+  .wz-cols { grid-template-columns: 1fr !important; }
+}

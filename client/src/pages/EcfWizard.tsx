@@ -768,7 +768,7 @@ function CertificateForm({ onSaved }: { onSaved: () => void }) {
         Requerido por la DGII para estampar la firma digital en los archivos XML de postulación y pruebas. Formato admitido: <b>.p12</b> o <b>.pfx</b>.
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <label
           className="btn"
           style={{
@@ -1021,7 +1021,7 @@ function EmisorData({ w }: { w: Wizard }) {
           <h4 style={{ margin: '0 0 12px', fontSize: 14.5, color: '#002d5d', fontWeight: 800 }}>
             1. Datos del Software de Facturación
           </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 120px', gap: 12, marginBottom: 8 }}>
+          <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 120px', gap: 12, marginBottom: 8 }}>
             <CopyField label="Tipo de software" value={w.software.type} />
             <CopyField label="Nombre del software" value={w.software.name} />
             <CopyField label="Versión" value={w.software.version} />
@@ -1035,7 +1035,7 @@ function EmisorData({ w }: { w: Wizard }) {
           <h4 style={{ margin: '0 0 12px', fontSize: 14.5, color: '#002d5d', fontWeight: 800 }}>
             2. Datos del Proveedor Electrónico
           </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
+          <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
             <CopyField label="RNC / Cédula" value={w.provider.rnc} />
             <CopyField label="Razón social" value={w.provider.name} />
           </div>
@@ -1072,7 +1072,7 @@ function TestDataForm({ w, value, onChange }: { w: Wizard; value: any; onChange:
         )
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, maxWidth: 680 }}>
+      <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, maxWidth: 680 }}>
         <div>
           <label style={{ fontSize: 13, fontWeight: 700, display: 'block', marginBottom: 4 }}>
             Nombre del Producto o Servicio: <i style={{ color: '#ef4444' }}>*</i>
@@ -1156,7 +1156,7 @@ function NcfStep({ w, reload }: { w: Wizard; reload: () => void }) {
           Registra cada serie electrónica asignada a tu empresa.
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 160px', gap: 12, marginBottom: 14 }}>
+        <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 140px 160px', gap: 12, marginBottom: 14 }}>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>Tipo de Comprobante:</label>
             <select className="input" value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value })} style={{ width: '100%', height: 40 }}>
@@ -1512,7 +1512,7 @@ function Presentation({ onStart }: { onStart: () => void }) {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
+      <div className="wz-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
         <div className="card card-pad" style={{ borderRadius: 16, border: '1px solid var(--line)', padding: 28, background: '#ffffff' }}>
           <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 800, color: '#002d5d' }}>
             Requisitos previos para comenzar:
@@ -1691,6 +1691,7 @@ export default function EcfWizard() {
     <div className="wz-page" style={{ background: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* BARRA SUPERIOR ELEVADA */}
       <header
+        className="wz-hdr"
         style={{
           position: 'sticky',
           top: 0,
@@ -1719,7 +1720,7 @@ export default function EcfWizard() {
           }}>
             Habilitación e-CF · DGII
           </span>
-          <span className="small muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span className="small muted wz-hdr-rnc" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Building2 size={14} /> RNC: <b>{w.provider.rnc}</b> ({w.provider.name})
           </span>
         </div>
@@ -1740,9 +1741,10 @@ export default function EcfWizard() {
             target="_blank"
             rel="noreferrer"
             className="btn sm"
+            title="Portal Certificación DGII"
             style={{ fontWeight: 700, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <ExternalLink size={13} /> Portal Certificación DGII
+            <ExternalLink size={13} /> <span className="wz-hdr-portal">Portal Certificación DGII</span>
           </a>
 
           {!showIntro && !state.finished_at && state.completed.length > 0 && (
