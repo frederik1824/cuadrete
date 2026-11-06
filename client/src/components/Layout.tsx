@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, BookOpen, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sparkles, Star, Sun, User } from 'lucide-react';
+import { BarChart3, BookOpen, Building2, ChevronDown, ChevronRight, CircleDollarSign, Database, FileText, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sparkles, Star, Sun, User } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { DOC_LABELS, fdate } from '../lib/format';
@@ -365,7 +365,7 @@ export default function Layout() {
           {isPlatform && <div className="platform-side-links">
             {!mini && <div className="nav-domain">Plataforma</div>}
             <NavLink to="/plataforma" end title="Resumen"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Resumen</span></NavLink>
-            <NavLink to="/plataforma/clientes" title="Clientes"><span className="nav-ico"><User size={17} /></span><span className="txt">Clientes</span></NavLink>
+            <NavLink to="/plataforma/clientes" title="Empresas"><span className="nav-ico"><Building2 size={17} /></span><span className="txt">Empresas</span></NavLink>
             <NavLink to="/plataforma/pagos" title="Pagos"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Pagos</span></NavLink>
             <NavLink to="/plataforma/planes" title="Planes"><span className="nav-ico"><Settings size={17} /></span><span className="txt">Planes</span></NavLink>
             <NavLink to="/plataforma/cobros" title="Cobros"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Cobros</span></NavLink>
@@ -407,7 +407,7 @@ export default function Layout() {
                 <div className="platform-side-links">
                   <div className="nav-domain">Plataforma</div>
                   <NavLink to="/plataforma"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Resumen</span></NavLink>
-                  <NavLink to="/plataforma/clientes"><span className="nav-ico"><User size={17} /></span><span className="txt">Clientes</span></NavLink>
+                  <NavLink to="/plataforma/clientes" title="Empresas"><span className="nav-ico"><Building2 size={17} /></span><span className="txt">Empresas</span></NavLink>
                   <NavLink to="/plataforma/pagos"><span className="nav-ico"><CircleDollarSign size={17} /></span><span className="txt">Pagos</span></NavLink>
                   <NavLink to="/plataforma/planes"><span className="nav-ico"><Settings size={17} /></span><span className="txt">Planes</span></NavLink>
                   <NavLink to="/plataforma/inteligencia"><span className="nav-ico"><BarChart3 size={17} /></span><span className="txt">Inteligencia de clientes</span></NavLink>

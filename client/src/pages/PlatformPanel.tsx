@@ -1,10 +1,21 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Database, FileText, UploadCloud, X } from 'lucide-react';
+import { UploadCloud } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Activity, AlertCircle, AlertTriangle, ArrowLeft, Ban, BarChart3, Building2,
+  Calendar, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock, Copy,
+  CreditCard, Database, Download, Eye, FileText, Filter, Mail, Plus,
+  RefreshCw, Search, Settings, ShieldCheck, Star, TrendingUp, User, Users, X,
+} from 'lucide-react';
 import { DataColumn, DataTable } from '../components/DataTable';
 import BackupsPage from './Backups';
 import { api, getToken } from '../lib/api';
+import {
+  Empty, Field, Modal, PageHeader, SearchInput, TableSkeleton, useDebounced, useToast,
+} from '../components/ui';
+import { formatRnc } from '../lib/format';
+import { initials } from '../lib/initials.mjs';
 
 type Plan = {
   id: number;
@@ -62,7 +73,7 @@ function ErrorMessage({ value }: { value: string }) {
 function PlatformNav() {
   return (
     <nav className="row platform-nav" aria-label="Administración de plataforma">
-      <Link className="btn" to="/plataforma/clientes">Clientes</Link>
+      <Link className="btn" to="/plataforma/clientes">Empresas</Link>
       <Link className="btn" to="/plataforma/pagos">Pagos</Link>
       <Link className="btn" to="/plataforma/cobros">Cobros</Link>
       <Link className="btn" to="/plataforma/planes">Planes</Link>
@@ -360,8 +371,11 @@ export function PlatformHealth() {
 }
 
 export function PlatformCompanies() {
+  const toast = useToast();
   const [data, setData] = useState<any>(null);
+  const [overview, setOverview] = useState<any>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [plan, setPlan] = useState('');
   const [status, setStatus] = useState('');
@@ -369,20 +383,60 @@ export function PlatformCompanies() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(25);
   const [sort, setSort] = useState('created_at');
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const debouncedQuery = useDebounced(query, 300);
+
+  const loadOverview = () => {
+    api.get('/platform/overview').then(setOverview).catch(() => {});
+  };
 
   const load = () => {
+    setLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(size) });
-    if (query) params.set('q', query);
+    if (debouncedQuery) params.set('q', debouncedQuery);
     if (plan) params.set('plan', plan);
     if (status) params.set('status', status);
     if (verified) params.set('verified', verified);
-    api.get(`/platform/companies?${params}`).then(setData).catch((err) => setError(err.message));
+    api.get(`/platform/companies?${params}`)
+      .then((res) => {
+        setData(res);
+        setError('');
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
   };
-  useEffect(() => { load(); }, [query, plan, status, verified, page, size]);
+
+  useEffect(() => {
+    loadOverview();
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [debouncedQuery, plan, status, verified, page, size]);
+
+  const copyRnc = (e: React.MouseEvent, row: any) => {
+    e.stopPropagation();
+    if (!row.rnc) return;
+    navigator.clipboard?.writeText(String(row.rnc).replace(/['"]/g, ''));
+    setCopiedId(row.id);
+    setTimeout(() => setCopiedId(null), 1500);
+    toast(`RNC ${row.rnc} copiado al portapapeles`);
+  };
+
+  const clearFilters = () => {
+    setQuery('');
+    setPlan('');
+    setStatus('');
+    setVerified('');
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(query || plan || status || verified);
 
   const exportCsv = async () => {
     const params = new URLSearchParams();
-    if (query) params.set('q', query);
+    if (debouncedQuery) params.set('q', debouncedQuery);
     if (plan) params.set('plan', plan);
     if (status) params.set('status', status);
     if (verified) params.set('verified', verified);
@@ -390,66 +444,386 @@ export function PlatformCompanies() {
       const response = await fetch(`/api/platform/companies.csv?${params}`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!response.ok) throw new Error('No se pudo exportar el CSV.');
+      if (!response.ok) throw new Error('No se pudo exportar el archivo CSV.');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'clientes-plataforma.csv';
+      link.download = `empresas-plataforma-${new Date().toISOString().slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
+      toast('Listado de empresas exportado correctamente en CSV');
     } catch (err: any) {
       setError(err.message);
     }
   };
 
+  const planBadge = (planName?: string) => {
+    const name = (planName || '').toLowerCase();
+    if (name.includes('pro')) return <span className="badge blue font-semibold" style={{ background: '#e0e7ff', color: '#3730a3' }}>{planName}</span>;
+    if (name.includes('adv') || name.includes('avan')) return <span className="badge purple font-semibold">{planName}</span>;
+    if (name.includes('bas') || name.includes('bás')) return <span className="badge cyan font-semibold">{planName}</span>;
+    if (name.includes('cust') || name.includes('pers')) return <span className="badge amber font-semibold">{planName}</span>;
+    return <span className="badge gray font-semibold">{planName || 'Gratuito'}</span>;
+  };
+
+  const statusBadge = (s: string) => {
+    switch (s) {
+      case 'active':
+        return <span className="badge green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><CheckCircle2 size={11} /> Activa</span>;
+      case 'warning':
+        return <span className="badge amber" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Clock size={11} /> Por vencer</span>;
+      case 'exceeded':
+        return <span className="badge orange" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size={11} /> Excedida</span>;
+      case 'readonly':
+        return <span className="badge gray" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>Solo lectura</span>;
+      case 'suspended':
+        return <span className="badge red" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Ban size={11} /> Suspendida</span>;
+      case 'canceled':
+      case 'cancelled':
+        return <span className="badge gray">Cancelada</span>;
+      default:
+        return <span className="badge gray">{statusLabels[s] || s}</span>;
+    }
+  };
+
   const columns: DataColumn<Company>[] = [
-    { key: 'name', label: 'Empresa', render: (row) => <Link to={`/plataforma/clientes/${row.id}`}>{row.name}</Link> },
-    { key: 'rnc', label: 'RNC' },
-    { key: 'email', label: 'Correo' },
-    { key: 'plan_name', label: 'Plan' },
-    { key: 'status', label: 'Estado', render: (row) => <span className="badge blue">{statusLabels[row.status] || row.status}</span> },
-    { key: 'usage', label: 'Consumo acumulado', render: (row) => `${row.usage.invoices} fact. · ${money(row.usage.amount, 'DOP')}` },
-    { key: 'last_activity', label: 'Última actividad', render: (row) => date(row.last_activity) },
-    { key: 'created_at', label: 'Registro', render: (row) => date(row.created_at) },
-    { key: 'email_verified', label: 'Verificado', render: (row) => row.email_verified ? 'Sí' : 'No' },
-    { key: 'user_count', label: 'Usuarios' },
+    {
+      key: 'name',
+      label: 'Empresa / Inquilino',
+      render: (row) => (
+        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <div className="avatar-chip" style={{ width: 34, height: 34, fontSize: 12, borderRadius: 8, flexShrink: 0 }}>
+            {initials(row.name)}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <Link
+              to={`/plataforma/clientes/${row.id}`}
+              style={{ fontWeight: 650, color: '#002d5d', textDecoration: 'none' }}
+              title={`Ver ficha técnica de ${row.name}`}
+            >
+              {row.name}
+            </Link>
+            <div className="row" style={{ gap: 6, alignItems: 'center', fontSize: 11 }}>
+              <span className="mono muted" style={{ fontSize: 10 }}>#{row.id}</span>
+              {row.email_verified ? (
+                <span className="badge-tag green" style={{ fontSize: 9, padding: '0 4px', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  <CheckCircle2 size={9} /> Verificado
+                </span>
+              ) : (
+                <span className="badge-tag gray" style={{ fontSize: 9, padding: '0 4px' }}>
+                  Sin verificar
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'rnc',
+      label: 'RNC / Identificación',
+      render: (row) => row.rnc ? (
+        <div className="row" style={{ gap: 5, alignItems: 'center' }}>
+          <span className="badge-tag contact-id-type" style={{ fontSize: 10, padding: '1px 5px' }}>RNC</span>
+          <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>{formatRnc(row.rnc)}</span>
+          <button
+            type="button"
+            className="btn ghost icon sm btn-copy-chip"
+            style={{ width: 20, height: 20, padding: 0 }}
+            title="Copiar RNC"
+            onClick={(e) => copyRnc(e, row)}
+          >
+            {copiedId === row.id ? <Check size={11} color="var(--green)" /> : <Copy size={11} />}
+          </button>
+        </div>
+      ) : <span className="muted">—</span>,
+    },
+    {
+      key: 'email',
+      label: 'Contacto & Usuarios',
+      render: (row) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 12, color: 'var(--ink)' }}>{row.email || '—'}</span>
+          <span className="muted small" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+            <Users size={11} /> {row.user_count} {row.user_count === 1 ? 'usuario' : 'usuarios'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'plan_name',
+      label: 'Plan',
+      render: (row) => planBadge(row.plan_name),
+    },
+    {
+      key: 'status',
+      label: 'Estado',
+      render: (row) => statusBadge(row.status),
+    },
+    {
+      key: 'usage',
+      label: 'Consumo Acumulado',
+      render: (row) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span className="mono font-semibold" style={{ fontSize: 12, color: '#002d5d' }}>
+            {money(row.usage?.amount, 'DOP')}
+          </span>
+          <span className="muted small" style={{ fontSize: 11 }}>
+            {row.usage?.invoices || 0} {row.usage?.invoices === 1 ? 'factura' : 'facturas'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'last_activity',
+      label: 'Actividad & Registro',
+      render: (row) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11 }}>
+          <span style={{ fontWeight: 550 }} title={`Última actividad: ${date(row.last_activity)}`}>
+            {date(row.last_activity)}
+          </span>
+          <span className="muted" style={{ fontSize: 10 }}>
+            Reg: {date(row.created_at)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      label: 'Acciones',
+      className: 'num',
+      render: (row) => (
+        <div className="row" style={{ gap: 4, justifyContent: 'flex-end', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
+          <Link
+            to={`/plataforma/clientes/${row.id}`}
+            className="btn ghost icon sm"
+            title={`Ver ficha técnica de ${row.name}`}
+            style={{ width: 28, height: 28 }}
+          >
+            <Eye size={15} />
+          </Link>
+          <Link
+            to={`/plataforma/inteligencia/empresas/${row.id}`}
+            className="btn ghost icon sm"
+            title={`Ver métricas de salud e inteligencia de ${row.name}`}
+            style={{ width: 28, height: 28, color: 'var(--brand)' }}
+          >
+            <Activity size={15} />
+          </Link>
+        </div>
+      ),
+    },
   ];
 
+  const totalCompaniesCount = overview?.total_companies ?? data?.total ?? 0;
+  const activeCompaniesCount = overview?.active_companies ?? overview?.by_status?.find((s: any) => s.status === 'active')?.total ?? 0;
+  const warningCompaniesCount = overview?.at_risk?.length ?? overview?.by_status?.find((s: any) => s.status === 'warning' || s.status === 'past_due')?.total ?? 0;
+  const suspendedCompaniesCount = overview?.by_status?.find((s: any) => s.status === 'suspended')?.total ?? 0;
+
   return (
-    <section className="card card-pad">
-      <div className="row between">
-        <div><h1>Clientes</h1><p className="muted">Cuentas, suscripción y consumo acumulado.</p></div>
-        <button className="btn" onClick={exportCsv}>Exportar CSV</button>
+    <section className="platform-page">
+      <PageHeader
+        title="Empresas de la Plataforma"
+        sub="Supervisión multi-inquilino: estados de cuenta, suscripciones activas y consumo acumulado"
+        actions={
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={exportCsv}
+              disabled={!data?.companies?.length}
+              title="Descargar reporte completo en formato CSV"
+            >
+              <Download size={15} /> Exportar CSV
+            </button>
+            <button
+              type="button"
+              className="btn icon"
+              onClick={() => { load(); loadOverview(); }}
+              title="Recargar datos"
+            >
+              <RefreshCw size={15} />
+            </button>
+            <Link className="btn" to="/plataforma/planes" title="Gestionar planes de suscripción">
+              <Settings size={15} /> Planes
+            </Link>
+          </div>
+        }
+      />
+
+      {error && <ErrorMessage value={error} />}
+
+      {/* KPI Cards Interactivas */}
+      <div className="doc-kpis-bar">
+        <div
+          className={`card doc-kpi-card contact-kpi-clickable ${status === '' && !plan ? 'active' : ''}`}
+          onClick={() => { setStatus(''); setPlan(''); setPage(1); }}
+          role="button"
+          tabIndex={0}
+          title="Ver todas las empresas registradas"
+        >
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <span className="doc-kpi-label">Total Empresas</span>
+            <Building2 size={18} className="muted" />
+          </div>
+          <div className="doc-kpi-value mono">{totalCompaniesCount}</div>
+          <div className="doc-kpi-sub muted">Inquilinos en la plataforma</div>
+        </div>
+
+        <div
+          className={`card doc-kpi-card contact-kpi-clickable ${status === 'active' ? 'active' : ''}`}
+          onClick={() => { setStatus('active'); setPage(1); }}
+          role="button"
+          tabIndex={0}
+          title="Filtrar empresas con suscripción activa"
+        >
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <span className="doc-kpi-label">Empresas Activas</span>
+            <CheckCircle2 size={18} style={{ color: 'var(--green)' }} />
+          </div>
+          <div className="doc-kpi-value mono" style={{ color: 'var(--green)' }}>{activeCompaniesCount}</div>
+          <div className="doc-kpi-sub muted">Al día con operaciones activas</div>
+        </div>
+
+        <div
+          className={`card doc-kpi-card contact-kpi-clickable ${status === 'warning' ? 'active' : ''}`}
+          onClick={() => { setStatus('warning'); setPage(1); }}
+          role="button"
+          tabIndex={0}
+          title="Filtrar empresas por vencer o en riesgo"
+        >
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <span className="doc-kpi-label">Por Vencer / Riesgo</span>
+            <Clock size={18} style={{ color: 'var(--amber)' }} />
+          </div>
+          <div className="doc-kpi-value mono" style={{ color: 'var(--amber)' }}>{warningCompaniesCount}</div>
+          <div className="doc-kpi-sub muted">En cortesía o aviso de cobro</div>
+        </div>
+
+        <div
+          className={`card doc-kpi-card contact-kpi-clickable ${status === 'suspended' ? 'active' : ''}`}
+          onClick={() => { setStatus('suspended'); setPage(1); }}
+          role="button"
+          tabIndex={0}
+          title="Filtrar empresas suspendidas por falta de pago"
+        >
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <span className="doc-kpi-label">Suspendidas</span>
+            <AlertTriangle size={18} style={{ color: 'var(--red)' }} />
+          </div>
+          <div className="doc-kpi-value mono" style={{ color: 'var(--red)' }}>{suspendedCompaniesCount}</div>
+          <div className="doc-kpi-sub muted">Acceso suspendido temporalmente</div>
+        </div>
+
+        <div className="card doc-kpi-card">
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <span className="doc-kpi-label">Ingreso Mensual Proyectado</span>
+            <TrendingUp size={18} style={{ color: '#002d5d' }} />
+          </div>
+          <div className="doc-kpi-value mono" style={{ color: '#002d5d' }}>
+            {overview?.expected_monthly_usd ? money(overview.expected_monthly_usd) : '—'}
+          </div>
+          <div className="doc-kpi-sub muted">Base de suscripciones contratadas</div>
+        </div>
       </div>
-      <ErrorMessage value={error} />
-      <form className="platform-filters" onSubmit={(event) => { event.preventDefault(); setPage(1); load(); }}>
-        <label>Buscar<input className="input" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Empresa, RNC o correo" /></label>
-        <label>Plan
-          <select className="input" value={plan} onChange={(event) => setPlan(event.target.value)}>
-            <option value="">Todos</option>
-            <option value="free">Gratis</option><option value="basic">Básico</option>
-            <option value="pro">Profesional</option><option value="advanced">Avanzado</option>
+
+      {/* Barra Unificada de Filtros */}
+      <div className="platform-companies-filters">
+        <div className="platform-companies-search">
+          <SearchInput
+            value={query}
+            onChange={(val) => { setQuery(val); setPage(1); }}
+            placeholder="Buscar por empresa, RNC o correo…"
+            aria-label="Buscar empresas"
+          />
+        </div>
+
+        <div className="platform-filter-select">
+          <select
+            className="input"
+            value={plan}
+            onChange={(e) => { setPlan(e.target.value); setPage(1); }}
+            aria-label="Filtrar por plan"
+          >
+            <option value="">Todos los planes</option>
+            <option value="free">Gratis</option>
+            <option value="basic">Básico</option>
+            <option value="pro">Profesional</option>
+            <option value="advanced">Avanzado</option>
             <option value="custom">Personalizado</option>
           </select>
-        </label>
-        <label>Estado
-          <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">Todos</option>
-            {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </div>
+
+        <div className="platform-filter-select">
+          <select
+            className="input"
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+            aria-label="Filtrar por estado"
+          >
+            <option value="">Todos los estados</option>
+            {Object.entries(statusLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
-        </label>
-        <label>Correo verificado
-          <select className="input" value={verified} onChange={(event) => setVerified(event.target.value)}>
-            <option value="">Todos</option><option value="true">Sí</option><option value="false">No</option>
+        </div>
+
+        <div className="platform-filter-select">
+          <select
+            className="input"
+            value={verified}
+            onChange={(e) => { setVerified(e.target.value); setPage(1); }}
+            aria-label="Filtrar por verificación de correo"
+          >
+            <option value="">Verificación de correo</option>
+            <option value="true">Solo verificados</option>
+            <option value="false">Sin verificar</option>
           </select>
-        </label>
-        <button className="btn primary">Filtrar</button>
-      </form>
-      <DataTable
-        rows={data?.companies || []} columns={columns} total={data?.total || 0}
-        page={page} size={size} sort={sort} dir="desc" loading={!data}
-        onPage={setPage} onSize={setSize} onSort={setSort}
-      />
+        </div>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={clearFilters}
+            title="Restablecer todos los filtros"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            <X size={14} /> Limpiar filtros
+          </button>
+        )}
+      </div>
+
+      {/* Tabla de Datos o Estados de Carga/Vacío */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        {loading && !data ? (
+          <div style={{ padding: 20 }}>
+            <TableSkeleton rows={8} />
+          </div>
+        ) : (data?.companies?.length || 0) === 0 ? (
+          <Empty
+            title="No se encontraron empresas"
+            text={hasActiveFilters ? "No hay empresas que coincidan con los filtros aplicados." : "Aún no hay empresas registradas en la plataforma."}
+            action={hasActiveFilters ? (
+              <button className="btn" onClick={clearFilters}>Limpiar filtros</button>
+            ) : undefined}
+          />
+        ) : (
+          <DataTable
+            rows={data?.companies || []}
+            columns={columns}
+            total={data?.total || 0}
+            page={page}
+            size={size}
+            sort={sort}
+            dir="desc"
+            loading={loading}
+            onPage={setPage}
+            onSize={setSize}
+            onSort={setSort}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -498,23 +872,43 @@ function CompanyModulesCard({ companyId }: { companyId: string }) {
 
 export function PlatformCompanyDetail() {
   const { id } = useParams();
+  const toast = useToast();
   const [data, setData] = useState<any>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [copiedRnc, setCopiedRnc] = useState(false);
 
-  const load = () => api.get(`/platform/companies/${id}`).then(setData).catch((err) => setError(err.message));
+  // Estados para modales de confirmación accesibles
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
+  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
+  const [reactivateModalOpen, setReactivateModalOpen] = useState(false);
+  const [graceModalOpen, setGraceModalOpen] = useState(false);
+  const [graceDays, setGraceDays] = useState(7);
+  const [internalNote, setInternalNote] = useState('');
+
+  const load = () => {
+    api.get(`/platform/companies/${id}`)
+      .then((res) => {
+        setData(res);
+        setInternalNote(res?.company?.notes || '');
+      })
+      .catch((err) => setError(err.message));
+  };
+
   useEffect(() => {
     load();
     api.get('/platform/plans').then(setPlans).catch(() => {});
   }, [id]);
 
-  async function updateSubscription(body: Record<string, unknown>) {
+  async function updateSubscription(body: Record<string, unknown>, successMsg = 'Cambios guardados con éxito.') {
     setError('');
     setNotice('');
     try {
       await api.put(`/platform/companies/${id}/subscription`, body);
-      setNotice('Cambios guardados.');
+      setNotice(successMsg);
+      toast(successMsg);
       load();
     } catch (err: any) {
       setError(err.message);
@@ -525,108 +919,483 @@ export function PlatformCompanyDetail() {
     event.preventDefault();
     if (!confirm('¿Registrar este pago manual?')) return;
     const form = new FormData(event.currentTarget);
+    const body = Object.fromEntries(form);
     try {
-      await api.post(`/platform/companies/${id}/payments`, Object.fromEntries(form));
-      setNotice('Pago registrado.');
+      await api.post(`/platform/companies/${id}/payments`, body);
+      setNotice('Pago manual registrado correctamente.');
+      toast('Pago registrado con éxito.');
+      (event.target as HTMLFormElement).reset();
       load();
     } catch (err: any) {
       setError(err.message);
     }
   }
 
-  if (!data) return <section className="card card-pad"><ErrorMessage value={error} /><p>Cargando ficha…</p></section>;
+  if (!data) {
+    return (
+      <section className="platform-page">
+        <Link to="/plataforma/clientes" className="btn ghost sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <ArrowLeft size={15} /> Volver a Empresas
+        </Link>
+        <ErrorMessage value={error} />
+        <div className="card card-pad">
+          <p className="muted">Cargando expediente de la empresa…</p>
+        </div>
+      </section>
+    );
+  }
+
   const company = data.company;
-  const confirmUpdate = (message: string, body: Record<string, unknown>) => {
-    if (confirm(message)) updateSubscription(body);
+
+  const copyIdentification = () => {
+    if (!company.rnc) return;
+    navigator.clipboard?.writeText(String(company.rnc).replace(/['"]/g, ''));
+    setCopiedRnc(true);
+    setTimeout(() => setCopiedRnc(false), 1500);
+    toast(`RNC ${company.rnc} copiado al portapapeles`);
+  };
+
+  const handlePlanChange = () => {
+    if (selectedPlanId) {
+      updateSubscription({ plan_id: selectedPlanId }, 'Plan de suscripción actualizado.');
+      setPlanModalOpen(false);
+    }
+  };
+
+  const handleSuspend = () => {
+    updateSubscription({ status: 'suspended' }, 'La empresa ha sido suspendida.');
+    setSuspendModalOpen(false);
+  };
+
+  const handleReactivate = () => {
+    updateSubscription({ status: 'active' }, 'La empresa ha sido reactivada.');
+    setReactivateModalOpen(false);
+  };
+
+  const handleExtendGrace = () => {
+    if (graceDays > 0) {
+      const graceUntil = new Date(Date.now() + graceDays * 86400000).toISOString();
+      updateSubscription({ status: 'active', grace_until: graceUntil }, `Se extendieron ${graceDays} días de gracia.`);
+      setGraceModalOpen(false);
+    }
   };
 
   return (
-    <section className="card card-pad">
-      <Link to="/plataforma/clientes">← Clientes</Link>
-      <h1>{company.name}</h1>
+    <section className="platform-page">
+      <div>
+        <Link to="/plataforma/clientes" className="btn ghost sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+          <ArrowLeft size={15} /> Volver al Directorio de Empresas
+        </Link>
+      </div>
+
       <ErrorMessage value={error} />
       {notice && <div className="alert success" role="status">{notice}</div>}
+
+      {/* Hero Card de la Empresa */}
+      <div className="company-hero-card">
+        <div className="row" style={{ gap: 16, alignItems: 'center' }}>
+          <div className="company-hero-avatar">
+            {initials(company.name)}
+          </div>
+          <div>
+            <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0, fontSize: '1.45rem', color: '#002d5d' }}>{company.name}</h1>
+              <span className="badge-tag gray mono">ID #{company.id}</span>
+              {company.status === 'active' ? (
+                <span className="badge green"><CheckCircle2 size={12} /> Activa</span>
+              ) : company.status === 'suspended' ? (
+                <span className="badge red"><Ban size={12} /> Suspendida</span>
+              ) : (
+                <span className="badge amber">{statusLabels[company.status] || company.status}</span>
+              )}
+            </div>
+            <div className="row wrap muted" style={{ gap: 12, marginTop: 6, fontSize: 13 }}>
+              {company.rnc && (
+                <span className="row" style={{ gap: 4, alignItems: 'center' }}>
+                  <strong>RNC:</strong> <span className="mono">{formatRnc(company.rnc)}</span>
+                  <button
+                    type="button"
+                    className="btn ghost icon sm btn-copy-chip"
+                    style={{ width: 18, height: 18, padding: 0 }}
+                    onClick={copyIdentification}
+                    title="Copiar RNC"
+                  >
+                    {copiedRnc ? <Check size={11} color="var(--green)" /> : <Copy size={11} />}
+                  </button>
+                </span>
+              )}
+              <span>·</span>
+              <span><strong>Correo:</strong> {company.email || 'Sin correo registrado'}</span>
+              <span>·</span>
+              <span><strong>Registro:</strong> {date(company.created_at)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 8 }}>
+          <Link
+            to={`/plataforma/inteligencia/empresas/${company.id}`}
+            className="btn"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Activity size={15} /> Salud & Retención
+          </Link>
+        </div>
+      </div>
+
+      {/* Grid de 2 columnas: Datos de Cuenta y Consumo */}
       <div className="platform-grid">
         <article className="card card-pad">
-          <h2>Datos de cuenta</h2>
-          <p>RNC: {company.rnc || '—'}</p><p>Correo: {company.email || '—'}</p>
-          <p>Registro: {date(company.created_at)}</p>
-          <p>Plan: {company.plan_name} · {statusLabels[company.status] || company.status}</p>
-          <p>Vigencia pagada: {date(company.paid_until)}</p>
-          <label>Plan contratado
-            <select className="input" id="plan-select" key={`${company.plan_id}-${plans.length}`} defaultValue={company.plan_id}>
-              {plans.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
-          <button className="btn primary" onClick={() => confirmUpdate('¿Cambiar el plan contratado de esta empresa?', {
-            plan_id: Number((document.getElementById('plan-select') as HTMLSelectElement).value),
-          })}>Cambiar plan</button>
+          <div className="row between" style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Plan y Suscripción</h2>
+            <span className="badge blue font-semibold">{company.plan_name}</span>
+          </div>
+
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="row between">
+              <span className="muted">Estado actual:</span>
+              <strong>{statusLabels[company.status] || company.status}</strong>
+            </div>
+            <div className="row between">
+              <span className="muted">Vigencia pagada:</span>
+              <strong className="mono">{date(company.paid_until)}</strong>
+            </div>
+            {company.grace_until && (
+              <div className="row between">
+                <span className="muted">Período de gracia:</span>
+                <strong className="mono" style={{ color: 'var(--amber)' }}>{date(company.grace_until)}</strong>
+              </div>
+            )}
+
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                Cambiar plan contratado
+              </label>
+              <div className="row" style={{ gap: 8 }}>
+                <select
+                  className="input"
+                  defaultValue={company.plan_id}
+                  onChange={(e) => setSelectedPlanId(Number(e.target.value))}
+                  style={{ flex: 1 }}
+                >
+                  {plans.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name} ({item.price_usd ? `${money(item.price_usd)} USD/mes` : 'Gratuito'})</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    const select = document.querySelector('select') as HTMLSelectElement;
+                    if (!selectedPlanId) setSelectedPlanId(company.plan_id);
+                    setPlanModalOpen(true);
+                  }}
+                >
+                  Cambiar
+                </button>
+              </div>
+            </div>
+          </div>
         </article>
+
         <article className="card card-pad">
-          <h2>Consumo acumulado</h2>
-          <p>Desde {date(company.cycle.start)} · sin reinicio mensual</p>
-          <p>{company.usage.invoices} facturas · {money(company.usage.amount, 'DOP')}</p>
-          <label>Facturas<progress className="plan-progress" max="100" value={company.percent.invoices} /></label>
-          <label>Monto<progress className="plan-progress" max="100" value={company.percent.amount} /></label>
-          <p>{company.max_invoices ?? 'Sin tope'} facturas · {company.max_amount == null ? 'Sin tope' : money(company.max_amount, 'DOP')}</p>
+          <div className="row between" style={{ marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Consumo del Ciclo</h2>
+            <span className="muted small">Desde {date(company.cycle?.start)}</span>
+          </div>
+
+          <div className="stack" style={{ gap: 14 }}>
+            <div>
+              <div className="row between" style={{ marginBottom: 4, fontSize: 13 }}>
+                <span>Facturas Emitidas</span>
+                <span className="mono font-semibold">{company.usage?.invoices || 0} / {company.max_invoices ?? 'Ilimitadas'}</span>
+              </div>
+              <progress className="plan-progress" max="100" value={company.percent?.invoices || 0} style={{ width: '100%' }} />
+            </div>
+
+            <div>
+              <div className="row between" style={{ marginBottom: 4, fontSize: 13 }}>
+                <span>Monto Facturado</span>
+                <span className="mono font-semibold">{money(company.usage?.amount, 'DOP')} / {company.max_amount == null ? 'Ilimitado' : money(company.max_amount, 'DOP')}</span>
+              </div>
+              <progress className="plan-progress" max="100" value={company.percent?.amount || 0} style={{ width: '100%' }} />
+            </div>
+
+            <div className="row between muted small" style={{ paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+              <span>Usuarios activos:</span>
+              <strong style={{ color: 'var(--ink)' }}>{data.users?.length || 0} usuarios</strong>
+            </div>
+          </div>
         </article>
       </div>
+
+      {/* Acciones de Suscripción & Notas */}
       <article className="card card-pad">
-        <h2>Acciones de suscripción</h2>
-        <div className="row platform-actions">
-          <button className="btn" onClick={() => confirmUpdate('¿Suspender esta empresa?', { status: 'suspended' })}>Suspender</button>
-          <button className="btn" onClick={() => confirmUpdate('¿Reactivar esta empresa?', { status: 'active' })}>Reactivar</button>
-          <button className="btn" onClick={() => {
-            const days = Number(prompt('Días de gracia adicionales', '7'));
-            if (days > 0) updateSubscription({ status: 'active', grace_until: new Date(Date.now() + days * 86400000).toISOString() });
-          }}>Extender gracia</button>
+        <h2 style={{ marginBottom: 12 }}>Acciones Operativas de Suscripción</h2>
+        <div className="row platform-actions" style={{ gap: 8, marginBottom: 16 }}>
+          {company.status === 'suspended' ? (
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => setReactivateModalOpen(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <CheckCircle2 size={15} /> Reactivar Empresa
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => setSuspendModalOpen(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Ban size={15} /> Suspender Empresa
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setGraceModalOpen(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Clock size={15} /> Extender Días de Gracia
+          </button>
         </div>
-        <label>Nota interna<textarea id="company-note" className="input" defaultValue={company.notes || ''} /></label>
-        <button className="btn" onClick={() => confirmUpdate('¿Guardar esta nota interna?', {
-          notes: (document.getElementById('company-note') as HTMLTextAreaElement).value,
-        })}>Guardar nota</button>
+
+        <div style={{ paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+            Nota Interna de Administración
+          </label>
+          <textarea
+            className="input"
+            rows={3}
+            value={internalNote}
+            onChange={(e) => setInternalNote(e.target.value)}
+            placeholder="Comentarios internos del equipo de soporte sobre esta cuenta…"
+            style={{ width: '100%', marginBottom: 10 }}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => updateSubscription({ notes: internalNote }, 'Nota interna guardada con éxito.')}
+          >
+            Guardar nota interna
+          </button>
+        </div>
       </article>
       <CompanyModulesCard companyId={String(id)} />
+
+      {/* Registrar Pago Manual */}
       <article className="card card-pad">
-        <h2>Registrar pago</h2>
-        <form className="platform-filters" onSubmit={recordPayment}>
-          <label>Monto USD<input className="input" name="amount_usd" type="number" min="0" step="0.01" required /></label>
-          <label>Fecha<input className="input" name="paid_at" type="date" required /></label>
-          <label>Referencia<input className="input" name="reference" /></label>
-          <label>Nota<input className="input" name="note" /></label>
-          <button className="btn primary">Registrar pago</button>
+        <div className="row between" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Registrar Pago Manual</h2>
+          <span className="muted small">Aplica crédito y renueva vigencia de suscripción</span>
+        </div>
+        <form className="platform-filters" onSubmit={recordPayment} style={{ margin: 0 }}>
+          <label>
+            Monto USD
+            <input className="input" name="amount_usd" type="number" min="0" step="0.01" placeholder="Ej. 49.00" required />
+          </label>
+          <label>
+            Fecha de Cobro
+            <input className="input" name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
+          </label>
+          <label>
+            Referencia / Transacción
+            <input className="input" name="reference" placeholder="Ej. TRANS-84920" />
+          </label>
+          <label>
+            Nota Explicativa
+            <input className="input" name="note" placeholder="Ej. Pago vía transferencia Banco Popular" />
+          </label>
+          <button className="btn primary" style={{ alignSelf: 'flex-end', height: 38 }}>
+            Registrar pago
+          </button>
         </form>
       </article>
-      <article className="card card-pad">
-        <h2>Usuarios</h2>
-        <div className="table-wrap"><table className="table">
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Perfil</th><th>Activo</th><th>Último acceso</th></tr></thead>
-          <tbody>{data.users.map((user: any) => (
-            <tr key={user.id}><td>{user.name}</td><td>{user.email}</td><td>{user.role}</td>
-              <td>{user.active ? 'Sí' : 'No'}</td><td>{date(user.last_access)}</td></tr>
-          ))}</tbody>
-        </table></div>
+
+      {/* Usuarios del Tenant */}
+      <article className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}>
+          <h2 style={{ margin: 0 }}>Usuarios del Tenant ({data.users?.length || 0})</h2>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Correo Electrónico</th>
+                <th>Rol</th>
+                <th>Estado</th>
+                <th>Último Acceso</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.users?.map((u: any) => (
+                <tr key={u.id}>
+                  <td>
+                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      <div className="avatar-chip" style={{ width: 28, height: 28, fontSize: 11, borderRadius: 6 }}>
+                        {initials(u.name)}
+                      </div>
+                      <span style={{ fontWeight: 600 }}>{u.name}</span>
+                    </div>
+                  </td>
+                  <td>{u.email}</td>
+                  <td><span className="badge gray">{u.role}</span></td>
+                  <td>{u.active ? <span className="badge green">Activo</span> : <span className="badge red">Inactivo</span>}</td>
+                  <td className="muted">{date(u.last_access)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </article>
+
+      {/* Historial de Ciclos y Pagos */}
       <div className="platform-grid">
         <article className="card card-pad">
-          <h2>Historial de ciclos mensuales (anteriores)</h2>
-          {data.subscription_history.map((cycle: any) => (
-            <p className="list-row" key={cycle.id}>{date(cycle.start_date)} – {date(cycle.end_date)} · {cycle.invoices} facturas · {money(cycle.amount, 'DOP')}</p>
-          ))}
+          <h2 style={{ marginBottom: 12 }}>Historial de Ciclos Mensuales</h2>
+          {(!data.subscription_history || data.subscription_history.length === 0) ? (
+            <p className="muted small">No hay ciclos anteriores registrados.</p>
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {data.subscription_history.map((cycle: any) => (
+                <div className="list-row" key={cycle.id}>
+                  <div>
+                    <strong>{date(cycle.start_date)} – {date(cycle.end_date)}</strong>
+                    <div className="muted small">{cycle.invoices} facturas emitidas</div>
+                  </div>
+                  <span className="mono font-semibold" style={{ color: '#002d5d' }}>{money(cycle.amount, 'DOP')}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </article>
+
         <article className="card card-pad">
-          <h2>Pagos</h2>
-          {data.payments.map((payment: any) => (
-            <p className="list-row" key={payment.id}>{date(payment.paid_at)} · {money(payment.amount_usd)} · {payment.reference || 'Sin referencia'}</p>
-          ))}
+          <h2 style={{ marginBottom: 12 }}>Historial de Pagos Recibidos</h2>
+          {(!data.payments || data.payments.length === 0) ? (
+            <p className="muted small">No hay pagos registrados para esta empresa.</p>
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {data.payments.map((payment: any) => (
+                <div className="list-row" key={payment.id}>
+                  <div>
+                    <strong>{date(payment.paid_at)}</strong>
+                    <div className="muted small">{payment.reference || 'Sin referencia'}</div>
+                  </div>
+                  <span className="mono font-semibold" style={{ color: 'var(--green)' }}>{money(payment.amount_usd)} USD</span>
+                </div>
+              ))}
+            </div>
+          )}
         </article>
       </div>
+
+      {/* Tickets de Soporte */}
       <article className="card card-pad">
-        <h2>Tickets</h2>
-        {data.tickets.map((ticket: any) => (
-          <p className="list-row" key={ticket.id}>#{ticket.id} · {ticket.subject} <span className="badge blue">{ticket.status}</span></p>
-        ))}
+        <h2 style={{ marginBottom: 12 }}>Tickets de Soporte ({data.tickets?.length || 0})</h2>
+        {(!data.tickets || data.tickets.length === 0) ? (
+          <p className="muted small">No hay tickets de soporte abiertos para esta empresa.</p>
+        ) : (
+          <div className="stack" style={{ gap: 8 }}>
+            {data.tickets.map((ticket: any) => (
+              <div className="list-row" key={ticket.id}>
+                <span>#{ticket.id} · {ticket.subject}</span>
+                <span className="badge blue">{ticket.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </article>
+
+      {/* Modales Accesibles de Confirmación */}
+      {planModalOpen && (
+        <Modal
+          title="Confirmar Cambio de Plan"
+          onClose={() => setPlanModalOpen(false)}
+          footer={
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setPlanModalOpen(false)}>Cancelar</button>
+              <button type="button" className="btn primary" onClick={handlePlanChange}>Confirmar Cambio</button>
+            </div>
+          }
+        >
+          <p>¿Estás seguro de que deseas cambiar el plan contratado para <strong>{company.name}</strong>?</p>
+          <p className="muted small">Esta acción recalculará los límites de facturación y usuarios del ciclo operativo.</p>
+        </Modal>
+      )}
+
+      {suspendModalOpen && (
+        <Modal
+          title="Suspender Empresa"
+          onClose={() => setSuspendModalOpen(false)}
+          footer={
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setSuspendModalOpen(false)}>Cancelar</button>
+              <button type="button" className="btn danger" onClick={handleSuspend}>Suspender Acceso</button>
+            </div>
+          }
+        >
+          <div className="alert error" style={{ marginBottom: 12 }}>
+            <strong>Atención:</strong> Los usuarios de <strong>{company.name}</strong> no podrán facturar ni acceder a módulos operativos hasta que la cuenta sea reactivada.
+          </div>
+          <p>¿Confirmas la suspensión inmediata de este inquilino?</p>
+        </Modal>
+      )}
+
+      {reactivateModalOpen && (
+        <Modal
+          title="Reactivar Empresa"
+          onClose={() => setReactivateModalOpen(false)}
+          footer={
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setReactivateModalOpen(false)}>Cancelar</button>
+              <button type="button" className="btn primary" onClick={handleReactivate}>Reactivar</button>
+            </div>
+          }
+        >
+          <p>¿Deseas reactivar el acceso completo a la plataforma para <strong>{company.name}</strong>?</p>
+        </Modal>
+      )}
+
+      {graceModalOpen && (
+        <Modal
+          title="Extender Período de Gracia"
+          onClose={() => setGraceModalOpen(false)}
+          footer={
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setGraceModalOpen(false)}>Cancelar</button>
+              <button type="button" className="btn primary" onClick={handleExtendGrace}>Aplicar Días de Gracia</button>
+            </div>
+          }
+        >
+          <p>Selecciona los días adicionales de cortesía para <strong>{company.name}</strong>:</p>
+          <div className="row wrap" style={{ gap: 8, margin: '14px 0' }}>
+            {[7, 14, 30].map((days) => (
+              <button
+                key={days}
+                type="button"
+                className={`btn ${graceDays === days ? 'primary' : ''}`}
+                onClick={() => setGraceDays(days)}
+              >
+                +{days} días
+              </button>
+            ))}
+          </div>
+          <Field label="O ingresa un número de días personalizado">
+            <input
+              className="input"
+              type="number"
+              min="1"
+              max="90"
+              value={graceDays}
+              onChange={(e) => setGraceDays(Math.max(1, Number(e.target.value) || 1))}
+            />
+          </Field>
+        </Modal>
+      )}
     </section>
   );
 }
