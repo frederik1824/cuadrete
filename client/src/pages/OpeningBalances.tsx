@@ -112,6 +112,7 @@ function OpeningScreen({ id }: { id?: string }) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [filter, setFilter] = useState('all');
   const [mode, setMode] = useState('manual');
+  const [showPasteModal, setShowPasteModal] = useState<boolean>(false);
   const [accepted, setAccepted] = useState(false);
   const [createContact, setCreateContact] = useState<number | null>(null);
   const [action, setAction] = useState<any>(null);
@@ -533,6 +534,14 @@ function OpeningScreen({ id }: { id?: string }) {
                     </p>
                   </div>
                   <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn outline"
+                      onClick={() => setShowPasteModal(true)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 650 }}
+                    >
+                      <FileSpreadsheet size={15} /> Pegar desde Excel / CSV
+                    </button>
                     <span style={{ fontSize: 13, fontWeight: 600 }}>Modo:</span>
                     <select className="input" value={mode} onChange={e => setMode(e.target.value)} style={{ width: 'auto' }}>
                       <option value="manual">Ingreso Manual</option>
@@ -1133,6 +1142,151 @@ function OpeningScreen({ id }: { id?: string }) {
           </form>
         </Modal>
       )}
+
+      {/* MODAL IMPORTACIÓN RÁPIDA PEGANDO DESDE EXCEL */}
+      {showPasteModal && (
+        <FastImportModal
+          cutOffDate={date}
+          noun={noun}
+          onClose={() => setShowPasteModal(false)}
+          onImport={(newLines) => {
+            setLines((prev) => [...prev.filter((l) => l.source_reference || l.balance), ...newLines]);
+            setShowPasteModal(false);
+            setIssues([]);
+            setPreview(null);
+            toast(`¡${newLines.length} documentos históricos importados al borrador!`, 'ok');
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function FastImportModal({
+  cutOffDate,
+  noun,
+  onClose,
+  onImport
+}: {
+  cutOffDate: string;
+  noun: string;
+  onClose: () => void;
+  onImport: (newLines: Line[]) => void;
+}) {
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+
+  const handleParse = () => {
+    setErr('');
+    const raw = text.trim();
+    if (!raw) {
+      setErr('Pega los datos de tu hoja de cálculo.');
+      return;
+    }
+    const rows = raw.split(/\r?\n/).filter((r) => r.trim());
+    if (rows.length > 2000) {
+      setErr('Máximo 2.000 filas por pegado.');
+      return;
+    }
+    if (!rows.length) {
+      setErr('No se encontraron filas con datos.');
+      return;
+    }
+
+    const parsed: Line[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const lineText = rows[i].trim();
+      // Solo tabulador (pegado desde Excel) o punto y coma: la coma puede ser separador de miles.
+      const cols = lineText.includes('\t') ? lineText.split('\t') : lineText.split(';');
+
+      const c = cols.map((col) => col.trim().replace(/^["']|["']$/g, ''));
+      if (c.length < 2) continue;
+
+      let ref = c[0];
+      let orig = '';
+      let bal = '';
+      let sDate = cutOffDate;
+      let dDate = cutOffDate;
+
+      const numCols = c.map((v) => {
+        const clean = v.replace(/[^\d.-]/g, '');
+        const n = parseFloat(clean);
+        return isNaN(n) ? null : n;
+      });
+
+      if (c.length >= 5 && /^\d{4}-\d{2}-\d{2}/.test(c[1])) {
+        sDate = c[1];
+        dDate = c[2];
+        orig = String(numCols[3] ?? '');
+        bal = String(numCols[4] ?? numCols[3] ?? '');
+      } else if (c.length >= 3 && numCols[1] !== null && numCols[2] !== null) {
+        orig = String(numCols[1]);
+        bal = String(numCols[2]);
+      } else if (numCols[1] !== null) {
+        orig = String(numCols[1]);
+        bal = String(numCols[1]);
+      }
+
+      if (ref && (orig || bal)) {
+        parsed.push({
+          contact_id: null,
+          source_doc_type: 'factura',
+          source_reference: ref,
+          source_date: sDate,
+          due_date: dDate,
+          original_amount: orig || bal,
+          balance: bal || orig,
+          source_currency: '',
+          source_exchange_rate: '',
+          source_amount: ''
+        });
+      }
+    }
+
+    if (!parsed.length) {
+      setErr('No se pudieron interpretar las filas. Revisa el formato pegado.');
+      return;
+    }
+
+    onImport(parsed);
+  };
+
+  return (
+    <Modal title="Importar Rápido desde Excel / Google Sheets" size="lg" onClose={onClose}>
+      <div className="stack" style={{ gap: 14 }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Copia las filas desde Excel o Google Sheets (Ctrl+C / Cmd+C) y pégalas aquí. Cada fila se transformará en un documento del borrador con fecha de corte ({cutOffDate}).
+        </p>
+        <div style={{ background: 'var(--brand-50, var(--surface-2))', padding: '10px 14px', borderRadius: 8, fontSize: 12 }}>
+          <strong>Columnas detectadas automáticamente:</strong>
+          <div style={{ color: 'var(--muted)', marginTop: 4 }}>
+            <code>Referencia/NCF | Monto Original | Saldo Pendiente</code> o <code>Referencia | Fecha | Vencimiento | Monto | Saldo</code>
+          </div>
+        </div>
+
+        {err && <div role="alert"><ErrorBox error={err} /></div>}
+
+        <label className="field">
+          <span style={{ fontSize: 12, fontWeight: 700 }}>Pegar datos tabulares (Excel, o separados por punto y coma):</span>
+          <textarea
+            className="input"
+            rows={8}
+            placeholder={"B0100000452\t1450000\t1450000\nB0100000980\t380000\t380000\nB0200002144\t195000\t195000"}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12.5 }}
+          />
+        </label>
+
+        <div className="row end" style={{ gap: 10 }}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="btn primary" onClick={handleParse} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Check size={16} /> Importar al Borrador
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

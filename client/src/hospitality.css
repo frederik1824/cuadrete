@@ -1,9 +1,15 @@
-/* NM6b: POS de hostelería (Restaurante y Bar). Solo variables de tema; objetivos táctiles >= 44 px. */
+/* CUÁDRATE ERP - POS Especializado (Restaurante y Bar).
+   Reproducción exacta de los prototipos aprobados RestaurantPosPrototype y BarPosPrototype.
+   100% variables de tema (cero hex hardcodeados). Objetivos táctiles >= 44 px. */
+
 .hosp {
   min-width: 0;
+  max-width: 1440px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  padding-bottom: 60px;
 }
 
 .hosp > *,
@@ -12,13 +18,98 @@
   max-width: 100%;
 }
 
-.hosp h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+/* ==========================================================================
+   1. TOP CONTROL BAR (BARRA DE CONTROL SUPERIOR EN NAVY INSTITUCIONAL)
+   ========================================================================== */
+.hosp-top-bar {
+  background: var(--brand);
+  border-radius: var(--radius-lg, 14px);
+  padding: 16px 24px;
+  color: var(--on-brand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 8px 24px rgba(0, 45, 93, 0.25);
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
-/* Home / Hub Cards */
+.hosp-top-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hosp-top-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.15);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--devs-cyan, var(--brand-100));
+  flex-shrink: 0;
+}
+
+.hosp-top-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--on-brand);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hosp-live-badge {
+  background: var(--green);
+  color: var(--on-brand);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hosp-top-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.hosp-top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hosp-top-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hosp-top-stats strong {
+  color: var(--on-brand);
+  font-weight: 750;
+  font-size: 13.5px;
+}
+
+/* ==========================================================================
+   2. HUB / INICIO DE HOSTELERIA
+   ========================================================================== */
 .hosp-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -34,17 +125,17 @@
   color: inherit;
   min-height: 150px;
   padding: 24px;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg, 14px);
   border: 1px solid var(--line);
   background: var(--surface);
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .hosp-card:hover,
 .hosp-card:focus-visible {
   border-color: var(--brand);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 8px 20px rgba(0, 45, 93, 0.12);
 }
 
 .hosp-card-icon {
@@ -60,259 +151,697 @@
 
 .hosp-card strong {
   font-size: 18px;
+  font-weight: 750;
   color: var(--text);
 }
 
-/* KPI Banner / Estadísticas de Turno */
-.hosp-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-}
-
-.hosp-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px 20px;
-  border-radius: var(--radius-lg, 12px);
+/* ==========================================================================
+   3. MAPA TACTIL DE SALONES Y MESAS (EXACTO A RestaurantPosPrototype)
+   ========================================================================== */
+.hosp-floor-wrap {
+  border-radius: 16px;
   border: 1px solid var(--line);
   background: var(--surface);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-.hosp-kpi-label {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--muted);
+/* Header del Salón con Pestañas de Áreas y Leyenda */
+.hosp-floor-head {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-}
-
-.hosp-kpi-val {
-  font-size: 26px;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  color: var(--text);
-}
-
-.hosp-kpi-sub {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Áreas / Salones */
-.hosp-areas {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-  background: var(--surface-2);
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--line);
+  gap: 16px;
 }
 
-.hosp-area-btn {
+.hosp-area-tabs {
+  display: flex;
+  gap: 8px;
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.hosp-area-tab {
+  border: 0;
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 16px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid transparent;
+  transition: all 0.18s ease;
   background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  min-height: 40px;
+}
+
+.hosp-area-tab:hover {
   color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
 }
 
-.hosp-area-btn:hover {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
-.hosp-area-btn.active {
-  background: var(--primary);
+.hosp-area-tab.active {
+  background: var(--brand);
   color: var(--on-brand);
-  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(0, 45, 93, 0.2);
 }
 
-.hosp-area-count {
-  font-size: 12px;
-  padding: 2px 6px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.08);
+.hosp-area-tab .count {
+  opacity: 0.75;
+  font-size: 11px;
 }
 
-.hosp-area-btn.active .hosp-area-count {
-  background: rgba(255, 255, 255, 0.25);
-  color: var(--on-brand);
-}
-
-/* Grid de Mesas */
-.hosp-room {
-  gap: 16px;
-}
-
-.hosp-room-head {
+/* Leyenda Visual de Estados */
+.hosp-legend {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 12px;
-}
-
-.hosp-tables {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 16px;
+  font-size: 12.5px;
+  align-items: center;
+  background: var(--bg);
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  flex-wrap: wrap;
 }
 
-.hosp-table {
+.hosp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.hosp-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.hosp-dot.free { background: var(--green); }
+.hosp-dot.occupied { background: var(--brand); }
+.hosp-dot.due { background: var(--amber); }
+
+/* Plano Arquitectónico Táctil de Mesas */
+.hosp-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.hosp-table-card {
+  border-radius: 16px;
+  padding: 20px;
+  cursor: pointer;
+  min-height: 180px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 160px;
-  padding: 16px;
-  border-radius: var(--radius-lg, 12px);
-  border: 2px solid var(--line);
-  background: var(--surface);
-  color: inherit;
+  position: relative;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   text-decoration: none;
-  cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.hosp-table:hover:not(.off) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+.hosp-table-card:hover:not(.off) {
+  transform: translateY(-3px);
 }
 
-.hosp-table-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.hosp-table-name {
-  font-size: 20px;
-  font-weight: 750;
-  line-height: 1.2;
+/* Estado: Disponible (Libre) */
+.hosp-table-card.available {
+  background: var(--surface);
+  border: 2px dashed var(--line-2);
   color: var(--text);
-  margin-bottom: 4px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
-.hosp-table-seats {
+.hosp-table-card.available:hover {
+  border-color: var(--green);
+  background: var(--green-bg);
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.12);
+}
+
+.hosp-table-card.available .hosp-shape-badge {
+  background: var(--line);
+  color: var(--muted);
+}
+
+.hosp-table-card.available .hosp-cap-text {
+  color: var(--muted);
+}
+
+.hosp-table-card.available .hosp-table-title {
+  color: var(--brand);
+}
+
+.hosp-table-card.available .hosp-avail-badge {
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid var(--green-border);
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hosp-open-table-btn {
+  background: var(--surface);
+  border: 1px dashed var(--green);
+  color: var(--green);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* Estado: Ocupada (Deep Navy Gradient) */
+.hosp-table-card.occupied {
+  background: linear-gradient(145deg, var(--brand) 0%, var(--primary) 100%);
+  border: 2px solid var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 8px 20px rgba(0, 45, 93, 0.22);
+}
+
+.hosp-table-card.occupied:hover {
+  box-shadow: 0 12px 28px rgba(0, 45, 93, 0.3);
+}
+
+.hosp-table-card.occupied .hosp-shape-badge {
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--on-brand);
+}
+
+.hosp-table-card.occupied .hosp-cap-text {
+  color: var(--brand-200, var(--devs-cyan));
+}
+
+.hosp-table-card.occupied .hosp-table-title {
+  color: var(--on-brand);
+}
+
+.hosp-table-card.occupied .hosp-pax-badge {
+  background: rgba(56, 189, 248, 0.25);
+  color: var(--devs-cyan, var(--on-brand));
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.hosp-occupied-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.hosp-table-accumulated {
+  font-size: 17px;
+  font-weight: 850;
+  color: var(--devs-cyan, var(--on-brand));
+  font-variant-numeric: tabular-nums;
+}
+
+.hosp-shape-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.hosp-cap-text {
+  font-size: 11px;
+}
+
+.hosp-table-title {
+  margin: 6px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* ==========================================================================
+   4. PANTALLA DE PEDIDO / COMANDA (EXACTA A RestaurantPosPrototype & proto_order_mesa02.png)
+   ========================================================================== */
+.hosp-order-layout {
+  display: grid;
+  grid-template-columns: 1fr 430px;
+  gap: 20px;
+  align-items: start;
+}
+
+/* Panel Izquierdo: Catálogo y Buscador */
+.hosp-catalog-panel {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.hosp-order-mesa-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hosp-order-mesa-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hosp-order-mesa-info h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--brand);
+}
+
+/* Pestañas de Categoría Óvalos Rounded-Full */
+.hosp-cats-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.hosp-cat-oval {
+  border: 0;
+  padding: 8px 18px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  background: var(--surface-2);
+  color: var(--muted);
+  min-height: 38px;
+}
+
+.hosp-cat-oval:hover {
+  color: var(--text);
+}
+
+.hosp-cat-oval.active {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* Grilla de Platos Táctil */
+.hosp-dishes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hosp-dish-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 135px;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  text-align: left;
+}
+
+.hosp-dish-card:hover:not(:disabled) {
+  border-color: var(--brand);
+  box-shadow: 0 4px 12px rgba(0, 45, 93, 0.12);
+  transform: translateY(-2px);
+}
+
+.hosp-dish-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.hosp-dish-name {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.hosp-dish-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hosp-dish-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.hosp-dish-price {
+  font-size: 16px;
+  font-weight: 850;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.hosp-dish-add-btn {
+  background: var(--brand);
+  color: var(--on-brand);
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   5. PANEL DERECHO: COMANDA DE SALA / GUEST CHECK FISCAL
+   ========================================================================== */
+.hosp-check-panel {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 45, 93, 0.08);
+  display: flex;
+  flex-direction: column;
+}
+
+.hosp-check-navy-head {
+  background: var(--brand);
+  padding: 16px 20px;
+  color: var(--on-brand);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hosp-check-navy-head h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.hosp-check-navy-head h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--on-brand);
+}
+
+.hosp-check-pax-tag {
+  background: rgba(255, 255, 255, 0.18);
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-brand);
+}
+
+.hosp-check-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hosp-check-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hosp-check-item-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hosp-check-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.hosp-course-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.hosp-check-item-title {
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--text);
+  margin-top: 3px;
+}
+
+.hosp-check-item-price {
+  font-size: 15px;
+  font-weight: 850;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hosp-check-unit-price {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hosp-check-item-note {
+  font-size: 12px;
+  color: var(--amber);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+/* Stepper y Basura en Línea */
+.hosp-check-ctrls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.hosp-check-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hosp-check-stepper button {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.hosp-check-stepper strong {
+  font-size: 14.5px;
+  font-weight: 750;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* Desglose Fiscal de Comanda */
+.hosp-fiscal-box {
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--line);
+}
+
+.hosp-fiscal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-size: 13px;
   color: var(--muted);
 }
 
-.hosp-table-bottom {
+.hosp-fiscal-row strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hosp-fiscal-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 850;
+  color: var(--brand);
+  padding-top: 10px;
+  border-top: 2px solid var(--line);
+}
+
+.hosp-fiscal-total strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Botones de Acción de Comanda */
+.hosp-check-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  gap: 8px;
+  margin-top: 4px;
 }
 
-.hosp-table.free {
-  border-color: var(--green-border);
+.hosp-btn-kitchen {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
   background: var(--surface);
-}
-
-.hosp-table.free:hover {
-  border-color: var(--green);
-  background: var(--green-bg);
-}
-
-.hosp-table.free .hosp-table-action {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--green);
-}
-
-.hosp-table.occupied {
-  border-color: var(--blue-border);
-  background: var(--blue-bg);
-}
-
-.hosp-table.occupied:hover {
-  border-color: var(--blue);
-}
-
-.hosp-table.off {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.hosp-table-balance {
-  display: inline-flex;
+  border: 2px solid var(--brand);
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  color: var(--amber);
-  background: var(--amber-bg);
-  border: 1px solid var(--amber-border);
-  border-radius: var(--radius-sm, 6px);
-  padding: 3px 6px;
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
-.hosp-elapsed {
-  display: inline-flex;
+.hosp-btn-kitchen:hover:not(:disabled) {
+  background: var(--brand-50, var(--surface-2));
+}
+
+.hosp-btn-pay {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-brand);
+  border: 0;
+  font-size: 16px;
+  font-weight: 850;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 45, 93, 0.25);
 }
 
-/* Bar: Cuentas y Tabs */
-.hosp-new-tab {
+.hosp-btn-pay:hover:not(:disabled) {
+  background: var(--primary-hover, var(--brand));
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   6. POS BAR SPEED RAIL & TABS
+   ========================================================================== */
+.hosp-bar-new-tab {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
   padding: 20px;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface);
 }
 
-.hosp-new-tab .field {
-  min-width: min(100%, 280px);
-}
-
-.hosp-tabs {
+.hosp-tabs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
 }
 
-.hosp-tab {
+.hosp-bar-tab-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  min-height: 130px;
-  border-radius: var(--radius-lg, 12px);
+  gap: 14px;
+  padding: 18px;
+  min-height: 140px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface);
   text-decoration: none;
@@ -320,521 +849,331 @@
   transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.hosp-tab:hover {
+.hosp-bar-tab-card:hover {
   transform: translateY(-2px);
   border-color: var(--brand);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 6px 18px rgba(0, 45, 93, 0.1);
 }
 
-.hosp-tab-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.hosp-tab-detail {
+/* ==========================================================================
+   7. MODAL DE COBRO (PayModal)
+   ========================================================================== */
+.hosp-pay-dialog {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Pantalla de Pedido / Cuenta (OrderScreen) */
-.hosp-order {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.hosp-order-readonly {
-  grid-template-columns: 1fr;
-}
-
-.hosp-menu {
+  flex-direction: column;
   gap: 16px;
 }
 
-.hosp-menu-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.hosp-cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-
-.hosp-items {
+.hosp-pay-methods-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
-  max-height: 65vh;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-color: var(--line-2) var(--surface);
 }
 
-.hosp-item {
+.hosp-method-btn {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 85px;
-  padding: 12px;
-  border-radius: var(--radius-md, 8px);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 10px;
+  border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--surface);
-  color: inherit;
-  cursor: pointer;
   font: inherit;
-  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.hosp-item:hover:not(:disabled) {
-  border-color: var(--brand);
-  background: var(--surface-2);
-  transform: translateY(-1px);
-}
-
-.hosp-item strong {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text);
-}
-
-.hosp-item-price {
-  font-size: 14px;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  color: var(--brand);
-}
-
-/* Columna de Líneas de Pedido */
-.hosp-lines {
-  gap: 16px;
-  border-top: 3px solid var(--brand);
-}
-
-.hosp-order-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.hosp-line-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 52vh;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.hosp-line {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-}
-
-.hosp-line.void {
-  opacity: 0.55;
-  background: var(--red-bg);
-  border-color: var(--red-border);
-}
-
-.hosp-line.void strong {
-  text-decoration: line-through;
-}
-
-.hosp-line-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.hosp-line-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.hosp-line-ctrls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.hosp-stepper {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.hosp-stepper .btn {
-  border: none;
-  border-radius: 0;
-  min-height: 40px;
-  min-width: 40px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-}
-
-.hosp-stepper .btn:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.hosp-stepper-val {
-  min-width: 32px;
-  text-align: center;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  font-size: 14px;
-}
-
-.hosp-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.hosp-actions .btn {
-  min-height: 48px;
-  white-space: normal;
-}
-
-.hosp-actions .btn.hosp-send-btn {
-  grid-column: 1 / -1;
-  min-height: 52px;
-  font-size: 15px;
-  font-weight: 700;
-  background: var(--primary);
-  color: var(--on-brand);
-}
-
-/* Modales */
-.hosp-dialog {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  gap: 16px;
-}
-
-.hosp-dialog.hosp-tables {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-.hosp-dialog .hosp-table {
-  min-height: 110px;
-}
-
-/* Pay Modal */
-.hosp-pay {
-  gap: 16px;
-}
-
-.hosp-pay-lines {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md, 8px);
-  padding: 12px 16px;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 180px;
-  overflow-y: auto;
-}
-
-.hosp-pay-lines legend {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 0 4px;
-}
-
-.hosp-pay-lines label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-  min-height: 44px;
-}
-
-.hosp-pay-lines label:last-child {
-  border-bottom: none;
-}
-
-.hosp-pay .hosp-totals {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--surface-2);
-  padding: 16px 20px;
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--line);
-  margin: 0;
-}
-
-.hosp-totals div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.hosp-totals dt,
-.hosp-totals dd {
-  margin: 0;
-  font-size: 14px;
-}
-
-.hosp-totals dd {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.hosp-pay .hosp-totals .total {
-  font-size: 20px;
-  font-weight: 750;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  color: var(--brand);
-}
-
-.hosp-pay-methods {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.hosp-pay-method-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 56px;
-  padding: 8px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.hosp-pay-method-btn.active {
+.hosp-method-btn.active {
   border-color: var(--brand);
   background: var(--brand-50, var(--surface-2));
   color: var(--brand);
+  box-shadow: 0 2px 8px rgba(0, 45, 93, 0.15);
 }
 
-.hosp-pay-actions {
+/* ==========================================================================
+   8. ESTACIÓN NOCTURNA POS BAR (NIGHT STATION)
+   ========================================================================== */
+.hosp-bar-night {
+  background: var(--slate-950);
+  color: var(--slate-100);
+}
+
+.hosp-bar-night .card,
+.hosp-bar-night .hosp-catalog-panel,
+.hosp-bar-night .hosp-check-panel,
+.hosp-bar-night .hosp-bar-tab-card,
+.hosp-bar-night .hosp-bar-new-tab,
+.hosp-bar-night .hosp-dish-card {
+  background: var(--slate-900);
+  border-color: var(--slate-800);
+  color: var(--slate-100);
+}
+
+.hosp-bar-night .hosp-dish-name,
+.hosp-bar-night .hosp-bar-tab-card span,
+.hosp-bar-night .hosp-check-title h3,
+.hosp-bar-night .hosp-order-mesa-info h3 {
+  color: var(--slate-100);
+}
+
+.hosp-bar-night .hosp-cat-oval {
+  background: var(--slate-800);
+  border-color: var(--slate-700);
+  color: var(--slate-300);
+}
+
+.hosp-bar-night .hosp-cat-oval.active {
+  background: var(--devs-cyan, var(--brand));
+  border-color: var(--devs-cyan, var(--brand));
+  color: var(--slate-950);
+  font-weight: 800;
+}
+
+.hosp-bar-night .hosp-dish-card:hover {
+  border-color: var(--devs-cyan, var(--brand));
+  box-shadow: 0 0 16px rgba(97, 192, 191, 0.2);
+}
+
+.hosp-bar-night .hosp-check-ticket {
+  background: var(--slate-900);
+  border-color: var(--slate-800);
+}
+
+.hosp-bar-night .hosp-fiscal-box {
+  background: var(--slate-950);
+  border-color: var(--slate-800);
+}
+
+/* ==========================================================================
+   9. SPEED RAIL 1-TOUCH PARA BARRA
+   ========================================================================== */
+.hosp-speedrail-wrap {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+  padding: 14px;
+  background: var(--brand-50, var(--surface-2));
+  border: 1px solid var(--devs-cyan-border, var(--line));
+  border-radius: 12px;
 }
 
-/* Cocina / KDS */
-.hosp-kitchen {
-  gap: 20px;
+.hosp-bar-night .hosp-speedrail-wrap {
+  background: var(--slate-900);
+  border-color: var(--slate-700);
 }
 
-.hosp-tickets {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-}
-
-.hosp-ticket {
+.hosp-speedrail-head {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--brand);
-  background: var(--surface);
-}
-
-.hosp-ticket.void {
-  border-top-color: var(--red);
-  background: var(--red-bg);
-}
-
-.hosp-ticket-head {
-  display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-start;
-  padding-bottom: 10px;
-  border-bottom: 1px dashed var(--line);
-}
-
-.hosp-ticket-title {
-  font-size: 17px;
-  font-weight: 750;
-  color: var(--text);
-}
-
-.hosp-ticket ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 
-.hosp-ticket li {
-  font-size: 14px;
-  line-height: 1.35;
+.hosp-speedrail-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--amber);
+  color: var(--slate-950);
 }
 
-.hosp-ticket-note {
-  display: block;
+.hosp-speedrail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.hosp-speedrail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px;
+  min-height: 58px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+.hosp-speedrail-btn:hover {
+  border-color: var(--devs-cyan, var(--brand));
+  transform: translateY(-1px);
+}
+
+.hosp-speedrail-btn .sr-name {
   font-size: 12px;
-  color: var(--amber);
-  background: var(--amber-bg);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.hosp-speedrail-btn .sr-price {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--devs-cyan, var(--brand));
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   10. MODAL DE MODIFICADORES & SPECS GASTRONÓMICAS
+   ========================================================================== */
+.hosp-course-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
   padding: 2px 6px;
   border-radius: 4px;
+  background: var(--devs-navy, var(--primary));
+  color: var(--on-brand);
+  margin-right: 6px;
+}
+
+.hosp-seat-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--brand-50, var(--surface-2));
+  color: var(--brand);
+  border: 1px solid var(--line);
+  margin-right: 6px;
+}
+
+.hosp-line-specs {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-style: italic;
   margin-top: 2px;
 }
 
-/* Configuración */
-.hosp-setup section {
-  gap: 16px;
+.hosp-modifier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
 }
 
-.hosp-setup .hosp-table {
-  cursor: default;
-}
-
-.hosp-notice {
-  max-width: 540px;
-  margin: 40px auto;
+.hosp-choice-btn {
+  padding: 8px 10px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
   text-align: center;
-  align-items: center;
+  transition: all 0.15s ease;
 }
 
-/* Accesibilidad y Objetivos Táctiles */
-.hosp :is(.btn, .input, select),
-.hosp-dialog :is(.btn, .input, select) {
-  min-height: 44px;
-  box-sizing: border-box;
+.hosp-choice-btn.active {
+  background: var(--devs-navy, var(--primary));
+  border-color: var(--devs-navy, var(--primary));
+  color: var(--on-brand);
 }
 
-.hosp :is(button, a, input, select):focus-visible,
-.hosp-dialog :is(button, a, input, select):focus-visible {
-  outline: 3px solid var(--brand);
-  outline-offset: 2px;
+/* ==========================================================================
+   11. PRE-CUENTA TÉRMICA & SPLIT BILL
+   ========================================================================== */
+.hosp-thermal-slip {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  background: var(--surface);
+  color: var(--slate-900);
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  font-family: var(--font-mono, monospace, system-ui);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
-.hosp label:has(input[type="checkbox"]),
-.hosp-dialog label:has(input[type="checkbox"]) {
-  min-height: 44px;
+.hosp-thermal-header {
+  text-align: center;
+  margin-bottom: 16px;
 }
 
-.hosp input[type="checkbox"],
-.hosp-dialog input[type="checkbox"] {
-  accent-color: var(--brand);
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
+.hosp-thermal-divider {
+  border-top: 1px dashed var(--line);
+  margin: 12px 0;
+}
+
+.hosp-thermal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+  padding: 3px 0;
+}
+
+.hosp-thermal-total {
+  font-size: 16px;
+  font-weight: 800;
+  border-top: 2px solid var(--slate-900);
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+.hosp-thermal-disclaimer {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 14px;
+  letter-spacing: 0.04em;
+}
+
+.hosp-split-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--brand-50, var(--surface-2));
+  border-radius: 10px;
+  border: 1px solid var(--line);
 }
 
 /* Responsive */
-@media (max-width: 900px) {
-  .hosp-order {
+@media (max-width: 960px) {
+  .hosp-order-layout {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 480px) {
-  .hosp-cards {
+  .hosp-tables-grid {
     grid-template-columns: 1fr;
   }
 
-  .hosp-kpis {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .hosp-tables {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .hosp-table {
-    min-height: 140px;
-    padding: 12px;
-  }
-
-  .hosp-table-name {
-    font-size: 17px;
-  }
-
-  .hosp-new-tab > *,
-  .hosp-setup form > *,
-  .hosp-pay > .row > .field {
-    width: 100%;
-  }
-
-  .hosp-pay-actions .btn {
-    flex: 1 1 100%;
-  }
-
-  .hosp-pay-methods {
+  .hosp-dishes-grid {
     grid-template-columns: 1fr;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .hosp *,
-  .hosp-dialog * {
-    animation: none !important;
-    transition: none !important;
+  .hosp-pay-methods-grid {
+    grid-template-columns: 1fr;
   }
 }

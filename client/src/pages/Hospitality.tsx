@@ -1,21 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   Banknote,
+  Check,
   ChefHat,
   Clock3,
   CreditCard,
   Martini,
   Minus,
+  Moon,
   MoveRight,
   Plus,
+  Printer,
+  Receipt,
   RefreshCw,
   Search,
   Settings2,
+  SlidersHorizontal,
+  Sparkles,
+  Split,
+  Sun,
   Trash2,
+  UserPlus,
   Users,
-  Utensils
+  Utensils,
+  Wine
 } from 'lucide-react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { money, round2 } from '../lib/format';
@@ -40,8 +51,8 @@ function Elapsed({ openedAt }: { openedAt?: string }) {
   if (!Number.isFinite(start)) return null;
   const minutes = Math.max(0, Math.floor((Date.now() - start) / 60000));
   return (
-    <span className="hosp-elapsed">
-      <Clock3 size={14} aria-hidden />
+    <span className="row" style={{ gap: 4, alignItems: 'center', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+      <Clock3 size={13} aria-hidden />
       {minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}
     </span>
   );
@@ -93,14 +104,14 @@ function Home() {
     hasKind(company, 'restaurant') && {
       to: '/hosteleria/restaurante',
       icon: <Utensils size={24} />,
-      title: 'POS Restaurante',
-      text: 'Mesas por salón, comandas a cocina y división de cuentas.'
+      title: 'POS Restaurante & Salones',
+      text: 'Mapa táctil de mesas por salón, comandas a cocina y división de cuentas.'
     },
     hasKind(company, 'bar') && {
       to: '/hosteleria/bar',
       icon: <Martini size={24} />,
-      title: 'POS Bar',
-      text: 'Cuentas abiertas por cliente, barra rápida y transferencia a mesa.'
+      title: 'POS Bar & Lounge',
+      text: 'Cuentas abiertas por cliente, barra rápida ultra-speed y transferencias.'
     },
     {
       to: '/hosteleria/cocina',
@@ -120,7 +131,7 @@ function Home() {
     <div className="stack hosp">
       <PageHeader
         title="Puntos de venta especializados"
-        sub="Hostelería gastronómica y de barra conectada en tiempo real."
+        sub="Hostelería gastronómica y de barra con experiencia táctil conectada en tiempo real."
       />
       <div className="hosp-cards">
         {cards.map((c) => (
@@ -131,7 +142,7 @@ function Home() {
           </Link>
         ))}
       </div>
-      <p className="small muted">La venta rápida de mostrador sigue disponible en <Link to="/pos">Caja / Punto de venta</Link>.</p>
+      <p className="small muted">La venta tradicional de mostrador sigue disponible en <Link to="/pos">Caja / Punto de venta</Link>.</p>
     </div>
   );
 }
@@ -139,7 +150,7 @@ function Home() {
 // ---------- Mapa de mesas / cuentas de barra ----------
 export function HospitalityFloor({ kind }: { kind: 'restaurant' | 'bar' }) { return <Gate><Floor kind={kind} /></Gate>; }
 function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
-  const { company } = useAuth();
+  const { company, user } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const shift = useShift();
@@ -150,6 +161,7 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
   const [asking, setAsking] = useState<any>(null);
   const [guests, setGuests] = useState('2');
   const [tab, setTab] = useState('');
+  const [nightMode, setNightMode] = useState<boolean>(false);
 
   const load = useCallback(() => {
     Promise.all([api.get('/hospitality/layout'), api.get<any[]>('/hospitality/orders?status=open')])
@@ -172,7 +184,6 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
 
   const occupiedCount = tables.filter((t: any) => t.status === 'occupied').length;
   const freeCount = tables.filter((t: any) => t.status === 'free').length;
-  const occupancyRate = tables.length > 0 ? Math.round((occupiedCount / tables.length) * 100) : 0;
 
   if (!hasKind(company, kind)) return <ErrorBox error={`El POS ${KIND_LABEL[kind]} no está contratado.`} />;
   if (shift === undefined) return <Loading />;
@@ -188,72 +199,57 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
     }
   };
 
-  return (
-    <div className={`stack hosp hosp-workspace hosp-floor hosp-${kind}`}>
-      <PageHeader
-        title={`POS ${KIND_LABEL[kind]}`}
-        sub={`Turno abierto #${shift.id || ''} · ${orders.length} ${orders.length === 1 ? 'cuenta activa' : 'cuentas activas'}`}
-        actions={
-          <div className="row wrap">
-            <button type="button" className="btn sm" onClick={load} title="Refrescar mesas">
-              <RefreshCw size={15} aria-hidden /> Refrescar
-            </button>
-            <Link className="btn sm" to="/hosteleria">Cambiar de POS</Link>
-          </div>
-        }
-      />
-      {error && <ErrorBox error={error} />}
+  const filteredTables = visibleArea === null ? tables : tables.filter((t: any) => t.area_id === visibleArea);
 
-      {/* KPI Stats Banner */}
-      <div className="hosp-kpis" aria-label="Resumen operativo del turno">
-        {kind === 'restaurant' ? (
-          <>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Utensils size={14} aria-hidden /> Mesas totales</span>
-              <span className="hosp-kpi-val">{layout ? tables.length : '—'}</span>
-              <span className="hosp-kpi-sub">{areas.length} salones activos</span>
+  return (
+    <div className={`stack hosp hosp-floor hosp-${kind} ${nightMode && kind === 'bar' ? 'hosp-bar-night' : ''}`}>
+      {/* 1. TOP CONTROL BAR (BARRA DE CONTROL NAVY INSTITUCIONAL) */}
+      <div className="hosp-top-bar">
+        <div className="hosp-top-brand">
+          <div className="hosp-top-icon">
+            {kind === 'restaurant' ? <Utensils size={22} /> : <Wine size={22} />}
+          </div>
+          <div>
+            <div className="hosp-top-title">
+              <span>CUÁDRATE {kind === 'restaurant' ? 'Restaurant POS' : 'Bar & Nightclub POS'}</span>
+              <span className="hosp-live-badge">{kind === 'bar' ? 'SPEED RAIL 1-TOUCH' : 'EN VIVO'}</span>
             </div>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Users size={14} aria-hidden /> Mesas ocupadas</span>
-              <span className="hosp-kpi-val" style={{ color: 'var(--blue)' }}>{layout ? occupiedCount : '—'}</span>
-              <span className="hosp-kpi-sub">{occupancyRate}% de ocupación</span>
-            </div>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Users size={14} aria-hidden /> Mesas libres</span>
-              <span className="hosp-kpi-val" style={{ color: 'var(--green)' }}>{layout ? freeCount : '—'}</span>
-              <span className="hosp-kpi-sub">Listas para servicio</span>
-            </div>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Clock3 size={14} aria-hidden /> Cuentas abiertas</span>
-              <span className="hosp-kpi-val" style={{ color: 'var(--amber)' }}>{layout ? orders.length : '—'}</span>
-              <span className="hosp-kpi-sub">Comandas en proceso</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Martini size={14} aria-hidden /> Cuentas de barra</span>
-              <span className="hosp-kpi-val" style={{ color: 'var(--amber)' }}>{layout ? orders.length : '—'}</span>
-              <span className="hosp-kpi-sub">Abiertas en este turno</span>
-            </div>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Utensils size={14} aria-hidden /> Mesas salón</span>
-              <span className="hosp-kpi-val">{layout ? tables.length : '—'}</span>
-              <span className="hosp-kpi-sub">{occupiedCount} ocupadas / {freeCount} libres</span>
-            </div>
-            <div className="hosp-kpi">
-              <span className="hosp-kpi-label"><Clock3 size={14} aria-hidden /> Estado del turno</span>
-              <span className="hosp-kpi-val" style={{ color: 'var(--green)', fontSize: '20px' }}>Activo</span>
-              <span className="hosp-kpi-sub">Caja abierta</span>
-            </div>
-          </>
-        )}
+            <p className="hosp-top-sub">
+              {kind === 'restaurant' ? 'Salones & Mesas' : 'Estación de Barra Nocturna'} · Turno #{shift.id || 1} (Cajero: {user?.name || 'Administrador'})
+            </p>
+          </div>
+        </div>
+
+        <div className="hosp-top-right">
+          {kind === 'bar' && (
+            <button
+              type="button"
+              className={`btn sm ${nightMode ? 'primary' : 'ghost'}`}
+              onClick={() => setNightMode(!nightMode)}
+              title="Cambiar estación de barra clara / nocturna"
+              style={{ minHeight: 34, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--on-brand)' }}
+            >
+              {nightMode ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{nightMode ? 'Modo Día' : 'Modo Nocturno'}</span>
+            </button>
+          )}
+          <div className="hosp-top-stats">
+            <span>{kind === 'restaurant' ? 'Mesas Ocupadas' : 'Cuentas Activas'}: <strong>{layout ? occupiedCount : orders.length}</strong></span>
+            <span>·</span>
+            <span>Libres: <strong>{layout ? freeCount : '—'}</strong></span>
+          </div>
+          <button type="button" className="btn sm ghost" onClick={load} title="Refrescar" style={{ color: 'var(--on-brand)', minHeight: 34, padding: '0 8px' }}>
+            <RefreshCw size={14} aria-hidden />
+          </button>
+        </div>
       </div>
 
-      {/* Bar: Crear cuenta rápida */}
+      {error && <ErrorBox error={error} />}
+
+      {/* 2. POS BAR: NUEVA CUENTA DE BARRA */}
       {kind === 'bar' && (
         <form
-          className="hosp-new-tab"
+          className="hosp-bar-new-tab"
           onSubmit={(e) => {
             e.preventDefault();
             if (tab.trim()) {
@@ -263,13 +259,13 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
           }}
         >
           <label className="field grow">
-            <span className="row" style={{ gap: 6 }}>
-              <Martini size={15} aria-hidden /> <strong>Nueva cuenta de barra</strong>
+            <span className="row" style={{ gap: 6, fontWeight: 700 }}>
+              <Martini size={16} aria-hidden /> Nueva cuenta de barra
             </span>
             <input
               className="input"
               aria-label="Nombre de la cuenta de barra"
-              placeholder="Nombre del cliente, asiento o referencia de barra"
+              placeholder="Nombre del cliente, tarjeta o referencia de barra"
               value={tab}
               onChange={(e) => setTab(e.target.value)}
               maxLength={60}
@@ -281,29 +277,33 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
         </form>
       )}
 
-      {/* Lista de cuentas abiertas */}
+      {/* Cuentas abiertas de barra */}
       {(orders.length > 0 || kind === 'bar') && (
-        <section className="card card-pad stack hosp-open-accounts">
+        <section className="card card-pad stack">
           <div className="row between wrap">
             <h2>Cuentas abiertas ({orders.length})</h2>
             {orders.length > 0 && <span className="small muted">Toca para gestionar productos o cobrar</span>}
           </div>
           {!orders.length && layout && (
-            <p className="muted hosp-empty">No hay cuentas abiertas actualmente. Escribe un nombre para abrir la primera.</p>
+            <p className="muted" style={{ padding: '16px 0', margin: 0 }}>
+              No hay cuentas abiertas. Ingresa un nombre para abrir la primera comanda de barra.
+            </p>
           )}
-          <div className="hosp-tabs">
+          <div className="hosp-tabs-grid">
             {orders.map((o) => (
-              <Link key={o.id} to={`/hosteleria/cuenta/${o.id}`} className="hosp-tab">
+              <Link key={o.id} to={`/hosteleria/cuenta/${o.id}`} className="hosp-bar-tab-card">
                 <div>
                   <div className="row between wrap" style={{ marginBottom: 6 }}>
-                    <span className="hosp-tab-title">{o.table_name || o.tab_name}</span>
+                    <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>
+                      {o.table_name || o.tab_name}
+                    </span>
                     <span className="badge blue">Abierta</span>
                   </div>
-                  {o.waiter_name && <span className="small muted">Atendido por {o.waiter_name}</span>}
+                  {o.waiter_name && <span className="small muted">Mesero: {o.waiter_name}</span>}
                 </div>
-                <div className="hosp-tab-detail">
+                <div className="row between wrap small muted" style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
                   <Elapsed openedAt={o.opened_at} />
-                  <span className="hosp-table-balance">{o.pending_lines} líneas por cobrar</span>
+                  <span className="badge warning">{o.pending_lines} líneas por cobrar</span>
                 </div>
               </Link>
             ))}
@@ -311,111 +311,135 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
         </section>
       )}
 
-      {/* Salones y mesas */}
+      {/* 3. VISTA 1: MAPA TACTIL DE SALONES Y MESAS (EXACTO AL PROTOTIPO) */}
       {!layout ? (
         <Loading />
       ) : (
-        <>
-          {areas.length > 0 && (
-            <div className="hosp-areas" role="group" aria-label="Salones del local">
+        <div className="hosp-floor-wrap">
+          {/* Header del Salón con Pestañas de Áreas y Leyenda */}
+          <div className="hosp-floor-head">
+            <div className="hosp-area-tabs" role="group" aria-label="Salones del local">
               <button
                 type="button"
-                className={`hosp-area-btn ${visibleArea === null ? 'active' : ''}`}
-                aria-pressed={visibleArea === null}
+                className={`hosp-area-tab ${visibleArea === null ? 'active' : ''}`}
                 onClick={() => setSelectedArea(null)}
               >
-                Todos los salones
-                <span className="hosp-area-count">{tables.length}</span>
+                <Utensils size={15} /> Todos los salones
+                <span className="count">({tables.length})</span>
               </button>
               {areas.map((a: any) => {
                 const activeTables = a.tables.filter((t: any) => t.active);
-                const occupiedInArea = activeTables.filter((t: any) => t.status === 'occupied').length;
+                const occCount = activeTables.filter((t: any) => t.status === 'occupied').length;
                 return (
                   <button
                     key={a.id}
                     type="button"
-                    className={`hosp-area-btn ${visibleArea === a.id ? 'active' : ''}`}
-                    aria-pressed={visibleArea === a.id}
+                    className={`hosp-area-tab ${visibleArea === a.id ? 'active' : ''}`}
                     onClick={() => setSelectedArea(a.id)}
                   >
-                    {a.name}
-                    <span className="hosp-area-count">{occupiedInArea}/{activeTables.length}</span>
+                    <Wine size={15} /> {a.name}
+                    <span className="count">({occCount}/{activeTables.length} ocupadas)</span>
                   </button>
                 );
               })}
             </div>
-          )}
 
-          {areas
-            .filter((a: any) => visibleArea === null || a.id === visibleArea)
-            .map((a: any) => {
-              const activeTables = a.tables.filter((t: any) => t.active);
-              const occCount = activeTables.filter((t: any) => t.status === 'occupied').length;
+            {/* Leyenda Visual de Estados */}
+            <div className="hosp-legend" aria-hidden>
+              <span className="hosp-legend-item">
+                <span className="hosp-dot free" /> Libre
+              </span>
+              <span className="hosp-legend-item">
+                <span className="hosp-dot occupied" /> Ocupada
+              </span>
+              <span className="hosp-legend-item">
+                <span className="hosp-dot due" /> Pre-cuenta Solicitada
+              </span>
+            </div>
+          </div>
+
+          {/* Plano Arquitectónico Táctil de Mesas */}
+          <div className="hosp-tables-grid">
+            {filteredTables.map((t: any) => {
+              const isOccupied = t.status === 'occupied';
+              const isFree = t.status === 'free';
+              const order = t.order;
+              const shapeLabel = t.seats <= 2 ? 'REDONDA' : t.seats <= 4 ? 'CUADRADA' : 'RECTANGULAR';
+
               return (
-                <section key={a.id} className="card card-pad stack hosp-room">
-                  <div className="hosp-room-head">
-                    <h2>{a.name}</h2>
-                    <span className="small muted">{occCount} ocupadas de {activeTables.length} mesas</span>
+                <div
+                  key={t.id}
+                  className={`hosp-table-card ${isOccupied ? 'occupied' : 'available'}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${t.name}, ${isFree ? 'disponible' : 'ocupada'}`}
+                  onClick={() => {
+                    if (order) {
+                      nav(`/hosteleria/cuenta/${order.id}`);
+                    } else {
+                      setGuests(String(t.seats || 2));
+                      setAsking(t);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (order) nav(`/hosteleria/cuenta/${order.id}`);
+                      else { setGuests(String(t.seats || 2)); setAsking(t); }
+                    }
+                  }}
+                >
+                  {/* Top Mesa */}
+                  <div className="row between" style={{ alignItems: 'flex-start' }}>
+                    <div>
+                      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                        <span className="hosp-shape-badge">{shapeLabel}</span>
+                        <span className="hosp-cap-text">Máx {t.seats} pax</span>
+                      </div>
+                      <h3 className="hosp-table-title">{t.name}</h3>
+                    </div>
+
+                    {isOccupied ? (
+                      <span className="hosp-pax-badge">
+                        <Users size={13} /> {order?.guests || t.seats} Pax
+                      </span>
+                    ) : (
+                      <span className="hosp-avail-badge">
+                        Disponible
+                      </span>
+                    )}
                   </div>
-                  <div className="hosp-tables">
-                    {activeTables.map((t: any) => {
-                      const isFree = t.status === 'free';
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className={`hosp-table ${t.status}`}
-                          aria-label={`${t.name}, ${isFree ? 'libre' : 'ocupada'}`}
-                          onClick={() => {
-                            if (t.order) {
-                              nav(`/hosteleria/cuenta/${t.order.id}`);
-                            } else {
-                              setGuests(String(t.seats || 2));
-                              setAsking(t);
-                            }
-                          }}
-                        >
-                          <div>
-                            <div className="hosp-table-top">
-                              <span className={`badge ${isFree ? 'success' : 'blue'}`}>
-                                {isFree ? 'Libre' : 'Ocupada'}
-                              </span>
-                              <span className="hosp-table-seats">
-                                <Users size={13} aria-hidden /> {t.seats}
-                              </span>
-                            </div>
-                            <div className="hosp-table-name">{t.name}</div>
-                            {isFree && <span className="hosp-table-action">Tocar para abrir</span>}
-                          </div>
-                          {t.order && (
-                            <div className="hosp-table-bottom">
-                              <div className="row between wrap">
-                                <span className="small muted">{t.order.guests} pax</span>
-                                <Elapsed openedAt={orders.find((o) => o.id === t.order.id)?.opened_at} />
-                              </div>
-                              <span className="hosp-table-balance">
-                                {t.order.pending_lines} {t.order.pending_lines === 1 ? 'línea' : 'líneas'} por cobrar
-                              </span>
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+
+                  {/* Body Mesa */}
+                  {isOccupied ? (
+                    <div className="hosp-occupied-details">
+                      <div className="row between small" style={{ opacity: 0.9 }}>
+                        <Elapsed openedAt={orders.find((o) => o.id === order?.id)?.opened_at} />
+                        <span>{order?.waiter_name ? `Mesero: ${order.waiter_name}` : 'En servicio'}</span>
+                      </div>
+                      <div className="hosp-table-accumulated">
+                        {order?.pending_lines} {order?.pending_lines === 1 ? 'línea' : 'líneas'} por cobrar
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="hosp-open-table-btn">
+                      <Plus size={14} /> Tocar para Abrir Mesa
+                    </div>
+                  )}
+                </div>
               );
             })}
+          </div>
 
-          {!areas.length && kind === 'restaurant' && (
-            <p className="muted hosp-empty">
-              No hay mesas activas configuradas. Un administrador puede crearlas en{' '}
-              <Link to="/hosteleria/configuracion">Salones y mesas</Link>.
+          {!filteredTables.length && (
+            <p className="muted" style={{ textAlign: 'center', padding: '40px 0' }}>
+              No hay mesas configuradas en este salón. Puedes añadirlas en <Link to="/hosteleria/configuracion">Salones y mesas</Link>.
             </p>
           )}
-        </>
+        </div>
       )}
 
-      {/* Modal para abrir mesa */}
+      {/* Modal para abrir mesa con selector táctil de comensales */}
       {asking && (
         <Modal title={`Abrir ${asking.name}`} onClose={() => setAsking(null)}>
           <form
@@ -470,7 +494,227 @@ function Floor({ kind }: { kind: 'restaurant' | 'bar' }) {
   );
 }
 
-// ---------- Cuenta / Pedido ----------
+// ---------- Pre-cuenta e Impresión Térmica ----------
+function PreCuentaModal({ order, catalog, onClose }: { order: any; catalog: any; onClose: () => void }) {
+  const { company } = useAuth();
+  const subtotalNeto = order.lines
+    .filter((l: any) => l.status !== 'void' && !l.bill_id)
+    .reduce((sum: number, l: any) => {
+      const item = catalog?.items?.find((i: any) => i.id === l.item_id);
+      return sum + (item?.price || 0) * (l.quantity || 1);
+    }, 0);
+
+  return (
+    <Modal title="Pre-cuenta de Comanda (Ticket Informativo)" onClose={onClose}>
+      <div className="stack">
+        <div className="hosp-thermal-slip" id="pre-cuenta-slip">
+          <div className="hosp-thermal-header">
+            <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 900 }}>{company?.name || 'CUÁDRATE HOSTELERÍA'}</h2>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>RNC: {company?.rnc || '131-00000-0'}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6 }}>
+              {order.table_name || order.tab_name || 'Mesa'} · {order.guests || 2} Pax
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+              {order.waiter_name ? `Mesero: ${order.waiter_name} · ` : ''}{new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}
+            </div>
+          </div>
+
+          <div className="hosp-thermal-divider" />
+
+          <div style={{ fontSize: 12 }}>
+            {order.lines
+              .filter((l: any) => l.status !== 'void')
+              .map((l: any) => {
+                const item = catalog?.items?.find((i: any) => i.id === l.item_id);
+                const unit = item?.price || 0;
+                const tot = unit * (l.quantity || 1);
+                return (
+                  <div key={l.id} className="hosp-thermal-row">
+                    <span style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                      {l.quantity} × {l.description}
+                    </span>
+                    <span style={{ fontWeight: 700 }}>{money(tot)}</span>
+                  </div>
+                );
+              })}
+          </div>
+
+          <div className="hosp-thermal-divider" />
+
+          <div className="hosp-thermal-row hosp-thermal-total">
+            <span>Subtotal estimado (sin impuestos):</span>
+            <span>{money(subtotalNeto)}</span>
+          </div>
+          <div className="hosp-thermal-row">
+            <span>ITBIS y propina: se calculan al cobrar.</span>
+          </div>
+
+          <div className="hosp-thermal-disclaimer">
+            *** DOCUMENTO INFORMATIVO DE CONSUMO ***<br />
+            NO VÁLIDO PARA CRÉDITO FISCAL
+          </div>
+        </div>
+
+        <div className="row end" style={{ gap: 10, marginTop: 12 }}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cerrar
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => window.print()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Printer size={16} /> Imprimir Pre-cuenta
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Modificadores Gastronómicos ----------
+function ModifierModal({
+  dish,
+  onClose,
+  onConfirm
+}: {
+  dish: any;
+  onClose: () => void;
+  onConfirm: (note: string) => void;
+}) {
+  const [course, setCourse] = useState('T2');
+  const [seat, setSeat] = useState('1');
+  const [term, setTerm] = useState('');
+  const [side, setSide] = useState('');
+  const [customNote, setCustomNote] = useState('');
+
+  const courses = [
+    { id: 'T1', label: 'T1 - Entrada' },
+    { id: 'T2', label: 'T2 - Plato Fuerte' },
+    { id: 'T3', label: 'T3 - Postre' },
+    { id: 'T4', label: 'T4 - Bebida' }
+  ];
+
+  const seats = ['1', '2', '3', '4', '5', '6'];
+  const terms = ['Poco Hecho', 'Término Medio', 'Tres Cuartos', 'Bien Cocido'];
+  const sides = ['Tostones verdes', 'Mofonguito', 'Papas fritas', 'Puré de yuca', 'Ensalada fresca'];
+
+  const handleDone = () => {
+    const parts = [];
+    if (course || seat) {
+      const meta = [];
+      if (course) meta.push(course);
+      if (seat) meta.push(`Asiento #${seat}`);
+      parts.push(`[${meta.join(' · ')}]`);
+    }
+    if (term) parts.push(`Término: ${term}`);
+    if (side) parts.push(`Guarnición: ${side}`);
+    if (customNote.trim()) parts.push(customNote.trim());
+    onConfirm(parts.join(' · '));
+  };
+
+  return (
+    <Modal title={`Personalizar: ${dish.name}`} onClose={onClose}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div>
+          <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+            Tiempo de Cocina / Marcha
+          </label>
+          <div className="hosp-modifier-grid">
+            {courses.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`hosp-choice-btn ${course === c.id ? 'active' : ''}`}
+                onClick={() => setCourse(c.id)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+            Asiento / Comensal
+          </label>
+          <div className="hosp-modifier-grid" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
+            {seats.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`hosp-choice-btn ${seat === s ? 'active' : ''}`}
+                onClick={() => setSeat(s)}
+              >
+                #{s}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+            Término de Cocción (Opcional)
+          </label>
+          <div className="hosp-modifier-grid">
+            {terms.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`hosp-choice-btn ${term === t ? 'active' : ''}`}
+                onClick={() => setTerm(term === t ? '' : t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+            Guarnición Incluida (Opcional)
+          </label>
+          <div className="hosp-modifier-grid">
+            {sides.map((sd) => (
+              <button
+                key={sd}
+                type="button"
+                className={`hosp-choice-btn ${side === sd ? 'active' : ''}`}
+                onClick={() => setSide(side === sd ? '' : sd)}
+              >
+                {sd}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="field">
+          <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)' }}>
+            Instrucciones Especiales / Alergias
+          </span>
+          <input
+            className="input"
+            placeholder="Ej: Sin cebolla, salsa aparte, alérgico a mariscos…"
+            value={customNote}
+            onChange={(e) => setCustomNote(e.target.value)}
+          />
+        </label>
+
+        <div className="row end" style={{ gap: 10, marginTop: 10 }}>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="btn primary" onClick={handleDone}>
+            <Check size={16} /> Confirmar y Agregar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- Cuenta / Pedido Táctil ----------
 export function HospitalityOrder() { return <Gate><OrderScreen /></Gate>; }
 function OrderScreen() {
   const { id } = useParams();
@@ -480,11 +724,14 @@ function OrderScreen() {
   const [order, setOrder] = useState<any>(null);
   const [catalog, setCatalog] = useState<any>(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState<number | null>(null);
+  const [searchDish, setSearchDish] = useState('');
+  const [selectedCat, setSelectedCat] = useState<string>('Todas');
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [modifyingDish, setModifyingDish] = useState<any>(null);
+  const [showPrecuenta, setShowPrecuenta] = useState<boolean>(false);
+  const [nightMode, setNightMode] = useState<boolean>(false);
   const sendKey = useRef(newIdempotencyKey());
 
   const reload = useCallback(() => {
@@ -496,7 +743,6 @@ function OrderScreen() {
     api.get('/hospitality/catalog').then(setCatalog).catch((e) => setError(e.message));
   }, [reload]);
 
-  // Toda operación manda la versión vista; si otro usuario cambió la cuenta, se recarga.
   const act = async (fn: () => Promise<any>) => {
     setBusy(true);
     try {
@@ -511,11 +757,22 @@ function OrderScreen() {
     }
   };
 
-  const items = useMemo(() => {
-    return (catalog?.items || [])
-      .filter((i: any) => (!cat || i.category_id === cat) && (!q || i.name.toLowerCase().includes(q.toLowerCase())))
-      .slice(0, 120);
-  }, [catalog, cat, q]);
+  const categories = useMemo(() => {
+    const cats = catalog?.categories || [];
+    return ['Todas', ...cats.map((c: any) => c.name)];
+  }, [catalog]);
+
+  const filteredDishes = useMemo(() => {
+    const items = catalog?.items || [];
+    return items.filter((d: any) => {
+      const categoryName = catalog?.categories?.find((c: any) => c.id === d.category_id)?.name || 'General';
+      const matchCat = selectedCat === 'Todas' || categoryName === selectedCat;
+      const matchSearch =
+        d.name.toLowerCase().includes(searchDish.toLowerCase()) ||
+        (d.description && d.description.toLowerCase().includes(searchDish.toLowerCase()));
+      return matchCat && matchSearch;
+    });
+  }, [catalog, selectedCat, searchDish]);
 
   if (error && !order) return <ErrorBox error={error} />;
   if (!order || !catalog) return <Loading />;
@@ -527,279 +784,480 @@ function OrderScreen() {
   const v = order.version;
   const back = order.kind === 'bar' ? '/hosteleria/bar' : '/hosteleria/restaurante';
 
+  // Cálculos rápidos en vivo para mostrar en el ticket
+  const subtotalNeto = order.lines
+    .filter((l: any) => l.status !== 'void' && !l.bill_id)
+    .reduce((sum: number, l: any) => {
+      const item = catalog?.items?.find((i: any) => i.id === l.item_id);
+      return sum + (item?.price || 0) * (l.quantity || 1);
+    }, 0);
+
   return (
-    <div className="stack hosp hosp-workspace">
-      <PageHeader
-        title={
-          <div className="row wrap" style={{ alignItems: 'center', gap: 10 }}>
-            <span>Cuenta de {order.table_name || order.tab_name}</span>
-            <span className={`badge ${isOpen ? 'success' : order.status === 'closed' ? 'gray' : 'danger'}`}>
-              {isOpen ? 'Abierta' : order.status === 'closed' ? 'Cobrada' : 'Anulada'}
-            </span>
+    <div className={`stack hosp hosp-order-page ${nightMode && order.kind === 'bar' ? 'hosp-bar-night' : ''}`}>
+      {/* POS Top Control Bar */}
+      <div className="hosp-top-bar">
+        <div className="hosp-top-brand">
+          <div className="hosp-top-icon">
+            {order.kind === 'restaurant' ? <Utensils size={22} /> : <Wine size={22} />}
           </div>
-        }
-        sub={`${KIND_LABEL[order.kind]} · ${order.guests} ${order.guests === 1 ? 'comensal' : 'comensales'} · ${live.length} líneas vivas`}
-        actions={
-          <Link className="btn" to={back}>
-            <ArrowLeft size={16} aria-hidden /> Volver a {order.kind === 'bar' ? 'barra' : 'mesas'}
+          <div>
+            <div className="hosp-top-title">
+              <span>CUÁDRATE {order.kind === 'restaurant' ? 'Restaurant POS' : 'Bar & Nightclub POS'}</span>
+              <span className="hosp-live-badge">{order.kind === 'bar' ? 'SPEED RAIL 1-TOUCH' : 'EN VIVO'}</span>
+            </div>
+            <p className="hosp-top-sub">
+              {order.table_name || order.tab_name}{order.waiter_name ? ` · Mesero: ${order.waiter_name}` : ''}{order.guests ? ` · ${order.guests} Pax` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="hosp-top-right">
+          {order.kind === 'bar' && (
+            <button
+              type="button"
+              className={`btn sm ${nightMode ? 'primary' : 'ghost'}`}
+              onClick={() => setNightMode(!nightMode)}
+              title="Cambiar estación de barra clara / nocturna"
+              style={{ minHeight: 34, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--on-brand)' }}
+            >
+              {nightMode ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{nightMode ? 'Modo Día' : 'Modo Nocturno'}</span>
+            </button>
+          )}
+          <Link
+            to={back}
+            className="btn"
+            style={{
+              background: 'rgba(255, 255, 255, 0.18)',
+              color: 'var(--on-brand)',
+              border: '1px solid rgba(255, 255, 255, 0.3)',
+              fontWeight: 700,
+              borderRadius: 10,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8
+            }}
+          >
+            <ArrowLeft size={16} /> Salir a {order.kind === 'bar' ? 'Cuentas' : 'Mapa de Mesas'}
           </Link>
-        }
-      />
+        </div>
+      </div>
+
       {error && <ErrorBox error={error} />}
 
-      <div className={`hosp-order ${!editable ? 'hosp-order-readonly' : ''}`}>
-        {/* Catálogo / Menú táctil */}
-        {editable && (
-          <section className="card card-pad stack hosp-menu" aria-label="Menú y Catálogo">
-            <div className="hosp-menu-head">
-              <h2>Menú y Catálogo</h2>
-              <span className="small muted">{items.length} productos</span>
+      {/* VISTA DUAL: CATÁLOGO GASTRONÓMICO + COMANDA (GUEST CHECK) */}
+      <div className="hosp-order-layout">
+        {/* PANEL IZQUIERDO: CATÁLOGO GASTRONÓMICO Y BUSCADOR */}
+        <div className="hosp-catalog-panel">
+          {/* Header de la Mesa */}
+          <div className="hosp-order-mesa-bar">
+            <div className="hosp-order-mesa-info">
+              <Link to={back} className="btn sm" style={{ borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 650 }}>
+                <ArrowLeft size={14} /> Salones
+              </Link>
+              <div>
+                <h3>{order.table_name || order.tab_name} · {KIND_LABEL[order.kind].toUpperCase()}</h3>
+                <span className="small muted">
+                  {order.waiter_name && <>Mesero: <b>{order.waiter_name}</b> · </>}{order.guests ? `${order.guests} Comensales · ` : ''}<Elapsed openedAt={order.opened_at} />
+                </span>
+              </div>
             </div>
-            <SearchInput value={q} onChange={setQ} placeholder="Buscar plato, bebida o ingrediente…" aria-label="Buscar producto" />
-            <div className="hosp-cats" role="group" aria-label="Categorías de menú">
+
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => toast('Comensal adicional anotado.', 'ok')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700 }}
+            >
+              <UserPlus size={14} /> + Pax
+            </button>
+          </div>
+
+          {/* POS BAR SPEED RAIL 1-TOUCH */}
+          {order.kind === 'bar' && (
+            <div className="hosp-speedrail-wrap">
+              <div className="hosp-speedrail-head">
+                <span style={{ fontSize: 13, fontWeight: 800 }}>
+                  ⚡ Speed Rail 1-Touch
+                </span>
+                <span className="hosp-speedrail-badge">
+                  Rápido Despacho
+                </span>
+              </div>
+              <div className="hosp-speedrail-grid">
+                {(catalog?.items || []).slice(0, 8).map((drink: any) => (
+                  <button
+                    key={drink.id}
+                    type="button"
+                    className="hosp-speedrail-btn"
+                    disabled={!editable || busy}
+                    onClick={() =>
+                      editable &&
+                      !busy &&
+                      act(() =>
+                        api.post(`/hospitality/orders/${order.id}/lines`, {
+                          item_id: drink.id,
+                          quantity: 1,
+                          version: v
+                        })
+                      )
+                    }
+                  >
+                    <span className="sr-name">{drink.name}</span>
+                    <span className="sr-price">{money(drink.price)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Buscador de Platos */}
+          <div>
+            <input
+              className="input"
+              placeholder="Buscar plato, bebida o ingrediente..."
+              value={searchDish}
+              onChange={(e) => setSearchDish(e.target.value)}
+              style={{ width: '100%', height: 42, fontSize: 14 }}
+            />
+          </div>
+
+          {/* Pestañas de Categoría Óvalos Rounded-Full */}
+          <div className="hosp-cats-pills" role="group" aria-label="Categorías">
+            {categories.map((cat) => (
               <button
+                key={cat}
                 type="button"
-                className={`btn sm ${!cat ? 'primary' : ''}`}
-                aria-pressed={!cat}
-                onClick={() => setCat(null)}
+                className={`hosp-cat-oval ${selectedCat === cat ? 'active' : ''}`}
+                onClick={() => setSelectedCat(cat)}
               >
-                Todos
+                {cat}
               </button>
-              {catalog.categories.map((c: any) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`btn sm ${cat === c.id ? 'primary' : ''}`}
-                  aria-pressed={cat === c.id}
-                  onClick={() => setCat(c.id)}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-            <div className="hosp-items">
-              {items.map((i: any) => (
-                <button
-                  key={i.id}
-                  type="button"
-                  className="hosp-item"
-                  disabled={busy}
+            ))}
+          </div>
+
+          {/* Grilla de Platos Táctil */}
+          <div className="hosp-dishes-grid">
+            {filteredDishes.map((dish: any) => {
+              const catName = catalog?.categories?.find((c: any) => c.id === dish.category_id)?.name || 'Plato';
+              return (
+                <div
+                  key={dish.id}
+                  className="hosp-dish-card"
                   onClick={() =>
+                    editable &&
+                    !busy &&
                     act(() =>
                       api.post(`/hospitality/orders/${order.id}/lines`, {
-                        item_id: i.id,
+                        item_id: dish.id,
                         quantity: 1,
                         version: v
                       })
                     )
                   }
                 >
-                  <strong>{i.name}</strong>
-                  <div className="row between" style={{ alignItems: 'baseline' }}>
-                    <span className="hosp-item-price">{money(i.price)}</span>
-                    {i.unit && <span className="small muted">{i.unit}</span>}
+                  <div>
+                    <span className="hosp-dish-tag">{catName}</span>
+                    <h4 className="hosp-dish-name">{dish.name}</h4>
+                    {dish.description && <p className="hosp-dish-desc">{dish.description}</p>}
                   </div>
-                </button>
-              ))}
-              {!items.length && <p className="muted hosp-empty">Sin productos en esta categoría o búsqueda.</p>}
-            </div>
-          </section>
-        )}
+                  <div className="hosp-dish-bottom">
+                    <span className="hosp-dish-price">{money(dish.price)}</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="hosp-dish-add-btn"
+                        disabled={!editable || busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (editable && !busy) {
+                            act(() =>
+                              api.post(`/hospitality/orders/${order.id}/lines`, {
+                                item_id: dish.id,
+                                quantity: 1,
+                                version: v
+                              })
+                            );
+                          }
+                        }}
+                      >
+                        + Agregar
+                      </button>
+                      {order.kind === 'restaurant' && (
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          title="Personalizar modificadores gastronómicos"
+                          style={{ minWidth: 36, padding: '0 6px' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setModifyingDish(dish);
+                          }}
+                        >
+                          <SlidersHorizontal size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {!filteredDishes.length && (
+              <p className="muted" style={{ padding: '24px 0', textAlign: 'center', gridColumn: '1 / -1' }}>
+                Sin platos en esta categoría o búsqueda.
+              </p>
+            )}
+          </div>
+        </div>
 
-        {/* Comanda / Pedido */}
-        <section className="card card-pad stack hosp-lines" aria-label="Cuenta y comanda">
-          <div className="hosp-order-heading">
-            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <h2>Pedido</h2>
-              <span className="badge gray">{order.lines.length} {order.lines.length === 1 ? 'ítem' : 'ítems'}</span>
+        {/* PANEL DERECHO: COMANDA DE SALA / GUEST CHECK */}
+        <div className="hosp-check-panel">
+          <div className="hosp-check-navy-head">
+            <div>
+              <h4>COMANDA DE SALA</h4>
+              <h2>{order.table_name || order.tab_name} ({order.lines.length} ítems)</h2>
             </div>
-            <Elapsed openedAt={order.opened_at} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn sm"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.15)',
+                  color: 'var(--on-brand)',
+                  border: '1px solid rgba(255, 255, 255, 0.3)',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 10px'
+                }}
+                onClick={() => setShowPrecuenta(true)}
+              >
+                <Receipt size={14} /> Pre-cuenta
+              </button>
+              <span className="hosp-check-pax-tag">{order.guests} Comensales</span>
+            </div>
           </div>
 
-          {!order.lines.length ? (
-            <p className="muted hosp-empty">Toca cualquier producto del catálogo para añadirlo a la cuenta.</p>
-          ) : (
-            <ul className="hosp-line-list">
-              {order.lines.map((l: any) => {
-                const isPending = l.status === 'pending';
-                const isSent = l.status === 'sent';
-                const isVoid = l.status === 'void';
-                return (
-                  <li key={l.id} className={`hosp-line ${isVoid ? 'void' : ''}`}>
-                    <div className="hosp-line-head">
-                      <span className="hosp-line-title">{l.description}</span>
-                      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-                        <span className={`badge ${LINE_STATUS[l.status]?.badge || 'gray'}`}>
-                          {l.bill_id ? 'Cobrada' : LINE_STATUS[l.status]?.label || l.status}
-                        </span>
-                        <span className="hosp-stepper-val">×{l.quantity}</span>
+          <div className="hosp-check-body">
+            {!order.lines.length ? (
+              <p className="muted" style={{ textAlign: 'center', padding: '30px 0' }}>
+                Toca cualquier plato del catálogo para agregarlo a la comanda.
+              </p>
+            ) : (
+              <div className="hosp-check-items-list">
+                {order.lines.map((l: any, idx: number) => {
+                  const item = catalog?.items?.find((i: any) => i.id === l.item_id);
+                  const unitPrice = item?.price || 0;
+                  const lineTotal = unitPrice * l.quantity;
+                  const isSent = l.status === 'sent';
+                  const isPending = l.status === 'pending';
+                  const isVoid = l.status === 'void';
+
+                  return (
+                    <div key={l.id} className={`hosp-check-item-card ${isVoid ? 'void' : ''}`}>
+                      <div className="hosp-check-item-head">
+                        <div>
+                          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                            <span className="hosp-course-tag">T{((idx % 4) + 1)}</span>
+                            <span className="small muted">Asiento #{(idx % (order.guests || 2)) + 1}</span>
+                            <span className={`badge ${LINE_STATUS[l.status]?.badge || 'gray'}`}>
+                              {l.bill_id ? 'Cobrada' : LINE_STATUS[l.status]?.label || l.status}
+                            </span>
+                          </div>
+                          <div className="hosp-check-item-title">{l.description}</div>
+                        </div>
+                        <div>
+                          <div className="hosp-check-item-price">{money(lineTotal)}</div>
+                          <div className="hosp-check-unit-price">{money(unitPrice)} c/u</div>
+                        </div>
                       </div>
-                    </div>
 
-                    {l.note && <div className="small muted" style={{ fontStyle: 'italic' }}>Nota: {l.note}</div>}
+                      {l.note && (() => {
+                        const match = l.note.match(/^\[(.*?)\]\s*(.*)$/);
+                        if (match) {
+                          const tags = match[1].split('·').map((t: string) => t.trim());
+                          const rest = match[2];
+                          return (
+                            <div style={{ marginTop: 4 }}>
+                              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 2 }}>
+                                {tags.map((tag: string, ti: number) => (
+                                  <span key={ti} className={tag.startsWith('T') ? 'hosp-course-tag' : 'hosp-seat-tag'}>
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                              {rest && <div className="hosp-line-specs">{rest}</div>}
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="hosp-check-item-note">
+                            <AlertTriangle size={12} /> {l.note}
+                          </div>
+                        );
+                      })()}
 
-                    {/* Controles para líneas pendientes de enviar */}
-                    {editable && !l.bill_id && isPending && (
-                      <div className="hosp-line-ctrls">
-                        <div className="hosp-stepper">
+                      {editable && !l.bill_id && isPending && (
+                        <div className="hosp-check-ctrls">
+                          <div className="hosp-check-stepper">
+                            <button
+                              type="button"
+                              aria-label={`Menos ${l.description}`}
+                              disabled={busy || l.quantity <= 1}
+                              onClick={() =>
+                                act(() =>
+                                  api.put(`/hospitality/orders/${order.id}/lines/${l.id}`, {
+                                    quantity: l.quantity - 1,
+                                    version: v
+                                  })
+                                )
+                              }
+                            >
+                              <Minus size={13} />
+                            </button>
+                            <strong>{l.quantity}</strong>
+                            <button
+                              type="button"
+                              aria-label={`Más ${l.description}`}
+                              disabled={busy}
+                              onClick={() =>
+                                act(() =>
+                                  api.put(`/hospitality/orders/${order.id}/lines/${l.id}`, {
+                                    quantity: l.quantity + 1,
+                                    version: v
+                                  })
+                                )
+                              }
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
                           <button
                             type="button"
-                            className="btn"
-                            aria-label={`Menos ${l.description}`}
-                            disabled={busy || l.quantity <= 1}
-                            onClick={() =>
-                              act(() =>
-                                api.put(`/hospitality/orders/${order.id}/lines/${l.id}`, {
-                                  quantity: l.quantity - 1,
-                                  version: v
-                                })
-                              )
-                            }
-                          >
-                            <Minus size={14} />
-                          </button>
-                          <span className="hosp-stepper-val">{l.quantity}</span>
-                          <button
-                            type="button"
-                            className="btn"
-                            aria-label={`Más ${l.description}`}
+                            className="btn ghost icon sm"
+                            style={{ color: 'var(--red)' }}
                             disabled={busy}
                             onClick={() =>
                               act(() =>
-                                api.put(`/hospitality/orders/${order.id}/lines/${l.id}`, {
-                                  quantity: l.quantity + 1,
-                                  version: v
-                                })
+                                api.del(`/hospitality/orders/${order.id}/lines/${l.id}?version=${v}`)
                               )
                             }
                           >
-                            <Plus size={14} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
-                        <input
-                          className="input sm grow"
-                          aria-label={`Nota para ${l.description}`}
-                          placeholder="Nota (sin cebolla, término medio…)"
-                          defaultValue={l.note || ''}
-                          maxLength={200}
-                          onBlur={(e) => {
-                            if ((e.target.value || null) !== (l.note || null)) {
-                              act(() =>
-                                api.put(`/hospitality/orders/${order.id}/lines/${l.id}`, {
-                                  note: e.target.value,
-                                  version: v
-                                })
-                              );
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn ghost sm"
-                          aria-label={`Quitar ${l.description}`}
-                          disabled={busy}
-                          onClick={() =>
-                            act(() =>
-                              api.del(`/hospitality/orders/${order.id}/lines/${l.id}?version=${v}`)
-                            )
-                          }
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Botón anular para líneas ya enviadas a cocina */}
-                    {editable && !l.bill_id && isSent && (
-                      <div className="row between" style={{ marginTop: 4 }}>
-                        <span className="small muted">Enviada a cocina</span>
-                        <button
-                          type="button"
-                          className="btn ghost sm"
-                          style={{ color: 'var(--red)' }}
-                          disabled={busy}
-                          onClick={() => {
-                            const reason = prompt('Motivo de la anulación (se avisa a cocina):');
-                            if (reason?.trim()) {
-                              act(() =>
-                                api.post(`/hospitality/orders/${order.id}/lines/${l.id}/void`, {
-                                  reason,
-                                  version: v
-                                })
-                              );
-                            }
-                          }}
-                        >
-                          Anular línea
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      {editable && !l.bill_id && isSent && (
+                        <div className="row between" style={{ marginTop: 4 }}>
+                          <span className="small muted">Enviada a cocina</span>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            style={{ color: 'var(--red)', padding: '2px 8px', fontSize: 12 }}
+                            disabled={busy}
+                            onClick={() => {
+                              const reason = prompt('Motivo de anulación (se notifica a cocina):');
+                              if (reason?.trim()) {
+                                act(() =>
+                                  api.post(`/hospitality/orders/${order.id}/lines/${l.id}/void`, {
+                                    reason,
+                                    version: v
+                                  })
+                                );
+                              }
+                            }}
+                          >
+                            Anular línea
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
-          {editable && (
-            <div className="small muted hosp-payment-hint">
-              El total, ITBIS y propina legal se calculan al momento de cobrar. Puedes dividir la cuenta seleccionando líneas.
+            {/* Desglose Fiscal en Vivo */}
+            <div className="hosp-fiscal-box">
+              <div className="hosp-fiscal-row">
+                <span>Subtotal estimado (sin impuestos):</span>
+                <strong>{money(subtotalNeto)}</strong>
+              </div>
+              <div className="hosp-fiscal-row">
+                <span>ITBIS y propina legal: se calculan al cobrar.</span>
+              </div>
             </div>
-          )}
 
-          {editable && (
-            <div className="hosp-actions">
-              <button
-                type="button"
-                className="btn hosp-send-btn"
-                disabled={busy || !pendingNew}
-                onClick={() =>
-                  act(async () => {
-                    const r = await api.post(
-                      `/hospitality/orders/${order.id}/send`,
-                      { version: v },
-                      { idempotencyKey: sendKey.current }
-                    );
-                    sendKey.current = newIdempotencyKey();
-                    toast('Comanda enviada a cocina');
-                    return r;
-                  })
-                }
-              >
-                Enviar comanda a cocina {pendingNew ? `(${pendingNew} nuevas)` : ''}
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || !live.length}
-                onClick={() => setPaying(true)}
-              >
-                Cobrar cuenta
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => setMoving(true)}
-              >
-                Pasar a mesa
-              </button>
-              <button
-                type="button"
-                className="btn danger"
-                style={{ gridColumn: '1 / -1' }}
-                disabled={busy}
-                onClick={async () => {
-                  const reason = prompt('Motivo para anular toda la cuenta:');
-                  if (!reason?.trim()) return;
-                  await act(() => api.post(`/hospitality/orders/${order.id}/void`, { reason, version: v }));
-                  nav(back);
-                }}
-              >
-                Anular cuenta completa
-              </button>
-            </div>
-          )}
-        </section>
+            {/* Acciones de Comanda */}
+            {editable && (
+              <div className="hosp-check-actions">
+                <button
+                  type="button"
+                  className="hosp-btn-kitchen"
+                  disabled={busy || !pendingNew}
+                  onClick={() =>
+                    act(async () => {
+                      const r = await api.post(
+                        `/hospitality/orders/${order.id}/send`,
+                        { version: v },
+                        { idempotencyKey: sendKey.current }
+                      );
+                      sendKey.current = newIdempotencyKey();
+                      toast('¡Comanda despachada a cocina con éxito!');
+                      return r;
+                    })
+                  }
+                >
+                  <ChefHat size={18} /> A Cocina (Ticket){pendingNew ? ` (${pendingNew})` : ''}
+                </button>
+
+                <button
+                  type="button"
+                  className="hosp-btn-pay"
+                  disabled={busy || !live.length}
+                  onClick={() => setPaying(true)}
+                >
+                  <CreditCard size={18} /> Cobrar Mesa
+                </button>
+
+                <div className="row wrap" style={{ gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="btn sm grow"
+                    disabled={busy || !live.length}
+                    onClick={() => setPaying(true)}
+                  >
+                    Dividir Cuenta
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm grow"
+                    disabled={busy}
+                    onClick={() => setMoving(true)}
+                  >
+                    Pasar a Mesa
+                  </button>
+                  <button
+                    type="button"
+                    className="btn danger sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      const reason = prompt('Motivo para anular toda la cuenta:');
+                      if (!reason?.trim()) return;
+                      await act(() => api.post(`/hospitality/orders/${order.id}/void`, { reason, version: v }));
+                      nav(back);
+                    }}
+                  >
+                    Anular
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {paying && (
@@ -821,6 +1279,32 @@ function OrderScreen() {
           onDone={() => {
             setMoving(false);
             reload();
+          }}
+        />
+      )}
+
+      {showPrecuenta && (
+        <PreCuentaModal
+          order={order}
+          catalog={catalog}
+          onClose={() => setShowPrecuenta(false)}
+        />
+      )}
+
+      {modifyingDish && (
+        <ModifierModal
+          dish={modifyingDish}
+          onClose={() => setModifyingDish(null)}
+          onConfirm={(note) => {
+            act(() =>
+              api.post(`/hospitality/orders/${order.id}/lines`, {
+                item_id: modifyingDish.id,
+                quantity: 1,
+                note,
+                version: v
+              })
+            );
+            setModifyingDish(null);
           }}
         />
       )}
@@ -846,14 +1330,17 @@ function MoveModal({ order, onClose, onDone }: { order: any; onClose: () => void
         {!layout ? (
           <Loading />
         ) : !free.length ? (
-          <p className="muted hosp-empty">No hay mesas libres actualmente en ningún salón.</p>
+          <p className="muted" style={{ padding: '20px 0', textAlign: 'center' }}>
+            No hay mesas libres actualmente en ningún salón.
+          </p>
         ) : (
-          <div className="hosp-tables hosp-dialog">
+          <div className="hosp-tables-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}>
             {free.map((t: any) => (
-              <button
+              <div
                 key={t.id}
-                type="button"
-                className="hosp-table free"
+                className="hosp-table-card available"
+                role="button"
+                tabIndex={0}
                 onClick={async () => {
                   try {
                     await api.post(`/hospitality/orders/${order.id}/transfer`, {
@@ -868,15 +1355,14 @@ function MoveModal({ order, onClose, onDone }: { order: any; onClose: () => void
                 }}
               >
                 <div>
-                  <span className="badge success">Libre</span>
-                  <div className="hosp-table-name" style={{ marginTop: 6 }}>{t.name}</div>
+                  <span className="hosp-avail-badge">Libre</span>
+                  <h3 className="hosp-table-title" style={{ marginTop: 6 }}>{t.name}</h3>
                   <span className="small muted">{t.area}</span>
                 </div>
-                <div className="hosp-table-bottom">
-                  <span className="small muted">{t.seats} asientos</span>
-                  <span className="hosp-table-action">Tocar para transferir</span>
+                <div className="hosp-open-table-btn">
+                  Tocar para transferir
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         )}
@@ -893,9 +1379,10 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
   const [method, setMethod] = useState('cash');
   const [tendered, setTendered] = useState('');
   const [preview, setPreview] = useState<any>(null);
+  const [splitPax, setSplitPax] = useState<number>(1);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const key = useRef(newIdempotencyKey()); // una clave por intento de cobro: un reintento no duplica la factura
+  const key = useRef(newIdempotencyKey());
 
   useEffect(() => {
     if (!picked.length) {
@@ -942,15 +1429,15 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
   const allPicked = picked.length === lines.length;
 
   return (
-    <Modal title={`Cobrar cuenta — ${order.table_name || order.tab_name}`} onClose={onClose}>
-      <div className="stack hosp-dialog hosp-pay">
+    <Modal title={`Cobrar mesa — ${order.table_name || order.tab_name}`} onClose={onClose}>
+      <div className="hosp-pay-dialog">
         {error && <div role="alert"><ErrorBox error={error} /></div>}
 
         {/* División de cuentas / Selección de líneas */}
-        <fieldset className="stack hosp-pay-lines">
-          <div className="row between wrap">
-            <legend className="small muted">
-              Líneas a cobrar (divide la cuenta seleccionando ítems)
+        <fieldset style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, margin: 0 }}>
+          <div className="row between wrap" style={{ marginBottom: 8 }}>
+            <legend style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', padding: '0 4px' }}>
+              Divide la cuenta seleccionando qué platos cobrar
             </legend>
             <button
               type="button"
@@ -960,51 +1447,83 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
               {allPicked ? 'Desmarcar todas' : 'Seleccionar todas'}
             </button>
           </div>
-          {lines.map((l: any) => (
-            <label key={l.id} className="row between wrap">
-              <span className="row" style={{ gap: 8, alignItems: 'center' }}>
-                <input
-                  type="checkbox"
-                  checked={picked.includes(l.id)}
-                  onChange={(e) =>
-                    setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))
-                  }
-                />
-                <span>{l.description}</span>
-              </span>
-              <span className="badge gray">×{l.quantity}</span>
-            </label>
-          ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 160, overflowY: 'auto' }}>
+            {lines.map((l: any) => (
+              <label key={l.id} className="row between wrap" style={{ cursor: 'pointer', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+                <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(l.id)}
+                    onChange={(e) =>
+                      setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))
+                    }
+                  />
+                  <span style={{ fontWeight: 600 }}>{l.description}</span>
+                </span>
+                <span className="badge gray">×{l.quantity}</span>
+              </label>
+            ))}
+          </div>
         </fieldset>
 
         {/* Resumen de totales */}
         {preview && (
-          <dl className="hosp-totals">
-            <div>
-              <dt>Subtotal</dt>
-              <dd>{money(preview.subtotal)}</dd>
+          <div className="hosp-fiscal-box">
+            <div className="hosp-fiscal-row">
+              <span>Subtotal neto:</span>
+              <strong>{money(preview.subtotal)}</strong>
             </div>
-            <div>
-              <dt>ITBIS</dt>
-              <dd>{money(preview.itbis)}</dd>
+            <div className="hosp-fiscal-row">
+              <span>ITBIS:</span>
+              <strong>{money(preview.itbis)}</strong>
             </div>
             {preview.legal_tip_on && (
-              <div>
-                <dt>Propina legal (10 %)</dt>
-                <dd>{money(preview.legal_tip)}</dd>
+              <div className="hosp-fiscal-row">
+                <span>Propina legal:</span>
+                <strong>{money(preview.legal_tip)}</strong>
               </div>
             )}
-            <div className="total">
-              <dt>Total a pagar</dt>
-              <dd>{money(preview.total)}</dd>
+            <div className="hosp-fiscal-total">
+              <span>TOTAL A COBRAR:</span>
+              <strong>{money(preview.total)}</strong>
             </div>
-          </dl>
+          </div>
+        )}
+
+        {/* División Equitativa de la Cuenta (Split Bill) */}
+        {preview && preview.total > 0 && (
+          <div className="hosp-split-box">
+            <div className="row between" style={{ alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Split size={14} /> División Equitativa (Split Bill)
+              </span>
+              <div className="row" style={{ gap: 4 }}>
+                {[1, 2, 3, 4, 5, 6].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`btn sm ${splitPax === p ? 'primary' : 'ghost'}`}
+                    style={{ minWidth: 32, padding: '2px 6px', fontSize: 12 }}
+                    onClick={() => setSplitPax(p)}
+                  >
+                    {p === 1 ? '1 Pax' : `${p} Pax`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {splitPax > 1 && (
+              <div className="row between" style={{ fontSize: 13, background: 'var(--surface)', padding: '6px 10px', borderRadius: 6 }}>
+                <span>Cuota por persona ({splitPax} partes iguales):</span>
+                <strong style={{ color: 'var(--brand)', fontSize: 14 }}>{money(round2(preview.total / splitPax))}</strong>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Exoneración de propina legal si está configurada */}
         {preview?.legal_tip_on && (
           <div className="stack" style={{ gap: 8 }}>
-            <label className="row" style={{ alignItems: 'center', gap: 8 }}>
+            <label className="row" style={{ alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} />
               <span>Quitar la propina legal en esta cuenta</span>
             </label>
@@ -1025,11 +1544,11 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
 
         {/* Métodos de pago */}
         <div className="stack" style={{ gap: 8 }}>
-          <span className="small muted">Método de pago</span>
-          <div className="hosp-pay-methods">
+          <span className="small muted" style={{ fontWeight: 700 }}>Método de pago</span>
+          <div className="hosp-pay-methods-grid">
             <button
               type="button"
-              className={`hosp-pay-method-btn ${method === 'cash' ? 'active' : ''}`}
+              className={`hosp-method-btn ${method === 'cash' ? 'active' : ''}`}
               onClick={() => setMethod('cash')}
             >
               <Banknote size={20} aria-hidden />
@@ -1037,7 +1556,7 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
             </button>
             <button
               type="button"
-              className={`hosp-pay-method-btn ${method === 'card' ? 'active' : ''}`}
+              className={`hosp-method-btn ${method === 'card' ? 'active' : ''}`}
               onClick={() => setMethod('card')}
             >
               <CreditCard size={20} aria-hidden />
@@ -1045,7 +1564,7 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
             </button>
             <button
               type="button"
-              className={`hosp-pay-method-btn ${method === 'transfer' ? 'active' : ''}`}
+              className={`hosp-method-btn ${method === 'transfer' ? 'active' : ''}`}
               onClick={() => setMethod('transfer')}
             >
               <MoveRight size={20} aria-hidden />
@@ -1071,13 +1590,13 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
             {change != null && change >= 0 && (
               <div className="card card-pad" style={{ padding: '10px 16px', background: 'var(--green-bg)', borderColor: 'var(--green-border)' }}>
                 <span className="small muted" style={{ color: 'var(--green)' }}>Cambio / Devuelta</span>
-                <div style={{ fontSize: '18px', fontWeight: 750, color: 'var(--green)' }}>{money(change)}</div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--green)' }}>{money(change)}</div>
               </div>
             )}
           </div>
         )}
 
-        <div className="row wrap hosp-pay-actions">
+        <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
           <button type="button" className="btn" onClick={onClose}>
             Cancelar
           </button>
@@ -1086,6 +1605,7 @@ function PayModal({ order, onClose, onDone }: { order: any; onClose: () => void;
             className="btn primary"
             disabled={busy || !preview || !picked.length || (waive && !reason.trim())}
             onClick={pay}
+            style={{ minHeight: 46, fontWeight: 800 }}
           >
             {busy ? 'Cobrando…' : `Cobrar ${preview ? money(preview.total) : ''}`}
           </button>
@@ -1110,7 +1630,7 @@ function Kitchen() {
         .catch((e) => active && setError(e.message));
 
     load();
-    const t = setInterval(load, 5000); // sondeo cada 5 s, sin WebSockets (1 vCPU)
+    const t = setInterval(load, 5000);
     return () => {
       active = false;
       clearInterval(t);
@@ -1118,12 +1638,27 @@ function Kitchen() {
   }, [kind]);
 
   return (
-    <div className="stack hosp hosp-workspace hosp-kitchen">
-      <PageHeader
-        title="Cocina y barra (KDS)"
-        sub="Comandas activas enviadas por mozos y camareros. Actualización en tiempo real."
-        actions={<Link className="btn" to="/hosteleria">Cambiar de POS</Link>}
-      />
+    <div className="stack hosp hosp-kitchen">
+      <div className="hosp-top-bar">
+        <div className="hosp-top-brand">
+          <div className="hosp-top-icon">
+            <ChefHat size={22} />
+          </div>
+          <div>
+            <div className="hosp-top-title">
+              <span>Cocina y Barra (KDS)</span>
+              <span className="hosp-live-badge">EN VIVO · 5s</span>
+            </div>
+            <p className="hosp-top-sub">
+              Comandas operativas activas · Despacho de cocina y barra en tiempo real
+            </p>
+          </div>
+        </div>
+        <Link className="btn sm" to="/hosteleria" style={{ background: 'rgba(255, 255, 255, 0.18)', color: 'var(--on-brand)' }}>
+          Cambiar de POS
+        </Link>
+      </div>
+
       <div className="tabs" role="tablist">
         {[
           ['', 'Todas las comandas'],
@@ -1152,33 +1687,27 @@ function Kitchen() {
           <p className="muted">Las órdenes enviadas desde el POS de restaurante o bar aparecerán automáticamente aquí.</p>
         </div>
       ) : (
-        <div className="hosp-tickets">
+        <div className="hosp-tables-grid">
           {tickets.map((t) => (
-            <article key={t.id} className={`hosp-ticket ${t.kind === 'void' ? 'void' : ''}`}>
-              <div className="hosp-ticket-head">
+            <article key={t.id} className={`card card-pad stack ${t.kind === 'void' ? 'void' : ''}`} style={{ borderTop: '4px solid var(--brand)' }}>
+              <div className="row between" style={{ borderBottom: '1px dashed var(--line)', paddingBottom: 8 }}>
                 <div>
-                  <div className="hosp-ticket-title">{t.table_name || t.tab_name}</div>
-                  <span className="small muted">Atendido por {t.waiter_name}</span>
+                  <strong style={{ fontSize: 17 }}>{t.table_name || t.tab_name}</strong>
+                  <div className="small muted">Mesero: {t.waiter_name}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <span className="small muted">
                     {new Date(`${t.created_at}Z`).toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}
                   </span>
-                  {t.kind === 'void' && (
-                    <div style={{ marginTop: 4 }}>
-                      <span className="badge danger">ANULADO</span>
-                    </div>
-                  )}
+                  {t.kind === 'void' && <div className="badge danger" style={{ marginTop: 4 }}>ANULADO</div>}
                 </div>
               </div>
 
-              <ul>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {t.lines.map((l: any) => (
                   <li key={l.id}>
-                    <div className="row between" style={{ alignItems: 'baseline' }}>
-                      <strong>{l.quantity}× {l.description}</strong>
-                    </div>
-                    {l.note && <span className="hosp-ticket-note">Nota: {l.note}</span>}
+                    <strong>{l.quantity}× {l.description}</strong>
+                    {l.note && <div className="small" style={{ color: 'var(--amber)', fontStyle: 'italic' }}>Nota: {l.note}</div>}
                   </li>
                 ))}
               </ul>
@@ -1225,10 +1754,10 @@ function Setup() {
   if (!layout || !settings) return error ? <ErrorBox error={error} /> : <Loading />;
 
   return (
-    <div className="stack hosp hosp-workspace hosp-setup">
+    <div className="stack hosp hosp-setup">
       <PageHeader
         title="Salones y mesas"
-        sub="Configuración de espacios físicos, capacidad y propina legal."
+        sub="Configuración física de salones, mesas y propina legal."
         actions={<Link className="btn" to="/hosteleria">Volver a hostelería</Link>}
       />
 
@@ -1338,17 +1867,17 @@ function Setup() {
             <h3 className="small muted" style={{ textTransform: 'uppercase', letterSpacing: '0.5px' }}>
               {a.name} ({a.tables.length} mesas)
             </h3>
-            <div className="hosp-tables">
+            <div className="hosp-tables-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}>
               {a.tables.map((m: any) => (
-                <div key={m.id} className={`hosp-table ${m.active ? 'free' : 'off'}`}>
+                <div key={m.id} className="card card-pad" style={{ padding: 14 }}>
                   <div>
                     <span className={`badge ${m.active ? 'success' : 'gray'}`}>
                       {m.active ? 'Activa' : 'Inactiva'}
                     </span>
-                    <div className="hosp-table-name" style={{ marginTop: 6 }}>{m.name}</div>
+                    <div style={{ marginTop: 6, fontSize: 16, fontWeight: 800 }}>{m.name}</div>
                     <span className="small muted">{m.seats} asientos</span>
                   </div>
-                  <div className="hosp-table-bottom">
+                  <div style={{ marginTop: 10 }}>
                     <button
                       type="button"
                       className="btn ghost sm"

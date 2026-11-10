@@ -1404,6 +1404,7 @@ function ProgressTab({ project, writable }: { project: any; writable: boolean })
 // ---------- APU (NM5) ----------
 function ApuPicker({ onClose, onPick }: { onClose: () => void; onPick: (a: any) => void }) {
   const [q, setQ] = useState('');
+  const [category, setCategory] = useState('Todas');
   const [rows, setRows] = useState<any[] | null>(null);
   const [error, setError] = useState('');
 
@@ -1413,40 +1414,84 @@ function ApuPicker({ onClose, onPick }: { onClose: () => void; onPick: (a: any) 
       .catch((e) => setError(e.message));
   }, [q]);
 
+  const categories = useMemo(() => {
+    if (!rows) return ['Todas'];
+    const cats = Array.from(new Set(rows.map((r) => r.category).filter(Boolean)));
+    return ['Todas', ...cats];
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    return rows.filter((r) => category === 'Todas' || r.category === category);
+  }, [rows, category]);
+
   return (
-    <Modal title="Vincular Partida con un APU Aprobado" size="lg" onClose={onClose}>
-      <div className="stack">
-        <SearchInput value={q} onChange={setQ} placeholder="Buscar APU por código o nombre..." aria-label="Buscar APU" />
+    <Modal title="Catálogo de Análisis de Precios Unitarios (APU)" size="lg" onClose={onClose}>
+      <div className="stack" style={{ gap: 14 }}>
+        <div className="row wrap between" style={{ alignItems: 'center', gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <SearchInput value={q} onChange={setQ} placeholder="Buscar APU por código, insumo o descripción técnica..." aria-label="Buscar APU" />
+          </div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {categories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`btn sm ${category === c ? 'primary' : 'ghost'}`}
+                style={{ fontSize: 12, padding: '4px 10px', borderRadius: 20 }}
+                onClick={() => setCategory(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {error && <ErrorBox error={error} />}
-        <p className="small muted">
-          La partida adoptará automáticamente el costo unitario (directo + indirectos + administración) y el precio de venta de la versión vigente del análisis.
+
+        <p className="small muted" style={{ margin: 0 }}>
+          Al vincular la partida, adoptará automáticamente la unidad de medida y el precio unitario oficial de la versión vigente aprobada del análisis técnico.
         </p>
+
         {!rows ? (
           <Loading />
-        ) : !rows.length ? (
-          <p className="muted" style={{ padding: '16px 0', textAlign: 'center' }}>No hay análisis de precios unitarios aprobados disponibles.</p>
+        ) : !filtered.length ? (
+          <p className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>No hay análisis APU aprobados que coincidan con la búsqueda.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
             <table className="table">
               <thead>
                 <tr>
                   <th>Código</th>
-                  <th>Descripción del APU</th>
+                  <th>Matriz Técnica / Partida</th>
+                  <th>Categoría</th>
                   <th>Unidad</th>
                   <th className="num">Precio Unitario</th>
-                  <th style={{ width: 100 }} />
+                  <th style={{ width: 140 }} />
                 </tr>
               </thead>
               <tbody>
-                {rows.map((a) => (
+                {filtered.map((a) => (
                   <tr key={a.id}>
-                    <td className="mono" style={{ fontWeight: 700 }}>{a.code}</td>
-                    <td>{a.name}</td>
-                    <td><span className="badge gray sm">{a.unit}</span></td>
-                    <td className="num" style={{ fontWeight: 700, color: 'var(--primary)' }}>{money(a.unit_price)}</td>
                     <td>
-                      <button className="btn sm primary" onClick={() => onPick(a)}>
-                        Usar v{a.version_no}
+                      <span className="mono" style={{ fontWeight: 800, color: 'var(--brand)', background: 'var(--brand-50, var(--surface-2))', padding: '2px 6px', borderRadius: 4 }}>
+                        {a.code}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 650 }}>{a.name}</div>
+                      <div className="small muted">Versión vigente v{a.version_no}</div>
+                    </td>
+                    <td>{a.category ? <span className="badge gray sm">{a.category}</span> : '—'}</td>
+                    <td><span className="badge sm">{a.unit}</span></td>
+                    <td className="num" style={{ fontWeight: 800, color: 'var(--brand)' }}>{money(a.unit_price)}</td>
+                    <td>
+                      <button
+                        className="btn sm primary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, width: '100%', justifyContent: 'center' }}
+                        onClick={() => onPick(a)}
+                      >
+                        <Check size={14} /> Vincular
                       </button>
                     </td>
                   </tr>
